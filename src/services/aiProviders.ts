@@ -32,10 +32,14 @@ export interface ProviderDefinition {
   keyOptional?: boolean;
   defaultBaseUrl: string;
   defaultModel: string;
+  /** Default model for embeddings when the provider supports them. */
+  defaultEmbeddingModel?: string;
   suggestedModels: string[];
   capabilities: ProviderCapabilities;
   category: ProviderCategory;
   popular?: boolean;
+  /** Whether the provider exposes a GET /models endpoint for live model discovery. */
+  supportsModelDiscovery?: boolean;
   /** Whether the user may edit the base URL in provider settings. */
   editableUrl?: boolean;
   /** Whether the user may edit the provider display name. */
@@ -47,6 +51,7 @@ export interface ProviderConfigState {
   model: string;
   baseUrl?: string;
   customName?: string;
+  embeddingModel?: string;
 }
 
 export type EffortLevel =
@@ -71,6 +76,7 @@ export interface RuntimeProviderConfig {
   protocol: ProviderProtocol;
   api_key?: string;
   model?: string;
+  embedding_model?: string;
   url?: string;
   /** Canonical effort level selected by the user. */
   effort?: string;
@@ -101,6 +107,7 @@ export const PROVIDER_DEFINITIONS: ProviderDefinition[] = [
     authType: "api-key",
     defaultBaseUrl: "https://api.openai.com/v1",
     defaultModel: "gpt-4o",
+    defaultEmbeddingModel: "text-embedding-3-small",
     suggestedModels: ["gpt-4o", "gpt-4o-mini", "gpt-4.1", "o3-mini"],
     capabilities: { chat: true, tools: true, embeddings: true },
     category: "frontier",
@@ -115,6 +122,7 @@ export const PROVIDER_DEFINITIONS: ProviderDefinition[] = [
     authType: "api-key",
     defaultBaseUrl: "https://generativelanguage.googleapis.com",
     defaultModel: "gemini-1.5-flash",
+    defaultEmbeddingModel: "text-embedding-004",
     suggestedModels: [
       "gemini-2.5-flash",
       "gemini-2.5-pro",
@@ -181,6 +189,77 @@ export const PROVIDER_DEFINITIONS: ProviderDefinition[] = [
     descriptionKey: "ai.settings.providerInfo.groq",
   },
   {
+    id: "cerebras",
+    name: "Cerebras",
+    aliases: ["cerebras cloud"],
+    protocol: "openai",
+    authType: "api-key",
+    defaultBaseUrl: "https://api.cerebras.ai/v1",
+    defaultModel: "llama-3.3-70b",
+    suggestedModels: [
+      "llama-3.3-70b",
+      "llama3.1-8b",
+      "qwen-3-32b",
+      "gpt-oss-120b",
+    ],
+    capabilities: { chat: true, tools: true, embeddings: false },
+    category: "gateway",
+    descriptionKey: "ai.settings.providerInfo.cerebras",
+  },
+  {
+    id: "together",
+    name: "Together AI",
+    aliases: ["together", "togetherai"],
+    protocol: "openai",
+    authType: "api-key",
+    defaultBaseUrl: "https://api.together.xyz/v1",
+    defaultModel: "meta-llama/Llama-3.3-70B-Instruct-Turbo",
+    suggestedModels: [
+      "meta-llama/Llama-3.3-70B-Instruct-Turbo",
+      "deepseek-ai/DeepSeek-R1",
+      "Qwen/Qwen2.5-Coder-32B-Instruct",
+      "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo",
+    ],
+    capabilities: { chat: true, tools: true, embeddings: false },
+    category: "gateway",
+    descriptionKey: "ai.settings.providerInfo.together",
+  },
+  {
+    id: "fireworks",
+    name: "Fireworks AI",
+    aliases: ["fireworks", "fireworks ai"],
+    protocol: "openai",
+    authType: "api-key",
+    defaultBaseUrl: "https://api.fireworks.ai/inference/v1",
+    defaultModel: "accounts/fireworks/models/llama-v3p3-70b-instruct",
+    suggestedModels: [
+      "accounts/fireworks/models/llama-v3p3-70b-instruct",
+      "accounts/fireworks/models/deepseek-r1",
+      "accounts/fireworks/models/qwen2p5-coder-32b-instruct",
+    ],
+    capabilities: { chat: true, tools: true, embeddings: false },
+    category: "gateway",
+    descriptionKey: "ai.settings.providerInfo.fireworks",
+  },
+  {
+    id: "tokenrouter",
+    name: "TokenRouter",
+    aliases: ["token router"],
+    protocol: "openai",
+    authType: "api-key",
+    defaultBaseUrl: "https://api.tokenrouter.com/v1",
+    defaultModel: "deepseek/deepseek-v4.1-flash-1017-free",
+    suggestedModels: [
+      "deepseek/deepseek-v4.1-flash-1017-free",
+      "moonshotai/kimi-k3.1-pro",
+      "z-ai/glm-5.3",
+      "openai/gpt-5.4-mini",
+    ],
+    capabilities: { chat: true, tools: true, embeddings: false },
+    category: "gateway",
+    descriptionKey: "ai.settings.providerInfo.tokenrouter",
+  },
+  {
     id: "mistral",
     name: "Mistral AI",
     aliases: ["mistral", "codestral"],
@@ -224,6 +303,61 @@ export const PROVIDER_DEFINITIONS: ProviderDefinition[] = [
     descriptionKey: "ai.settings.providerInfo.xai",
   },
   {
+    id: "perplexity",
+    name: "Perplexity",
+    aliases: ["sonar"],
+    protocol: "openai",
+    authType: "api-key",
+    defaultBaseUrl: "https://api.perplexity.ai",
+    defaultModel: "sonar",
+    suggestedModels: [
+      "sonar",
+      "sonar-pro",
+      "sonar-reasoning",
+      "sonar-deep-research",
+    ],
+    supportsModelDiscovery: false,
+    capabilities: { chat: true, tools: false, embeddings: false },
+    category: "frontier",
+    descriptionKey: "ai.settings.providerInfo.perplexity",
+  },
+  {
+    id: "moonshot",
+    name: "Moonshot AI",
+    aliases: ["kimi", "moonshot"],
+    protocol: "openai",
+    authType: "api-key",
+    defaultBaseUrl: "https://api.moonshot.ai/v1",
+    defaultModel: "kimi-k2-0711-preview",
+    suggestedModels: [
+      "kimi-k2-0711-preview",
+      "kimi-k2-turbo-preview",
+      "moonshot-v1-8k",
+      "moonshot-v1-32k",
+    ],
+    capabilities: { chat: true, tools: true, embeddings: false },
+    category: "frontier",
+    descriptionKey: "ai.settings.providerInfo.moonshot",
+  },
+  {
+    id: "zai",
+    name: "Z.ai",
+    aliases: ["z.ai", "glm", "zhipu"],
+    protocol: "openai",
+    authType: "api-key",
+    defaultBaseUrl: "https://api.z.ai/api/paas/v4",
+    defaultModel: "glm-4.6",
+    suggestedModels: [
+      "glm-4.6",
+      "glm-4.5",
+      "glm-4.5-air",
+      "glm-4.5-flash",
+    ],
+    capabilities: { chat: true, tools: true, embeddings: false },
+    category: "frontier",
+    descriptionKey: "ai.settings.providerInfo.zai",
+  },
+  {
     id: "ollama",
     name: "Ollama",
     labelKey: "ai.settings.providerInfo.ollamaTitle",
@@ -232,12 +366,42 @@ export const PROVIDER_DEFINITIONS: ProviderDefinition[] = [
     authType: "url",
     defaultBaseUrl: "http://localhost:11434",
     defaultModel: "llama3",
+    defaultEmbeddingModel: "nomic-embed-text",
     suggestedModels: ["llama3", "llama3.1", "mistral", "qwen2.5-coder"],
     capabilities: { chat: true, tools: true, embeddings: true },
     category: "local",
     popular: true,
     editableUrl: true,
     descriptionKey: "ai.settings.providerInfo.ollama",
+  },
+  {
+    id: "lmstudio",
+    name: "LM Studio",
+    aliases: ["lm studio", "local openai"],
+    protocol: "openai",
+    authType: "url",
+    defaultBaseUrl: "http://localhost:1234/v1",
+    defaultModel: "",
+    suggestedModels: [],
+    capabilities: { chat: true, tools: true, embeddings: true },
+    category: "local",
+    editableUrl: true,
+    descriptionKey: "ai.settings.providerInfo.lmstudio",
+  },
+  {
+    id: "vllm",
+    name: "vLLM",
+    aliases: ["vllm server", "local server"],
+    protocol: "openai",
+    authType: "api-key",
+    keyOptional: true,
+    defaultBaseUrl: "http://localhost:8000/v1",
+    defaultModel: "",
+    suggestedModels: [],
+    capabilities: { chat: true, tools: true, embeddings: true },
+    category: "local",
+    editableUrl: true,
+    descriptionKey: "ai.settings.providerInfo.vllm",
   },
   {
     id: "custom",

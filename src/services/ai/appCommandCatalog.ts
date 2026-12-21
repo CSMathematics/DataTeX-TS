@@ -228,6 +228,7 @@ export const TAURI_COMMAND_NAMES = [
   "pdfium_open_document_cmd",
   "pdfium_render_page_cmd",
   "pdfium_renderer_status_cmd",
+  "provider_key_statuses",
   "query_resource_ids_by_tags_cmd",
   "read_preamble_resource_cmd",
   "remove_preamble_resource_cmd",

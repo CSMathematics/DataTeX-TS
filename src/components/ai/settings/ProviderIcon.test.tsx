@@ -27,6 +27,15 @@ describe("ProviderIcon", () => {
       "deepseek",
       "xai",
       "ollama",
+      "cerebras",
+      "together",
+      "fireworks",
+      "tokenrouter",
+      "perplexity",
+      "moonshot",
+      "zai",
+      "lmstudio",
+      "vllm",
     ];
     for (const providerId of brandIds) {
       const { container, unmount } = render(

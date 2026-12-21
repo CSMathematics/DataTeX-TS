@@ -7817,6 +7817,7 @@ pub fn run() {
             ai::summarize_conversation,
             secrets::save_provider_key,
             secrets::has_provider_key,
+            secrets::provider_key_statuses,
             secrets::delete_provider_key,
             // New Commands
             get_collections_cmd,

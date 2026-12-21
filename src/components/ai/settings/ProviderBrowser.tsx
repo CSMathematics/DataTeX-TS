@@ -16,6 +16,7 @@ import {
   PROVIDER_DEFINITIONS,
   ProviderCategory,
   ProviderDefinition,
+  providerRequiresKey,
 } from "../../../services/aiProviders";
 import { useAIStore } from "../../../stores/aiStore";
 import { useShallow } from "zustand/react/shallow";
@@ -78,10 +79,21 @@ export const ProviderBrowser: React.FC<ProviderBrowserProps> = ({
 
   const hasResults = popularProviders.length > 0 || groupedProviders.length > 0;
 
+  const isConfigured = (definition: ProviderDefinition): boolean => {
+    if (definition.id === "mock") return false;
+    if (definition.id === "custom") {
+      return Boolean(providerConfigs.custom?.baseUrl?.trim());
+    }
+    if (!providerRequiresKey(definition)) {
+      return Boolean(providerConfigs[definition.id]);
+    }
+    return Boolean(keyStatus[definition.id]);
+  };
+
   const renderCard = (definition: ProviderDefinition) => {
     const config = providerConfigs[definition.id];
     const isActive = provider === definition.id;
-    const hasKey = Boolean(keyStatus[definition.id]);
+    const hasKey = isConfigured(definition);
     const isCustom = definition.id === "custom";
     const name = getProviderDisplayName(definition, t, config);
     return (
@@ -126,7 +138,7 @@ export const ProviderBrowser: React.FC<ProviderBrowserProps> = ({
   const renderRow = (definition: ProviderDefinition) => {
     const config = providerConfigs[definition.id];
     const isActive = provider === definition.id;
-    const hasKey = Boolean(keyStatus[definition.id]);
+    const hasKey = isConfigured(definition);
     const name = getProviderDisplayName(definition, t, config);
     const description = t(definition.descriptionKey);
     return (

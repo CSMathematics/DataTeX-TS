@@ -1,5 +1,7 @@
 import { useAIStore, Message } from "../stores/aiStore";
 import { buildRuntimeProviderConfig } from "./providerService";
+import { getProviderDefinition } from "./aiProviders";
+import { modelOverrideKey, resolveModelInfo } from "./modelCatalog";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { notifications } from "@mantine/notifications";
@@ -112,10 +114,25 @@ export const aiProxy = {
     }
     const runId = createRunId();
     currentRunId = runId;
-    const tools = getAgentToolDefinitions();
+    const definition = getProviderDefinition(store.provider);
+    const model = (
+      store.providerConfigs[store.provider]?.model ??
+      definition?.defaultModel ??
+      ""
+    ).trim();
+    const modelInfo = resolveModelInfo(
+      store.provider,
+      model,
+      store.modelOverrides[modelOverrideKey(store.provider, model)],
+      store.providerModels[store.provider]?.models.find(
+        (entry) => entry.id === model,
+      ),
+    );
+    const toolsEnabled = modelInfo.supportsTools;
+    const tools = toolsEnabled ? getAgentToolDefinitions() : [];
     let systemPrompt: string;
     try {
-      systemPrompt = await buildAgentSystemPrompt();
+      systemPrompt = await buildAgentSystemPrompt({ toolsEnabled });
     } catch (error) {
       if (currentRunId === runId) currentRunId = null;
       throw error;
@@ -158,7 +175,7 @@ export const aiProxy = {
           }
         };
 
-        await register("agent-response", (event: any) => {
+        const response = register("agent-response", (event: any) => {
           const payload = event?.payload;
           if (!payloadMatchesRun(payload, runId)) return;
           const text =
@@ -168,7 +185,7 @@ export const aiProxy = {
           onStream(text);
         });
 
-        await register("agent-finished", (event: any) => {
+        const finished = register("agent-finished", (event: any) => {
           const payload = event?.payload;
           if (payload && typeof payload === "object" && payload.runId && payload.runId !== runId) {
             return;
@@ -177,7 +194,7 @@ export const aiProxy = {
           resolve(fullResponse);
         });
 
-        await register("agent-error", (event: any) => {
+        const errorListener = register("agent-error", (event: any) => {
           const payload = event?.payload;
           if (!payloadMatchesRun(payload, runId)) return;
           const message =
@@ -195,7 +212,7 @@ export const aiProxy = {
           reject(new Error(message));
         });
 
-        await register("agent-tool-call", (event: any) => {
+        const toolCall = register("agent-tool-call", (event: any) => {
           const payload = event?.payload;
           if (!payload || typeof payload !== "object") return;
           if (!payloadMatchesRun(payload, runId) || !runStillActive()) return;
@@ -233,7 +250,7 @@ export const aiProxy = {
           })();
         });
 
-        await register("agent-proposal", (event: any) => {
+        const proposal = register("agent-proposal", (event: any) => {
           const payload = event?.payload;
           if (!payload || typeof payload !== "object") return;
           if (payload.runId && payload.runId !== runId) return;
@@ -241,6 +258,9 @@ export const aiProxy = {
             void openLegacyProposal(payload);
           }
         });
+
+        await Promise.all([response, finished, errorListener, toolCall, proposal]);
+        if (!runStillActive()) return;
 
         // Map frontend messages to backend AgentMessage format.
         const chatHistory = history.map((msg) => ({
@@ -258,6 +278,7 @@ export const aiProxy = {
           tools,
         });
       } catch (e: any) {
+        if (cleanupDone) return;
         console.error("[AIProxy] Invoke failed:", e);
         useAIApprovalStore.getState().cancelAll();
         teardown();

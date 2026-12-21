@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActionIcon, Button, TextInput } from "@mantine/core";
 import {
@@ -89,6 +89,17 @@ export const AISettingsPanel: React.FC<AISettingsPanelProps> = ({
   );
 
   const currentView = history[history.length - 1];
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const viewKey =
+    currentView.type === "category"
+      ? `category:${currentView.category}`
+      : currentView.type === "provider"
+        ? `provider:${currentView.providerId}`
+        : "home";
+
+  useEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+  }, [viewKey]);
 
   const categories = useMemo<CategoryMeta[]>(
     () => [
@@ -418,7 +429,7 @@ export const AISettingsPanel: React.FC<AISettingsPanelProps> = ({
           <span className={styles.settingsSubtitle}>{header.subtitle}</span>
         </div>
       </div>
-      <div className={styles.settingsScroll}>{renderContent()}</div>
+      <div ref={scrollRef} className={styles.settingsScroll}>{renderContent()}</div>
     </div>
   );
 };

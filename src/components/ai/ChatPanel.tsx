@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollArea } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
@@ -76,6 +76,7 @@ const SUMMARY_HISTORY_PREFIX =
   "Summary of earlier conversation (older messages were compacted):";
 
 const EMPTY_MESSAGES = [] as Message[];
+const HISTORY_PAGE_SIZE = 16;
 
 function contentWithToolHistory(message: Message): string {
   const baseContent = buildModelContent(message);
@@ -310,6 +311,28 @@ const ChatPanelComponent: React.FC<ChatPanelProps> = ({
   const toolTraceRef = useRef<ToolCallTrace[]>([]);
   const inFlightRef = useRef(false);
   const previousConversationIdRef = useRef<string | null>(activeConversationId);
+
+  // Only page the rendered transcript. Context, retries and deletes use the full history.
+  const latestStart = Math.max(0, activeMessages.length - HISTORY_PAGE_SIZE);
+  const [history, setHistory] = useState({ id: activeConversationId, start: latestStart });
+  if (history.id !== activeConversationId || history.start > latestStart) {
+    setHistory({ id: activeConversationId, start: latestStart });
+  }
+  const prependAnchor = useRef<number | null>(null);
+  const showOlder = useCallback(() => {
+    const el = viewport.current;
+    if (!el || !history.start || prependAnchor.current !== null) return;
+    prependAnchor.current = el.scrollHeight - el.scrollTop;
+    setHistory({ ...history, start: Math.max(0, history.start - HISTORY_PAGE_SIZE) });
+  }, [history]);
+
+  useLayoutEffect(() => {
+    const el = viewport.current;
+    if (el && prependAnchor.current !== null) {
+      el.scrollTop = el.scrollHeight - prependAnchor.current;
+    }
+    prependAnchor.current = null;
+  }, [history]);
 
   const contextMessages = useMemo(
     () =>
@@ -558,7 +581,8 @@ const ChatPanelComponent: React.FC<ChatPanelProps> = ({
     const nearBottom = distance < 80;
     nearBottomRef.current = nearBottom;
     if (nearBottom) setShowJump(false);
-  }, []);
+    if (!nearBottom && el.scrollTop < 80) showOlder();
+  }, [showOlder]);
 
   useEffect(() => {
     const el = viewport.current;
@@ -1134,7 +1158,13 @@ const ChatPanelComponent: React.FC<ChatPanelProps> = ({
                 updatedAt={activeSummaryUpdatedAt}
               />
             )}
-            {activeMessages.map((msg, idx) => {
+            {history.start > 0 && (
+              <button type="button" className={styles.suggestionChip} onClick={showOlder}>
+                {t("ai.showOlderMessages")}
+              </button>
+            )}
+            {activeMessages.slice(history.start).map((msg, offset) => {
+              const idx = history.start + offset;
               const isLast = idx === activeMessages.length - 1;
               const logBefore =
                 isLast &&

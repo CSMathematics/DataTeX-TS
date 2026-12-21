@@ -25,6 +25,7 @@ import {
   isLocalBaseUrl,
   isValidBaseUrl,
   normalizeBaseUrl,
+  ProviderConfigState,
   providerRequiresKey,
   providerSupportsKey,
 } from "../../../services/aiProviders";
@@ -101,6 +102,9 @@ export const ProviderDetail: React.FC<ProviderDetailProps> = ({
     config?.baseUrl ?? definition?.defaultBaseUrl ?? "",
   );
   const [customName, setCustomName] = useState(config?.customName ?? "");
+  const [embeddingModel, setEmbeddingModel] = useState(
+    config?.embeddingModel ?? definition?.defaultEmbeddingModel ?? "",
+  );
   const [availableModels, setAvailableModels] = useState<string[]>(
     definition?.suggestedModels ?? [],
   );
@@ -124,7 +128,9 @@ export const ProviderDetail: React.FC<ProviderDetailProps> = ({
     const canAutoFetch =
       hasStoredKey ||
       providerId === "ollama" ||
-      (definition.id === "custom" && isValidBaseUrl(baseUrl));
+      definition.authType === "url" ||
+      ((definition.id === "custom" || definition.keyOptional) &&
+        isValidBaseUrl(baseUrl));
     if (!canAutoFetch) return;
     autoFetchAttemptedRef.current = true;
     void handleFetchModels();
@@ -285,7 +291,7 @@ export const ProviderDetail: React.FC<ProviderDetailProps> = ({
         keyResult = await saveProviderKey(providerId, typedKey);
       }
 
-      updateProviderConfig(providerId, {
+      const patch: Partial<ProviderConfigState> = {
         model: model.trim(),
         ...(definition.editableUrl
           ? { baseUrl: normalizeBaseUrl(baseUrl) }
@@ -293,7 +299,14 @@ export const ProviderDetail: React.FC<ProviderDetailProps> = ({
         ...(definition.editableName
           ? { customName: customName.trim() }
           : {}),
-      });
+      };
+      if (definition.capabilities.embeddings) {
+        const trimmedEmbedding = embeddingModel.trim();
+        if (trimmedEmbedding || config?.embeddingModel) {
+          patch.embeddingModel = trimmedEmbedding;
+        }
+      }
+      updateProviderConfig(providerId, patch);
       setProvider(providerId);
 
       if (keyResult && !keyResult.persisted) {
@@ -564,6 +577,32 @@ export const ProviderDetail: React.FC<ProviderDetailProps> = ({
                   </span>
                 )}
             </div>
+
+            {definition.capabilities.embeddings && (
+              <div className={styles.fieldGroup}>
+                <label
+                  className={styles.fieldLabel}
+                  htmlFor={`embedding-model-${providerId}`}
+                >
+                  {t("ai.settings.providerDetail.embeddingModelLabel")}
+                </label>
+                <TextInput
+                  id={`embedding-model-${providerId}`}
+                  size="xs"
+                  placeholder={
+                    definition.defaultEmbeddingModel ||
+                    t("ai.settings.providerDetail.embeddingModelPlaceholder")
+                  }
+                  value={embeddingModel}
+                  onChange={(event) =>
+                    setEmbeddingModel(event.currentTarget.value)
+                  }
+                />
+                <span className={styles.fieldHint}>
+                  {t("ai.settings.providerDetail.embeddingModelHint")}
+                </span>
+              </div>
+            )}
           </div>
 
           {statusMessage && (
@@ -618,10 +657,14 @@ export const ProviderDetail: React.FC<ProviderDetailProps> = ({
               )}
               <span>
                 {testResult.ok
-                  ? t("ai.settings.providerDetail.connectionSuccess", {
-                      count: testResult.model_count ?? 0,
-                      latency: testResult.latency_ms,
-                    })
+                  ? testResult.model_count != null
+                    ? t("ai.settings.providerDetail.connectionSuccess", {
+                        count: testResult.model_count,
+                        latency: testResult.latency_ms,
+                      })
+                    : t("ai.settings.providerDetail.connectionSuccessNoModels", {
+                        latency: testResult.latency_ms,
+                      })
                   : t("ai.settings.providerDetail.connectionFailed", {
                       message: testResult.message,
                     })}

@@ -287,6 +287,23 @@ function openWeightCaps(
       wireEffort,
     });
   }
+  if (
+    leaf.includes("kimi") ||
+    leaf.includes("glm-4.5") ||
+    leaf.includes("glm-4.6") ||
+    leaf.includes("glm-5")
+  ) {
+    // These models reason by default on generic OpenAI-compatible endpoints.
+    // Only providers with a known wire-level disable value get an "off" toggle.
+    if (providerId === "groq") {
+      return makeCapabilities(["off"], {
+        mode: "toggle",
+        canDisable: true,
+        wireEffort: { off: "none" },
+      });
+    }
+    return makeCapabilities([], { mode: "none", canDisable: false });
+  }
   return null;
 }
 

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { listen } from "@tauri-apps/api/event";
 
 const invokeMock = vi.hoisted(() => vi.fn());
 const eventHandlers = vi.hoisted(
@@ -65,7 +66,27 @@ afterEach(() => {
 });
 
 describe("aiService tool bridge", () => {
+  it("registers listeners concurrently and never launches a cancelled pending run", async () => {
+    const unlisten = vi.fn();
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    vi.mocked(listen).mockImplementationOnce(async () => {
+      await pending;
+      return unlisten;
+    });
+    const chat = aiProxy.chat([{ role: "user", content: "stop" }], () => {});
+    const stopped = expect(chat).rejects.toBeInstanceOf(AgentRunStoppedError);
+    await vi.waitFor(() => expect(listen).toHaveBeenCalledTimes(5));
+    await stopCurrentAgentRun();
+    release();
+    await stopped;
+    await vi.waitFor(() => expect(unlisten).toHaveBeenCalledOnce());
+    expect(invokeMock).not.toHaveBeenCalledWith("start_agent_cmd", expect.anything());
+    expect([...eventHandlers.values()].every(handlers => handlers.size === 0)).toBe(true);
+  });
+
   it("forwards tool definitions and round-trips a frontend tool result", async () => {
+    useAIStore.setState({ provider: "openai" });
     const chatPromise = aiProxy.chat(
       [{ role: "user", content: "list commands" }],
       () => {},
@@ -104,6 +125,22 @@ describe("aiService tool bridge", () => {
     emit("agent-response", { runId: startArgs.runId, text: "All done" });
     emit("agent-finished", { runId: startArgs.runId, reason: "Done" });
     await expect(chatPromise).resolves.toBe("All done");
+  });
+
+  it("withholds tools from providers that do not support tool calling", async () => {
+    useAIStore.setState({ provider: "perplexity" });
+    const chatPromise = aiProxy.chat(
+      [{ role: "user", content: "hello" }],
+      () => {},
+    );
+    const startArgs = (await waitForStartCall()) as any;
+    expect(startArgs.tools).toEqual([]);
+    expect(startArgs.systemPrompt).not.toContain("RUNTIME TOOL INSTRUCTIONS");
+    expect(startArgs.systemPrompt).toContain("TOOLS DISABLED FOR THIS PROVIDER");
+
+    emit("agent-response", { runId: startArgs.runId, text: "Hi" });
+    emit("agent-finished", { runId: startArgs.runId, reason: "Done" });
+    await expect(chatPromise).resolves.toBe("Hi");
   });
 
   it("rejects the active run and removes listeners on stop", async () => {

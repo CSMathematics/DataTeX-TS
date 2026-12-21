@@ -65,6 +65,38 @@ const nodeRadius = (degree: number) =>
   NODE_RADIUS_MIN +
   Math.min(Math.sqrt(degree) * 2, NODE_RADIUS_MAX - NODE_RADIUS_MIN);
 
+/** Soft collision so nearby nodes keep a gap instead of stacking on each other. */
+const collisionForce = (radiusOf: (node: any) => number) => {
+  let nodes: any[] = [];
+  const force: any = (alpha: number) => {
+    for (let i = 0; i < nodes.length; i++) {
+      const a = nodes[i];
+      for (let j = i + 1; j < nodes.length; j++) {
+        const b = nodes[j];
+        const minDistance = radiusOf(a) + radiusOf(b);
+        let dx = (b.x ?? 0) - (a.x ?? 0);
+        let dy = (b.y ?? 0) - (a.y ?? 0);
+        let distance = Math.hypot(dx, dy);
+        if (distance >= minDistance) continue;
+        if (distance < 0.01) {
+          dx = Math.random() - 0.5;
+          dy = Math.random() - 0.5;
+          distance = Math.hypot(dx, dy) || 0.01;
+        }
+        const shift = ((minDistance - distance) / distance) * 0.5 * alpha;
+        a.x -= dx * shift;
+        a.y -= dy * shift;
+        b.x += dx * shift;
+        b.y += dy * shift;
+      }
+    }
+  };
+  force.initialize = (list: any[]) => {
+    nodes = list;
+  };
+  return force;
+};
+
 export const VisualGraphView = ({ onOpenFile, onOpenSolution }: VisualGraphViewProps) => {
   const { t } = useTranslation();
   const theme = useMantineTheme();
@@ -92,12 +124,12 @@ export const VisualGraphView = ({ onOpenFile, onOpenSolution }: VisualGraphViewP
   // Physics State: the draft follows the slider, the applied values follow
   // the draft after a short pause.
   const [physicsDraft, setPhysicsDraft] = React.useState({
-    linkDistance: 30,
-    chargeStrength: -100,
+    linkDistance: 80,
+    chargeStrength: -260,
   });
   const [physics, setPhysics] = React.useState({
-    linkDistance: 30,
-    chargeStrength: -100,
+    linkDistance: 80,
+    chargeStrength: -260,
   });
 
   const [dagMode, setDagMode] = React.useState<string | null>(null); // null, 'td', 'bu', 'lr', 'rl', 'zout', 'zin', 'radialout', 'radialin'
@@ -467,6 +499,20 @@ export const VisualGraphView = ({ onOpenFile, onOpenSolution }: VisualGraphViewP
     });
     return degrees;
   }, [visibleGraphData]);
+
+  // Keep a minimum gap between nodes so dense clusters stay readable.
+  React.useEffect(() => {
+    const graph = graphRef.current;
+    if (!graph) return;
+    graph.d3Force(
+      "collide",
+      collisionForce(
+        (node: any) => nodeRadius(degreeById.get(node.id) ?? 0) + 12,
+      ),
+    );
+    // Physics changes already re-heat the simulation in the effect above.
+    graph.d3ReheatSimulation();
+  }, [degreeById]);
 
   const averageDegree = React.useMemo(() => {
     if (visibleGraphData.nodes.length === 0) return 0;

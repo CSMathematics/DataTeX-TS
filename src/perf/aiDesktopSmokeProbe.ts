@@ -269,6 +269,54 @@ export const runAiDesktopSmokeProbe = async (): Promise<void> => {
       return "backend agent loop produced Mock AI response";
     });
 
+    await step("chat-history-and-model-picker", async () => {
+      const state = useAIStore.getState();
+      const models = Array.from({ length: 300 }, (_, i) => ({ id: `smoke-model-${i}` }));
+      const now = Date.now();
+      useAIStore.setState({
+        providerConfigs: { openrouter: { model: models[0].id } },
+        keyStatus: { openrouter: true },
+        providerModels: { openrouter: { fetchedAt: now, models } },
+        activeConversationId: "smoke-log",
+        conversations: [{
+          id: "smoke-log", title: "Test", createdAt: now, updatedAt: now,
+          messages: Array.from({ length: 60 }, (_, i) => ({
+            role: "user", content: `History message ${i}`,
+          })),
+        }],
+      });
+      const latest = await waitFor(
+        () => Array.from(document.querySelectorAll<HTMLElement>('[data-role="user"]'))
+          .find(el => el.textContent?.includes("History message 59")),
+        timeout, "latest chat message",
+      );
+      const viewport = latest.closest<HTMLElement>(".mantine-ScrollArea-viewport");
+      if (!viewport) throw new Error("Missing transcript viewport");
+      await waitFor(() => viewport.scrollTop > 0, timeout, "initial chat scroll");
+      const count = viewport.querySelectorAll("[data-role]").length;
+      if (count > 20) throw new Error(`Mounted ${count} messages`);
+      viewport.scrollTop = 0;
+      await waitFor(() => viewport.scrollTop > 0 && viewport.querySelectorAll("[data-role]").length > count,
+        timeout, "earlier messages with restored scroll");
+      const label = i18n.t("ai.picker.openModels", { model: "" }).trim();
+      const trigger = document.querySelector<HTMLButtonElement>(`button[aria-label^="${CSS.escape(label)}"]`);
+      if (!trigger) throw new Error("Missing model picker");
+      trigger.click();
+      const list = await waitFor(
+        () => Array.from(document.querySelectorAll<HTMLElement>('[role="list"]'))
+          .find(el => el.textContent?.includes("smoke-model-0")),
+        timeout, "model picker list",
+      );
+      const mounted = list.querySelectorAll('[role="listitem"]').length;
+      if (mounted > 25) throw new Error(`Mounted ${mounted} picker rows`);
+      list.scrollTop = list.scrollHeight;
+      await waitFor(() => list.textContent?.includes("smoke-model-299"), timeout, "last model");
+      trigger.click();
+      await waitFor(() => !list.isConnected, timeout, "picker close transition");
+      useAIStore.setState(state);
+      return `Mounted ${count} messages and ${mounted} picker rows; reached last model`;
+    });
+
     await step("approval-approve-file-write", async () => {
       await invoke("create_collection_cmd", {
         name: "smoke-e2e",

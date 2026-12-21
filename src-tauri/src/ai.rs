@@ -25,6 +25,9 @@ pub struct ProviderConfig {
     pub api_key: Option<String>,
     #[serde(default)]
     pub model: Option<String>,
+    /// Optional model id used for embeddings (defaults depend on the provider).
+    #[serde(default)]
+    pub embedding_model: Option<String>,
     /// Base URL for OpenAI-compatible, Anthropic, Ollama or custom endpoints.
     #[serde(default)]
     pub url: Option<String>,
@@ -330,9 +333,18 @@ fn default_openai_base(provider: &str) -> &'static str {
     match provider {
         "openrouter" => "https://openrouter.ai/api/v1",
         "groq" => "https://api.groq.com/openai/v1",
+        "cerebras" => "https://api.cerebras.ai/v1",
+        "together" => "https://api.together.xyz/v1",
+        "fireworks" => "https://api.fireworks.ai/inference/v1",
+        "tokenrouter" => "https://api.tokenrouter.com/v1",
         "mistral" => "https://api.mistral.ai/v1",
         "deepseek" => "https://api.deepseek.com/v1",
         "xai" => "https://api.x.ai/v1",
+        "perplexity" => "https://api.perplexity.ai",
+        "moonshot" => "https://api.moonshot.ai/v1",
+        "zai" => "https://api.z.ai/api/paas/v4",
+        "lmstudio" => "http://localhost:1234/v1",
+        "vllm" => "http://localhost:8000/v1",
         _ => "https://api.openai.com/v1",
     }
 }
@@ -381,14 +393,19 @@ fn require_api_key(config: &ProviderConfig, label: &str) -> Result<String, Strin
 }
 
 fn allows_missing_key(config: &ProviderConfig) -> bool {
-    config.provider == "custom"
+    matches!(config.provider.as_str(), "custom" | "lmstudio" | "vllm")
 }
 
-fn client(timeout_secs: u64) -> Result<reqwest::Client, String> {
-    reqwest::Client::builder()
-        .timeout(Duration::from_secs(timeout_secs))
+fn client() -> Result<&'static reqwest::Client, String> {
+    // Share the connection pool only. Credentials and deadlines belong to each request.
+    static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    if let Some(client) = CLIENT.get() {
+        return Ok(client);
+    }
+    let client = reqwest::Client::builder()
         .build()
-        .map_err(|e| format!("Could not create HTTP client: {e}"))
+        .map_err(|e| format!("Could not create HTTP client: {e}"))?;
+    Ok(CLIENT.get_or_init(|| client))
 }
 
 async fn error_body(response: reqwest::Response) -> String {
@@ -497,7 +514,7 @@ async fn fetch_openai_models(
     }
     let base = resolved_protocol_base(config);
     let url = format!("{base}/models");
-    let mut request = client(20)?.get(&url);
+    let mut request = client()?.get(&url).timeout(Duration::from_secs(20));
     if let Some(key) = key {
         request = request.bearer_auth(key);
     }
@@ -523,8 +540,9 @@ async fn fetch_anthropic_models(
     let key = require_api_key(config, "Anthropic")?;
     let base = resolved_protocol_base(config);
     let url = format!("{base}/models?limit=1000");
-    let response = client(20)?
+    let response = client()?
         .get(&url)
+        .timeout(Duration::from_secs(20))
         .header("x-api-key", key)
         .header("anthropic-version", "2023-06-01")
         .send()
@@ -565,8 +583,9 @@ async fn fetch_gemini_models(
     let key = require_api_key(config, "Gemini")?;
     let base = resolved_protocol_base(config);
     let url = format!("{base}/v1beta/models?pageSize=1000");
-    let response = client(20)?
+    let response = client()?
         .get(&url)
+        .timeout(Duration::from_secs(20))
         .header("x-goog-api-key", key)
         .send()
         .await
@@ -623,8 +642,9 @@ async fn fetch_ollama_models(
 ) -> Result<Vec<ProviderModelDetails>, String> {
     let base = resolved_protocol_base(config);
     let url = format!("{base}/api/tags");
-    let response = client(10)?
+    let response = client()?
         .get(&url)
+        .timeout(Duration::from_secs(10))
         .send()
         .await
         .map_err(|e| format!("Could not reach Ollama: {e}"))?;
@@ -663,6 +683,9 @@ async fn fetch_ollama_models(
 async fn fetch_models_inner(
     config: &ProviderConfig,
 ) -> Result<Vec<ProviderModelDetails>, String> {
+    if lacks_models_endpoint(config) {
+        return Ok(Vec::new());
+    }
     match protocol_for(config).as_str() {
         "openai" => fetch_openai_models(config).await,
         "anthropic" => fetch_anthropic_models(config).await,
@@ -689,11 +712,82 @@ pub async fn list_provider_model_details(
     fetch_models_inner(&config).await
 }
 
+/// Providers that expose chat completions but no GET /models endpoint.
+fn lacks_models_endpoint(config: &ProviderConfig) -> bool {
+    protocol_for(config) == "openai" && config.provider == "perplexity"
+}
+
+/// Providers whose chat endpoints reject tool definitions.
+fn provider_supports_tools(config: &ProviderConfig) -> bool {
+    config.provider != "perplexity"
+}
+
+fn openai_chat_url(config: &ProviderConfig) -> String {
+    let base = resolved_protocol_base(config);
+    if base.ends_with("/chat/completions") {
+        base
+    } else {
+        format!("{base}/chat/completions")
+    }
+}
+
+async fn test_openai_chat_connection(config: &ProviderConfig) -> Result<(), String> {
+    let key = resolve_api_key(config)?;
+    if key.is_none() && !allows_missing_key(config) {
+        return Err("Provider API key is missing. Add it in AI Settings.".to_string());
+    }
+    let url = openai_chat_url(config);
+    let model = config
+        .model
+        .as_deref()
+        .map(str::trim)
+        .filter(|model| !model.is_empty())
+        .unwrap_or("sonar");
+    let payload = serde_json::json!({
+        "model": model,
+        "messages": [{ "role": "user", "content": "ping" }],
+        "max_tokens": 1
+    });
+    let mut request = client()?
+        .post(&url)
+        .timeout(Duration::from_secs(30))
+        .json(&payload);
+    if let Some(key) = key {
+        request = request.bearer_auth(key);
+    }
+    let response = request
+        .send()
+        .await
+        .map_err(|e| format!("Could not reach provider: {e}"))?;
+    if !response.status().is_success() {
+        return Err(error_body(response).await);
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn test_provider_connection(
     config: ProviderConfig,
 ) -> Result<ProviderTestResult, String> {
     let started = Instant::now();
+    if lacks_models_endpoint(&config) {
+        let result = test_openai_chat_connection(&config).await;
+        let latency_ms = started.elapsed().as_millis() as u64;
+        return Ok(match result {
+            Ok(()) => ProviderTestResult {
+                ok: true,
+                message: "Connection successful.".to_string(),
+                latency_ms,
+                model_count: None,
+            },
+            Err(message) => ProviderTestResult {
+                ok: false,
+                message,
+                latency_ms,
+                model_count: None,
+            },
+        });
+    }
     let result = fetch_models_inner(&config).await;
     let latency_ms = started.elapsed().as_millis() as u64;
 
@@ -849,15 +943,14 @@ async fn chat_openai_compatible(
     if key.is_none() && !allows_missing_key(config) {
         return Err("Provider API key is missing. Add it in AI Settings.".to_string());
     }
-    let base = resolved_protocol_base(config);
-    let url = if base.ends_with("/chat/completions") {
-        base
-    } else {
-        format!("{base}/chat/completions")
-    };
+    let url = openai_chat_url(config);
 
     let formatted_messages = format_openai_messages(messages);
-    let tools_json = tools_to_openai(tools);
+    let tools_json = if provider_supports_tools(config) {
+        tools_to_openai(tools)
+    } else {
+        Vec::new()
+    };
 
     let mut payload = serde_json::json!({
         "model": config.model.as_deref().unwrap_or("gpt-4o"),
@@ -879,7 +972,10 @@ async fn chat_openai_compatible(
         }
     }
 
-    let mut request = client(120)?.post(&url).json(&payload);
+    let mut request = client()?
+        .post(&url)
+        .timeout(Duration::from_secs(120))
+        .json(&payload);
     if let Some(key) = key {
         request = request.bearer_auth(key);
     }
@@ -1060,8 +1156,9 @@ async fn chat_anthropic(
         payload["tools"] = serde_json::json!(anthropic_tools);
     }
 
-    let response = client(120)?
+    let response = client()?
         .post(&url)
+        .timeout(Duration::from_secs(120))
         .header("x-api-key", key)
         .header("anthropic-version", "2023-06-01")
         .json(&payload)
@@ -1261,8 +1358,9 @@ async fn chat_gemini(
         payload["generationConfig"] = serde_json::Value::Object(generation_config);
     }
 
-    let response = client(120)?
+    let response = client()?
         .post(&url)
+        .timeout(Duration::from_secs(120))
         .header("x-goog-api-key", key)
         .json(&payload)
         .send()
@@ -1380,8 +1478,9 @@ async fn chat_ollama(
         payload["options"] = serde_json::Value::Object(options);
     }
 
-    let response = client(120)?
+    let response = client()?
         .post(&url)
+        .timeout(Duration::from_secs(120))
         .json(&payload)
         .send()
         .await
@@ -1598,8 +1697,9 @@ pub async fn get_provider_quota(config: ProviderConfig) -> Result<ProviderQuota,
     match config.provider.as_str() {
         "openrouter" => {
             let key = require_api_key(&config, "OpenRouter")?;
-            let response = client(20)?
+            let response = client()?
                 .get("https://openrouter.ai/api/v1/credits")
+                .timeout(Duration::from_secs(20))
                 .bearer_auth(key)
                 .send()
                 .await
@@ -1642,8 +1742,9 @@ pub async fn get_provider_quota(config: ProviderConfig) -> Result<ProviderQuota,
             let base = resolved_protocol_base(&config);
             let root = base.strip_suffix("/v1").unwrap_or(&base);
             let url = format!("{root}/user/balance");
-            let response = client(20)?
+            let response = client()?
                 .get(&url)
+                .timeout(Duration::from_secs(20))
                 .bearer_auth(key)
                 .send()
                 .await
@@ -1685,6 +1786,31 @@ pub async fn get_provider_quota(config: ProviderConfig) -> Result<ProviderQuota,
     }
 }
 
+fn explicit_embedding_model(config: &ProviderConfig) -> Option<String> {
+    config
+        .embedding_model
+        .as_deref()
+        .map(str::trim)
+        .filter(|model| !model.is_empty())
+        .map(str::to_string)
+}
+
+fn openai_embedding_model(config: &ProviderConfig) -> String {
+    if let Some(model) = explicit_embedding_model(config) {
+        return model;
+    }
+    if config.provider == "openai" {
+        return "text-embedding-3-small".to_string();
+    }
+    config
+        .model
+        .as_deref()
+        .map(str::trim)
+        .filter(|model| !model.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| "text-embedding-3-small".to_string())
+}
+
 async fn embedding_openai(
     text: &str,
     config: &ProviderConfig,
@@ -1695,10 +1821,15 @@ async fn embedding_openai(
     }
     let base = resolved_protocol_base(config);
     let url = format!("{base}/embeddings");
-    let mut request = client(60)?.post(&url).json(&serde_json::json!({
-        "input": text,
-        "model": "text-embedding-3-small"
-    }));
+    let embedding_model = openai_embedding_model(config);
+    let mut request =
+        client()?
+            .post(&url)
+            .timeout(Duration::from_secs(60))
+            .json(&serde_json::json!({
+                "input": text,
+                "model": embedding_model
+            }));
     if let Some(key) = key {
         request = request.bearer_auth(key);
     }
@@ -1730,9 +1861,11 @@ async fn embedding_openai(
 async fn embedding_gemini(text: &str, config: &ProviderConfig) -> Result<Vec<f32>, String> {
     let key = require_api_key(config, "Gemini")?;
     let base = resolved_protocol_base(config);
-    let url = format!("{base}/v1beta/models/text-embedding-004:embedContent");
-    let response = client(60)?
+    let model = explicit_embedding_model(config).unwrap_or_else(|| "text-embedding-004".to_string());
+    let url = format!("{base}/v1beta/models/{model}:embedContent");
+    let response = client()?
         .post(&url)
+        .timeout(Duration::from_secs(60))
         .header("x-goog-api-key", key)
         .json(&serde_json::json!({
             "content": { "parts": [{ "text": text }] }
@@ -1764,9 +1897,19 @@ async fn embedding_gemini(text: &str, config: &ProviderConfig) -> Result<Vec<f32
 async fn embedding_ollama(text: &str, config: &ProviderConfig) -> Result<Vec<f32>, String> {
     let base = resolved_protocol_base(config);
     let url = format!("{base}/api/embeddings");
-    let model = config.model.as_deref().unwrap_or("nomic-embed-text");
-    let response = client(60)?
+    let model = explicit_embedding_model(config)
+        .or_else(|| {
+            config
+                .model
+                .as_deref()
+                .map(str::trim)
+                .filter(|model| !model.is_empty())
+                .map(str::to_string)
+        })
+        .unwrap_or_else(|| "nomic-embed-text".to_string());
+    let response = client()?
         .post(&url)
+        .timeout(Duration::from_secs(60))
         .json(&serde_json::json!({ "model": model, "prompt": text }))
         .send()
         .await
@@ -1814,12 +1957,61 @@ pub async fn get_embedding(
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn provider_requests_reuse_connections() {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/models", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            let mut connections = 0;
+            loop {
+                let (socket, _) = listener.accept().await.unwrap();
+                connections += 1;
+                let mut stream = BufReader::new(socket);
+                let mut line = String::new();
+                loop {
+                    line.clear();
+                    if stream.read_line(&mut line).await.unwrap() == 0 {
+                        break;
+                    }
+                    if line == "\r\n" {
+                        let body = connections.to_string();
+                        let reply = format!(
+                            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}",
+                            body.len()
+                        );
+                        stream.write_all(reply.as_bytes()).await.unwrap();
+                    }
+                }
+            }
+        });
+        let mut last = String::new();
+        for _ in 0..8 {
+            last = client()
+                .unwrap()
+                .get(&url)
+                .timeout(Duration::from_secs(20))
+                .send()
+                .await
+                .unwrap()
+                .text()
+                .await
+                .unwrap();
+        }
+        server.abort();
+        let _ = server.await;
+        assert_eq!(last, "1");
+    }
+
     fn test_config(provider: &str) -> ProviderConfig {
         ProviderConfig {
             provider: provider.to_string(),
             protocol: None,
             api_key: None,
             model: None,
+            embedding_model: None,
             url: None,
             effort: None,
             reasoning_effort: None,
@@ -1829,6 +2021,27 @@ mod tests {
             max_output_tokens: None,
             context_window: None,
         }
+    }
+
+    #[test]
+    fn perplexity_rejects_tool_payloads() {
+        assert!(!provider_supports_tools(&test_config("perplexity")));
+        assert!(provider_supports_tools(&test_config("openai")));
+        assert!(provider_supports_tools(&test_config("cerebras")));
+    }
+
+    #[test]
+    fn embedding_model_resolution_prefers_explicit_then_provider_defaults() {
+        let mut config = test_config("openai");
+        assert_eq!(openai_embedding_model(&config), "text-embedding-3-small");
+        config.embedding_model = Some("custom-embed".to_string());
+        assert_eq!(openai_embedding_model(&config), "custom-embed");
+
+        let mut local = test_config("lmstudio");
+        local.model = Some("text-embedding-nomic-embed-text-v1.5".to_string());
+        assert_eq!(openai_embedding_model(&local), "text-embedding-nomic-embed-text-v1.5");
+        local.embedding_model = Some("nomic-embed".to_string());
+        assert_eq!(openai_embedding_model(&local), "nomic-embed");
     }
 
     #[test]

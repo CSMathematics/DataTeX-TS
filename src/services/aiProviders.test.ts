@@ -13,6 +13,8 @@ import { resolveEffectiveEffort } from "./effortCapabilities";
 import {
   buildRuntimeProviderConfig,
   getProviderQuota,
+  initializeProviderKeys,
+  listProviderModelDetails,
   listProviderModels,
   saveProviderKey,
   deleteProviderKey,
@@ -75,6 +77,15 @@ describe("provider catalog", () => {
       "deepseek",
       "xai",
       "ollama",
+      "cerebras",
+      "together",
+      "fireworks",
+      "tokenrouter",
+      "perplexity",
+      "moonshot",
+      "zai",
+      "lmstudio",
+      "vllm",
       "custom",
     ]) {
       expect(ids).toContain(id);
@@ -152,9 +163,62 @@ describe("runtime provider config", () => {
     const models = await listProviderModels("openai");
     expect(models).toContain("gpt-4o");
   });
+
+  it("uses built-in models for providers without a models endpoint", async () => {
+    (window as any).__TAURI_INTERNALS__ = {};
+    const invokeMock = vi.mocked(invoke);
+    expect(getProviderDefinition("perplexity")?.supportsModelDiscovery).toBe(false);
+    const models = await listProviderModelDetails("perplexity");
+    expect(models.map((model) => model.id)).toContain("sonar");
+    expect(invokeMock).not.toHaveBeenCalledWith(
+      "list_provider_model_details",
+      expect.anything(),
+    );
+    delete (window as any).__TAURI_INTERNALS__;
+  });
+
+  it("sends the configured embedding model in the runtime config", () => {
+    useAIStore.setState({
+      providerConfigs: {
+        ...createDefaultProviderConfigs(),
+        lmstudio: { model: "local-chat", embeddingModel: "local-embed" },
+      },
+    });
+    expect(buildRuntimeProviderConfig("lmstudio").embedding_model).toBe(
+      "local-embed",
+    );
+    expect(buildRuntimeProviderConfig("openai").embedding_model).toBe(
+      "text-embedding-3-small",
+    );
+  });
 });
 
 describe("key storage flow", () => {
+  it("shares one scan, preserves session keys and retries after a partial result", async () => {
+    vi.stubGlobal("__TAURI_INTERNALS__", {});
+    try {
+      useAIStore.setState({ sessionKeys: { openai: "session" } });
+      const ipc = vi.mocked(invoke).mockClear();
+      ipc.mockResolvedValueOnce({ openai: false, gemini: true });
+      const scan = initializeProviderKeys();
+      const sameScan = initializeProviderKeys();
+      useAIStore.getState().setKeyStatus("gemini", false);
+      await Promise.all([scan, sameScan]);
+      expect(ipc).toHaveBeenCalledTimes(1);
+      expect(ipc).toHaveBeenCalledWith("provider_key_statuses", {
+        providerIds: expect.arrayContaining(["openai", "gemini", "anthropic"]),
+      });
+      expect(useAIStore.getState().keyStatus).toMatchObject({ openai: true, gemini: false });
+      expect(useAIStore.getState().keychainAvailable).toBe(false);
+      ipc.mockResolvedValueOnce(Object.fromEntries(PROVIDER_DEFINITIONS.map(d => [d.id, false])));
+      await initializeProviderKeys();
+      expect(useAIStore.getState().keychainAvailable).toBe(true);
+      expect(ipc).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("saves keys to the keychain and falls back to session-only on failure", async () => {
     (window as any).__TAURI_INTERNALS__ = {};
     const invokeMock = vi.mocked(invoke);
@@ -564,6 +628,17 @@ describe("effort capabilities and runtime mapping", () => {
       thinking: true,
       reasoning_effort: "low",
     });
+  });
+
+  it("does not offer an ineffective off toggle for kimi/glm on generic gateways", () => {
+    const zai = resolveModelInfo("zai", "glm-4.6");
+    expect(zai.supportsReasoning).toBe(true);
+    expect(zai.effortCapabilities.levels).toEqual(["auto"]);
+    expect(zai.effortCapabilities.mode).toBe("none");
+
+    const groq = resolveModelInfo("groq", "kimi-k2");
+    expect(groq.effortCapabilities.levels).toEqual(["auto", "off"]);
+    expect(groq.effortCapabilities.wireEffort.off).toBe("none");
   });
 });
 

@@ -1,4 +1,5 @@
 use keyring::{Entry, Error as KeyringError};
+use std::collections::HashMap;
 
 const KEYCHAIN_SERVICE: &str = "com.datatex.ai";
 
@@ -46,6 +47,27 @@ pub fn save_provider_key(provider_id: String, api_key: String) -> Result<(), Str
 #[tauri::command]
 pub fn has_provider_key(provider_id: String) -> Result<bool, String> {
     Ok(get_provider_key_value(&provider_id)?.is_some())
+}
+
+#[tauri::command]
+pub async fn provider_key_statuses(
+    provider_ids: Vec<String>,
+) -> Result<HashMap<String, bool>, String> {
+    // Keyring reads can block on the OS, so run them off the async runtime.
+    // Stop on the first keyring error and return the partial map; the UI then
+    // marks the keychain as unavailable.
+    tokio::task::spawn_blocking(move || {
+        let mut statuses = HashMap::new();
+        for id in provider_ids {
+            let Ok(key) = get_provider_key_value(&id) else {
+                break;
+            };
+            statuses.insert(id, key.is_some());
+        }
+        statuses
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

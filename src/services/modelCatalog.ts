@@ -275,6 +275,10 @@ function heuristicSupportsReasoning(modelId: string): boolean {
     model.includes("deepseek-reasoner") ||
     model.includes("deepseek-v4") ||
     model.includes("qwen3") ||
+    model.includes("kimi") ||
+    model.includes("glm-4.5") ||
+    model.includes("glm-4.6") ||
+    model.includes("glm-5") ||
     model.includes("grok-3") ||
     model.includes("grok-4") ||
     model.includes("gpt-oss") ||

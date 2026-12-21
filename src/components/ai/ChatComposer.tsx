@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { List, useDynamicRowHeight, useListRef, type RowComponentProps } from "react-window";
 import {
   ActionIcon,
   Button,
@@ -35,6 +36,7 @@ import {
   getProviderDisplayName,
   PROVIDER_DEFINITIONS,
   ProviderDefinition,
+  providerRequiresKey,
 } from "../../services/aiProviders";
 import { resolveEffectiveEffort } from "../../services/effortCapabilities";
 import {
@@ -259,6 +261,40 @@ const ModelPickerRow: React.FC<ModelPickerRowProps> = React.memo(
 );
 ModelPickerRow.displayName = "ModelPickerRow";
 
+type PickerRow = React.ReactElement | { providerId: string; entry: ProviderModelEntry };
+
+interface PickerRowsProps {
+  rows: PickerRow[];
+  activeProviderId: string;
+  activeModelId: string;
+  favoriteModels: string[];
+  modelOverrides: PickerStoreState["modelOverrides"];
+  onSelect: ModelPickerRowProps["onSelect"];
+  onToggleFavorite: ModelPickerRowProps["onToggleFavorite"];
+}
+
+function PickerListRow({
+  ariaAttributes, index, style, rows, activeProviderId, activeModelId,
+  favoriteModels, modelOverrides, onSelect, onToggleFavorite,
+}: RowComponentProps<PickerRowsProps>) {
+  const row = rows[index];
+  return (
+    <div {...ariaAttributes} style={style} className={styles.pickerListRow}>
+      {"entry" in row ? (
+        <ModelPickerRow
+          providerId={row.providerId}
+          entry={row.entry}
+          isSelected={row.providerId === activeProviderId && row.entry.id === activeModelId}
+          isFavorite={favoriteModels.includes(modelOverrideKey(row.providerId, row.entry.id))}
+          modelOverrides={modelOverrides}
+          onSelect={onSelect}
+          onToggleFavorite={onToggleFavorite}
+        />
+      ) : row}
+    </div>
+  );
+}
+
 interface ChatComposerPickerProps {
   opened: boolean;
   tab: PickerTab;
@@ -332,6 +368,9 @@ const ChatComposerPicker: React.FC<ChatComposerPickerProps> = ({
   );
 
   const [modelQuery, setModelQuery] = useState("");
+  const modelList = useListRef(null);
+  // Provider errors can wrap to several lines.
+  const rowHeight = useDynamicRowHeight({ defaultRowHeight: 32 });
   const [loadingProviders, setLoadingProviders] = useState<
     Record<string, boolean>
   >({});
@@ -367,17 +406,16 @@ const ChatComposerPicker: React.FC<ChatComposerPickerProps> = ({
     if (definition.id === "mock") {
       return provider === "mock" || Boolean(providerConfigs.mock);
     }
-    if (definition.id === "ollama") {
-      return Boolean(providerConfigs.ollama);
-    }
     if (definition.id === "custom") {
       return Boolean(providerConfigs.custom?.baseUrl?.trim());
     }
+    if (!providerConfigs[definition.id]) return false;
+    // URL-only and optional-key providers (Ollama, LM Studio, vLLM) need no key.
+    if (!providerRequiresKey(definition)) return true;
     const hasLegacyKey =
       (definition.id === "openai" && Boolean(legacySecrets?.openaiKey)) ||
       (definition.id === "gemini" && Boolean(legacySecrets?.geminiKey));
-    const hasKey = Boolean(keyStatus[definition.id]) || hasLegacyKey;
-    return Boolean(providerConfigs[definition.id]) && hasKey;
+    return Boolean(keyStatus[definition.id]) || hasLegacyKey;
   };
 
   const refreshModels = async (providerId: string) => {
@@ -437,11 +475,6 @@ const ChatComposerPicker: React.FC<ChatComposerPickerProps> = ({
     [onModelChange, onRequestClose],
   );
 
-  const getModelDisplayName = (
-    providerId: string,
-    entry: ProviderModelEntry,
-  ): string => modelDisplayName(providerId, entry, t("ai.provider.mock"));
-
   const modelEntriesFor = (
     definition: ProviderDefinition,
   ): ProviderModelEntry[] => {
@@ -464,19 +497,10 @@ const ChatComposerPicker: React.FC<ChatComposerPickerProps> = ({
 
   const normalizedQuery = modelQuery.trim().toLowerCase();
 
-  const matchesQuery = (
-    definition: ProviderDefinition,
-    entry: ProviderModelEntry,
-  ): boolean => {
-    if (!normalizedQuery) return true;
-    const providerName = definition.name.toLowerCase();
-    const displayName = getModelDisplayName(definition.id, entry).toLowerCase();
-    return (
-      entry.id.toLowerCase().includes(normalizedQuery) ||
-      displayName.includes(normalizedQuery) ||
-      providerName.includes(normalizedQuery)
-    );
-  };
+  // Reset the virtualized list when the search text changes.
+  useEffect(() => {
+    if (modelList.current?.element) modelList.current.element.scrollTop = 0;
+  }, [normalizedQuery]);
 
   const recentEntries = useMemo(() => {
     if (tab !== "models" || normalizedQuery) return [];
@@ -512,14 +536,25 @@ const ChatComposerPicker: React.FC<ChatComposerPickerProps> = ({
     const connectedDefinitions = PROVIDER_DEFINITIONS.filter(
       isProviderConnected,
     );
+    const mockLabel = t("ai.provider.mock");
     return connectedDefinitions
-      .map((definition) => ({
-        definition,
-        entries: modelEntriesFor(definition).filter((entry) =>
-          matchesQuery(definition, entry),
-        ),
-      }))
-      .filter((group) => group.entries.length > 0);
+      .map((definition) => {
+        const entries = modelEntriesFor(definition);
+        if (!normalizedQuery || definition.name.toLowerCase().includes(normalizedQuery)) {
+          return { definition, entries };
+        }
+        return {
+          definition,
+          entries: entries.filter((entry) =>
+            entry.id.toLowerCase().includes(normalizedQuery) ||
+            modelDisplayName(definition.id, entry, mockLabel).toLowerCase().includes(normalizedQuery),
+          ),
+        };
+      })
+      .filter(({ definition, entries }) =>
+        entries.length > 0 ||
+        (!normalizedQuery && (loadingProviders[definition.id] || providerModels[definition.id]?.error)),
+      );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     provider,
@@ -529,6 +564,7 @@ const ChatComposerPicker: React.FC<ChatComposerPickerProps> = ({
     providerModels,
     modelOverrides,
     normalizedQuery,
+    loadingProviders,
     t,
     tab,
   ]);
@@ -610,8 +646,70 @@ const ChatComposerPicker: React.FC<ChatComposerPickerProps> = ({
     usageDaily,
   ]);
 
-  const renderModelsTab = () => (
-    <>
+  const renderModelsTab = () => {
+    const rows: PickerRow[] = [];
+    if (recentEntries.length) {
+      rows.push(<div className={styles.pickerSectionLabel}>{t("ai.picker.recent")}</div>);
+      for (const { providerId, model } of recentEntries) {
+        rows.push({ providerId, entry: model });
+      }
+    }
+    for (const { definition, entries } of filteredGroups) {
+      const { id } = definition;
+      const cache = providerModels[id];
+      const isLoading = Boolean(loadingProviders[id]);
+      const providerName = getProviderDisplayName(definition, t, providerConfigs[id]);
+      const isCollapsed = collapsedProviders.has(id);
+      rows.push(
+        <div className={styles.pickerGroupHeader}>
+          <button
+            type="button"
+            className={styles.pickerGroupToggle}
+            onClick={() => toggleProviderCollapsed(id)}
+            aria-expanded={!isCollapsed}
+          >
+            <span className={styles.pickerGroupTitle}>
+              <ProviderIcon providerId={id} size={13} />
+              <span>{providerName}</span>
+            </span>
+            <span className={styles.pickerGroupCount}>{entries.length}</span>
+            <IconChevronDown
+              size={12}
+              className={`${styles.pickerGroupChevron} ${
+                isCollapsed ? styles.pickerGroupChevronCollapsed : ""
+              }`}
+              aria-hidden="true"
+            />
+          </button>
+          {id !== "mock" && (
+            <button
+              type="button"
+              className={styles.pickerRefreshButton}
+              disabled={isLoading}
+              onClick={() => void refreshModels(id)}
+              aria-label={t("ai.picker.refreshModels", { provider: providerName })}
+              title={t("ai.picker.refreshModels", { provider: providerName })}
+            >
+              {isLoading ? <Loader size={10} /> : <IconRefresh size={11} aria-hidden="true" />}
+            </button>
+          )}
+        </div>,
+      );
+      if (isCollapsed) continue;
+      if (isLoading && !entries.length) {
+        rows.push(<div className={styles.pickerStatus}>{t("ai.picker.loadingModels")}</div>);
+      }
+      if (cache?.error && !isLoading) {
+        rows.push(
+          <div className={styles.pickerStatusError}>
+            {t("ai.picker.modelsError", { message: cache.error })}
+          </div>,
+        );
+      }
+      for (const entry of entries) rows.push({ providerId: id, entry });
+    }
+
+    return <>
       <div className={styles.pickerSearchRow}>
         <TextInput
           className={styles.pickerSearch}
@@ -642,130 +740,28 @@ const ChatComposerPicker: React.FC<ChatComposerPickerProps> = ({
         </button>
       </div>
 
-      <div className={styles.pickerBody}>
-        {!normalizedQuery && recentEntries.length > 0 && (
-          <div className={styles.pickerGroup}>
-            <div className={styles.pickerSectionLabel}>
-              {t("ai.picker.recent")}
-            </div>
-            {recentEntries.map((entry) => (
-              <ModelPickerRow
-                key={`${entry.providerId}::${entry.model.id}`}
-                providerId={entry.providerId}
-                entry={entry.model}
-                isSelected={
-                  entry.providerId === activeProviderId &&
-                  entry.model.id === activeModelId
-                }
-                isFavorite={favoriteModels.includes(
-                  modelOverrideKey(entry.providerId, entry.model.id),
-                )}
-                modelOverrides={modelOverrides}
-                onSelect={handleSelectModel}
-                onToggleFavorite={toggleFavoriteModel}
-              />
-            ))}
-          </div>
-        )}
-
-        {filteredGroups.map(({ definition, entries }) => {
-          const cache = providerModels[definition.id];
-          const isLoading = Boolean(loadingProviders[definition.id]);
-          const providerName = getProviderDisplayName(
-            definition,
-            t,
-            providerConfigs[definition.id],
-          );
-          const isCollapsed = collapsedProviders.has(definition.id);
-          return (
-            <div key={definition.id} className={styles.pickerGroup}>
-              <div className={styles.pickerGroupHeader}>
-                <button
-                  type="button"
-                  className={styles.pickerGroupToggle}
-                  onClick={() => toggleProviderCollapsed(definition.id)}
-                  aria-expanded={!isCollapsed}
-                >
-                  <span className={styles.pickerGroupTitle}>
-                    <ProviderIcon providerId={definition.id} size={13} />
-                    <span>{providerName}</span>
-                  </span>
-                  <span className={styles.pickerGroupCount}>
-                    {entries.length}
-                  </span>
-                  <IconChevronDown
-                    size={12}
-                    className={`${styles.pickerGroupChevron} ${
-                      isCollapsed ? styles.pickerGroupChevronCollapsed : ""
-                    }`}
-                    aria-hidden="true"
-                  />
-                </button>
-                {definition.id !== "mock" && (
-                  <button
-                    type="button"
-                    className={styles.pickerRefreshButton}
-                    onClick={() => void refreshModels(definition.id)}
-                    aria-label={t("ai.picker.refreshModels", {
-                      provider: providerName,
-                    })}
-                    title={t("ai.picker.refreshModels", {
-                      provider: providerName,
-                    })}
-                  >
-                    {isLoading ? (
-                      <Loader size={10} />
-                    ) : (
-                      <IconRefresh size={11} aria-hidden="true" />
-                    )}
-                  </button>
-                )}
-              </div>
-              {!isCollapsed && (
-                <>
-                  {cache?.error && !isLoading && (
-                    <div className={styles.pickerStatusError}>
-                      {t("ai.picker.modelsError", { message: cache.error })}
-                    </div>
-                  )}
-                  {isLoading && entries.length === 0 && (
-                    <div className={styles.pickerStatus}>
-                      {t("ai.picker.loadingModels")}
-                    </div>
-                  )}
-                  {entries.map((entry) => (
-                    <ModelPickerRow
-                      key={`${definition.id}::${entry.id}`}
-                      providerId={definition.id}
-                      entry={entry}
-                      isSelected={
-                        definition.id === activeProviderId &&
-                        entry.id === activeModelId
-                      }
-                      isFavorite={favoriteModels.includes(
-                        modelOverrideKey(definition.id, entry.id),
-                      )}
-                      modelOverrides={modelOverrides}
-                      onSelect={handleSelectModel}
-                      onToggleFavorite={toggleFavoriteModel}
-                    />
-                  ))}
-                </>
-              )}
-            </div>
-          );
-        })}
-
-        {recentEntries.length === 0 && filteredGroups.length === 0 && (
-          <div className={styles.pickerEmpty}>
-            {normalizedQuery
-              ? t("ai.picker.noModels")
-              : t("ai.picker.noConnectedProviders")}
-          </div>
-        )}
-      </div>
-    </>
-  );
+      {rows.length ? (
+        <List
+          listRef={modelList}
+          className={styles.pickerList}
+          defaultHeight={390}
+          rowCount={rows.length}
+          rowHeight={rowHeight}
+          rowComponent={PickerListRow}
+          rowProps={{
+            rows, activeProviderId, activeModelId, favoriteModels, modelOverrides,
+            onSelect: handleSelectModel,
+            onToggleFavorite: toggleFavoriteModel,
+          }}
+          overscanCount={4}
+        />
+      ) : (
+        <div className={styles.pickerEmpty}>
+          {normalizedQuery ? t("ai.picker.noModels") : t("ai.picker.noConnectedProviders")}
+        </div>
+      )}
+    </>;
+  };
 
   const renderEffortTab = () => {
     if (!generation || !modelInfo || !onGenerationChange) {

@@ -1079,11 +1079,15 @@
   gap: 6px;
 }
 
-.pickerGroup {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
+.pickerList {
+  flex: 1;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+
+.pickerListRow {
+  padding: 1px 8px;
+  box-sizing: border-box;
 }
 
 .pickerSectionLabel {

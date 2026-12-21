@@ -87,8 +87,70 @@ function seedOpenAIConversation() {
 }
 
 describe("AI component render guards", () => {
+  it("pages only the transcript and preserves original message indices", () => {
+    seedOpenAIConversation();
+    const messages = Array.from({ length: 60 }, (_, i) => ({
+      role: "user" as const, content: `History ${i}`,
+    }));
+    useAIStore.getState().setMessages(messages);
+    render(
+      <MantineProvider env="test">
+        <ChatPanel onInsertCode={vi.fn()} />
+      </MantineProvider>,
+    );
+    const count = () => document.querySelectorAll("[data-role]").length;
+    expect(count()).toBe(16);
+    expect(screen.getByText("History 59")).toBeInTheDocument();
+    expect(useAIStore.getState().conversations[0].messages).toHaveLength(60);
+    fireEvent.click(screen.getAllByLabelText("Delete message")[0]);
+    expect(useAIStore.getState().conversations[0].messages[44].content).toBe("History 45");
+    fireEvent.click(screen.getByRole("button", { name: "Show earlier messages" }));
+    expect(count()).toBe(32);
+    act(() => {
+      useAIStore.setState({
+        activeConversationId: "other",
+        conversations: [{ ...useAIStore.getState().conversations[0], id: "other", messages }],
+      });
+    });
+    expect(count()).toBe(16);
+    for (let i = 0; i < 3; i++) fireEvent.click(screen.getByText("Show earlier messages"));
+    expect(screen.getByText("History 0")).toBeInTheDocument();
+    expect(count()).toBe(60);
+  });
+
+  it("keeps the picker bounded and finds models outside the first page", async () => {
+    seedOpenAIConversation();
+    useAIStore.setState({
+      providerConfigs: { openai: { model: "model-0" } },
+      providerModels: {
+        openai: {
+          fetchedAt: Date.now(),
+          models: Array.from({ length: 300 }, (_, i) => ({ id: `model-${i}` })),
+        },
+      },
+    });
+    render(
+      <MantineProvider env="test">
+        <ChatPanel onInsertCode={vi.fn()} />
+      </MantineProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /model and controls/i }));
+    const search = screen.getByPlaceholderText(/search models/i);
+    expect(screen.getAllByRole("listitem").length).toBeLessThan(25);
+    fireEvent.change(search, { target: { value: "model-299" } });
+    fireEvent.click(screen.getByLabelText(/add model-299 to favorites/i));
+    expect(screen.getByLabelText(/remove model-299 from favorites/i)).toBeInTheDocument();
+    fireEvent.change(search, { target: { value: "" } });
+    expect(screen.getAllByRole("listitem").length).toBeLessThan(25);
+    fireEvent.change(search, { target: { value: "model-299" } });
+    fireEvent.click(screen.getByText("model-299"));
+    expect(useAIStore.getState().providerConfigs.openai.model).toBe("model-299");
+    await act(async () => {});
+  });
+
   it("typing in the chat composer does not reprocess markdown history", () => {
     seedOpenAIConversation();
+    markdownRenders.count = 0;
     let commits = 0;
     render(
       <MantineProvider env="test">

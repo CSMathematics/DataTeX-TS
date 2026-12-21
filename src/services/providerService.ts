@@ -115,6 +115,12 @@ export function buildRuntimeProviderConfig(
     legacySecretFor(state.legacySecrets, providerId) ||
     undefined;
 
+  const embeddingModel = (
+    stored?.embeddingModel ??
+    definition.defaultEmbeddingModel ??
+    ""
+  ).trim();
+
   const config: RuntimeProviderConfig = {
     provider: providerId,
     protocol: definition.protocol,
@@ -122,6 +128,9 @@ export function buildRuntimeProviderConfig(
     ...(model ? { model } : {}),
     ...(url ? { url } : {}),
   };
+  if (embeddingModel) {
+    config.embedding_model = embeddingModel;
+  }
 
   if (options.includeGeneration !== false) {
     const generation = state.generation;
@@ -251,7 +260,15 @@ function applyLegacyKeyStatus(): void {
   if (legacy?.geminiKey) state.setKeyStatus("gemini", true);
 }
 
-export async function initializeProviderKeys(): Promise<void> {
+let pendingKeyCheck: Promise<void> | undefined;
+
+export function initializeProviderKeys(): Promise<void> {
+  return pendingKeyCheck ??= checkProviderKeys().finally(() => {
+    pendingKeyCheck = undefined;
+  });
+}
+
+async function checkProviderKeys(): Promise<void> {
   const state = useAIStore.getState();
 
   if (!isTauriRuntime()) {
@@ -277,21 +294,26 @@ export async function initializeProviderKeys(): Promise<void> {
   }
 
   if (available) {
-    for (const definition of PROVIDER_DEFINITIONS) {
-      if (!providerSupportsKey(definition)) continue;
-      try {
-        const hasKey = await invoke<boolean>("has_provider_key", {
-          providerId: definition.id,
-        });
-        state.setKeyStatus(definition.id, Boolean(hasKey));
-      } catch {
+    const providerIds = PROVIDER_DEFINITIONS.filter(providerSupportsKey).map(d => d.id);
+    const before = useAIStore.getState().keyStatus;
+    const statuses = await invoke<Record<string, boolean>>("provider_key_statuses", {
+      providerIds,
+    }).catch(() => ({} as Record<string, boolean>));
+    const current = useAIStore.getState();
+    const keyStatus = { ...current.keyStatus };
+    for (const id of providerIds) {
+      if (typeof statuses[id] !== "boolean") {
         available = false;
-        break;
+      } else if (keyStatus[id] === before[id]) {
+        // A save/delete that completed during the scan takes precedence.
+        keyStatus[id] = Boolean(current.sessionKeys[id]) || statuses[id];
       }
     }
+    useAIStore.setState({ keyStatus, keychainAvailable: available });
+  } else {
+    state.setKeychainAvailable(false);
   }
 
-  state.setKeychainAvailable(available);
   applyLegacyKeyStatus();
 }
 
@@ -300,6 +322,9 @@ export async function listProviderModels(
   draft: ProviderDraft = {},
 ): Promise<string[]> {
   const definition = getProviderDefinition(providerId);
+  if (definition && definition.supportsModelDiscovery === false) {
+    return [...definition.suggestedModels];
+  }
   if (!isTauriRuntime()) {
     if (definition && definition.suggestedModels.length > 0) {
       return [...definition.suggestedModels];
@@ -324,6 +349,9 @@ export async function listProviderModelDetails(
   draft: ProviderDraft = {},
 ): Promise<ProviderModelEntry[]> {
   const definition = getProviderDefinition(providerId);
+  if (definition && definition.supportsModelDiscovery === false) {
+    return definition.suggestedModels.map((id) => ({ id }));
+  }
   if (!isTauriRuntime()) {
     return (definition?.suggestedModels ?? []).map((id) => ({ id }));
   }

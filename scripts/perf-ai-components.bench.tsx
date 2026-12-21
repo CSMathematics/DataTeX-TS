@@ -1,5 +1,9 @@
 import React, { Profiler } from "react";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import * as core from "@tauri-apps/api/core";
+import * as events from "@tauri-apps/api/event";
+import { initializeProviderKeys } from "../src/services/providerService";
+import { aiProxy } from "../src/services/aiService";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { MantineProvider } from "@mantine/core";
 import i18n from "../src/i18n";
@@ -7,6 +11,9 @@ import { createDefaultProviderConfigs, useAIStore, type Message } from "../src/s
 import { ChatPanel } from "../src/components/ai/ChatPanel";
 import { ConversationList } from "../src/components/ai/ConversationList";
 import { AISidebar } from "../src/components/ai/AISidebar";
+
+vi.mock("@tauri-apps/api/core", { spy: true });
+vi.mock("@tauri-apps/api/event", { spy: true });
 
 if (typeof Element !== "undefined" && !Element.prototype.scrollTo) {
   Element.prototype.scrollTo = function () {} as any;
@@ -22,6 +29,9 @@ beforeAll(async () => {
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
+  vi.resetAllMocks();
+  vi.unstubAllGlobals();
 });
 
 const mdBody = (i: number) => `Here is an explanation number ${i}.
@@ -110,6 +120,60 @@ function stats(values: number[]) {
 }
 
 describe("AI components benchmark", () => {
+  it("sidebar open with 60 messages", () => {
+    seedConversation(30);
+    const start = performance.now();
+    renderWithProviders(<AISidebar onInsertCode={() => {}} onClose={() => {}} />);
+    console.log("OPEN_BENCH", JSON.stringify({
+      ms: +(performance.now() - start).toFixed(1),
+      messages: document.querySelectorAll("[data-role]").length,
+    }));
+    expect(document.body.textContent).toContain("explanation number 29");
+  });
+
+  it("provider key discovery with persisted history", async () => {
+    seedConversation(300);
+    vi.stubGlobal("__TAURI_INTERNALS__", {});
+    const ipc = vi.mocked(core.invoke).mockImplementation(async (command, args: any) =>
+      command === "has_provider_key" ? false :
+        Object.fromEntries(args.providerIds.map((id: string) => [id, false])),
+    );
+    const writes = vi.spyOn(Storage.prototype, "setItem");
+    const times = [];
+    for (let i = 0; i < 10; i++) {
+      useAIStore.setState({ keyStatus: {}, keychainAvailable: null });
+      ipc.mockClear();
+      writes.mockClear();
+      const start = performance.now();
+      await initializeProviderKeys();
+      times.push(performance.now() - start);
+      expect(useAIStore.getState().keyStatus.openai).toBe(false);
+    }
+    console.log("KEYS_BENCH", JSON.stringify({
+      ipc: ipc.mock.calls.length, writes: writes.mock.calls.length, ms: stats(times),
+    }));
+  });
+
+  it("agent start with simulated 2 ms event registration", async () => {
+    seedConversation(0);
+    const times = [];
+    let finish: (event: any) => void;
+    vi.mocked(events.listen).mockImplementation(async (name, handler) => {
+      await new Promise(resolve => setTimeout(resolve, 2));
+      if (name === "agent-finished") finish = handler;
+      return () => {};
+    });
+    vi.mocked(core.invoke).mockImplementation(async (command, args: any) => {
+      if (command === "start_agent_cmd") finish({ payload: { runId: args.runId } });
+    });
+    for (let i = 0; i < 10; i++) {
+      const start = performance.now();
+      await aiProxy.chat([{ role: "user", content: "ping" }], () => {});
+      times.push(performance.now() - start);
+    }
+    console.log("AGENT_BENCH", JSON.stringify(stats(times)));
+  });
+
   it("chat typing with 60 messages", () => {
     seedConversation(30);
     const commits: { duration: number; phase: string }[] = [];
@@ -368,7 +432,7 @@ describe("AI components benchmark", () => {
     expect(commits.length).toBeGreaterThan(0);
   }, 60000);
 
-  it("composer model picker with 300 models", () => {
+  it("composer model picker with 300 models", async () => {
     seedConversation(5);
     const models = Array.from({ length: 300 }, (_, i) => ({
       id: `vendor/model-${i}-${i % 7 === 0 ? "free" : "pro"}`,
@@ -378,7 +442,6 @@ describe("AI components benchmark", () => {
     useAIStore.setState({
       provider: "openrouter",
       providerConfigs: {
-        ...createDefaultProviderConfigs(),
         openrouter: { model: "vendor/model-0-free" },
       },
       keyStatus: { openrouter: true },
@@ -398,12 +461,17 @@ describe("AI components benchmark", () => {
     const trigger = document.querySelector(
       `button[aria-label^="Model and controls"]`,
     ) as HTMLButtonElement;
+    const openStart = performance.now();
     fireEvent.click(trigger);
+    const openMs = performance.now() - openStart;
+    const mounted = document.querySelectorAll('button[aria-pressed]').length;
     const search = document.querySelector(
       `input[placeholder^="Search models"]`,
     ) as HTMLInputElement;
     fireEvent.change(search, { target: { value: "z" } });
+    const clearStart = performance.now();
     fireEvent.change(search, { target: { value: "" } });
+    const clearMs = performance.now() - clearStart;
     commits.length = 0;
     const t1 = performance.now();
     const query = "model 12";
@@ -412,10 +480,12 @@ describe("AI components benchmark", () => {
     }
     const ms = performance.now() - t1;
     console.log("PICKER_BENCH", JSON.stringify({
+      openMs: +openMs.toFixed(1), mounted, clearMs: +clearMs.toFixed(1),
       ms: +ms.toFixed(1),
       commits: stats(commits),
     }));
     expect(search).toBeTruthy();
+    await act(async () => {});
   }, 60000);
 
   it("sidebar ignores unrelated usage store updates", () => {

@@ -155,10 +155,8 @@ pub async fn start_agent_cmd(
     agent.run_id = run_id.clone();
     agent.is_running = true;
 
-    let frontend_tools = tools
-        .as_ref()
-        .map(|definitions| !definitions.is_empty())
-        .unwrap_or(false);
+    // An explicit frontend tool list (even empty) must not fall back to native tools.
+    let frontend_tools = tools.is_some();
     agent.frontend_tools = frontend_tools;
     agent.tool_definitions = tools.unwrap_or_default();
 

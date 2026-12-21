@@ -3,6 +3,60 @@
 Measurements, kept and reverted attempts, so a discarded idea stays discarded.
 Every entry names the exact command that produced the numbers.
 
+## 2026-12-21 — AI sidebar, model picker and provider requests — KEPT
+
+Three alternating before/after runs in React development mode with jsdom.
+Both variants used the expanded provider catalog (17 key checks), the same
+benchmark fixtures and the same installed dependencies. The baseline copy
+excluded the performance changes only. Times are medians, in milliseconds.
+
+| Scenario | Before | After |
+|---|---:|---:|
+| Sidebar mount, 60 messages including Markdown and math | 559.8 | 275.0 |
+| Picker open, 300 cached models | 126.5 | 35.6 |
+| Clear a search with no results | 132.5 | 13.8 |
+| Type `model 12`, eight changes | 55.4 | 32.1 |
+| Key status initialization, 600 messages, mocked IPC | 11.74 | 0.93 |
+| Agent setup, simulated 2 ms per listener | 10.57 | 2.13 |
+
+Sidebar mount ranges were 526–575 ms vs 263–292 ms. Picker open ranges
+were 120–130 ms vs 33–36 ms. The last two rows use the median of ten
+iterations per run. These figures measure local work; the provider's
+generation time, OS keyring latency and WebView paint are outside this test.
+
+- Chat initially renders the last 16 messages. Scrolling up or activating
+  “Show earlier messages” prepends a page while preserving scroll position.
+  Context calculations and model requests still use the full conversation.
+- The picker uses `react-window` for provider groups, recents and models
+  (16 model buttons initially vs 300). **Rejected:** remounting the list
+  on every query to reset scroll took 83.4 ms for eight changes in the first
+  trial. Resetting scroll in place kept rows mounted. A separate three-run
+  picker benchmark measured 50.3 → 36.8 ms after moving translation and
+  provider matching outside the per-model filter.
+- The keyring scan runs off the UI thread, stops at the first keyring
+  error and returns only presence flags. One IPC and one store write replace
+  17 calls and 18 writes. Concurrent initializations share the pending scan;
+  no results are cached across scans. The initial nine-provider baseline
+  (9 calls, 10 writes) was superseded when the catalog grew during testing.
+- Five event registrations run concurrently. All must finish before agent
+  startup, and a stopped run cannot start after a late registration.
+- Rust shares a reqwest pool across discovery, quota, chat and embeddings.
+  Each request retains its own auth and timeout. In five isolated release
+  runs of the client helper and loopback HTTP/1.1 fixture, eight sequential
+  requests used 8 → 1 TCP connections (median 0.832 → 0.442 ms per batch).
+  The committed Rust test guards connection count; remote keep-alive depends
+  on the server. No live model or paid API was used.
+
+```sh
+node node_modules/vitest/vitest.mjs run --config vitest.ai-perf.config.ts -t 'sidebar open|provider key|agent start|composer model picker' --reporter=dot
+node node_modules/vitest/vitest.mjs run --config vitest.ai-perf.config.ts -t 'composer model picker' --reporter=dot
+pnpm run perf:ai-components
+pnpm exec vitest run src/components/ai src/services/ai
+pnpm exec tsc --noEmit --pretty false
+cargo test --locked --manifest-path src-tauri/Cargo.toml --lib ai::tests
+pnpm run smoke:ai
+```
+
 ## 2026-12-19 — ConversationList: virtualize drawer rows — KEPT
 
 `ConversationList` now renders day headers and conversations as a flat
