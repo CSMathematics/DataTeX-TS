@@ -195,7 +195,7 @@ export function useCompilation({
         const resource = resources.find((row) => row.path === filePath)
           ?? allLoadedResources.find((row) => row.path === filePath);
         const resourceId = resource
-          ? resource.kind === "file" || resource.kind === "document" ? resource.id : null
+          ? ["file", "document", "table", "figure"].includes(resource.kind) && /\.tex$/i.test(filePath) ? resource.id : null
           : await invoke<string | null>("find_latex_resource_id_cmd", { path: filePath });
 
         // Resolve saved preambles in Rust, including older typed-only rows.

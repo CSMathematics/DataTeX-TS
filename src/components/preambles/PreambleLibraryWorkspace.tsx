@@ -22,12 +22,13 @@ type Props = {
   requestKey?: number;
   navigationGuard: RefObject<((next: () => void) => void) | null>;
   onBack: () => void;
+  onConfigure?: () => void;
   onOpenResource: (resource: Resource) => void;
 };
 
 export function PreambleLibraryWorkspace({
   activeFilePath, activeFileSource, activeFileEngine, targetResourceId, initialPreambleId,
-  requestKey = 0, navigationGuard, onBack, onOpenResource,
+  requestKey = 0, navigationGuard, onBack, onOpenResource, onConfigure,
 }: Props) {
   const { t } = useTranslation();
   const collections = useDatabaseStore((state) => state.collections);
@@ -261,6 +262,11 @@ export function PreambleLibraryWorkspace({
           <Title order={2} size="h4" tabIndex={-1} ref={heading}>{t("preambles.title", { defaultValue: "Preambles" })}</Title>
         </Group>
         <Group gap="xs">
+          {onConfigure && activeFilePath && target?.path === activeFilePath &&
+            (targetHasDocumentClass || effective === selectedId) &&
+            <Button size="compact-sm" variant="light" disabled={busy} onClick={() => requestTransition(onConfigure)}>
+              Package Studio
+            </Button>}
           <Button size="compact-sm" variant="default" {...(docked ? { "aria-expanded": listOpen } : { "aria-haspopup": "dialog" })}
             onClick={() => docked ? setListOpen(!listOpen) : setDrawer("list")}>{labelBrowse}</Button>
           <Button size="compact-sm" variant="default" disabled={!entry} {...(docked ? { "aria-expanded": detailsOpen } : { "aria-haspopup": "dialog" })}
@@ -357,7 +363,7 @@ export function PreambleLibraryWorkspace({
 
           <Box style={{ flex: 1, minHeight: 140, display: "flex", flexDirection: "column" }}>
             {entry ? (
-              <PreambleEditor key={entry.id} name={entry.label} content={content} readOnly={library.readOnly}
+              <PreambleEditor key={entry.id} entryId={entry.id} name={entry.label} content={content} readOnly={library.readOnly}
                 loading={loading} readError={readError}
                 onRetry={entry.kind === "auto" ? library.retryAuto : library.retryRead} onChange={library.setContent} />
             ) : (

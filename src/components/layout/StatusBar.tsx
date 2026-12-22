@@ -86,7 +86,7 @@ export const StatusBar: React.FC<StatusBarProps> = React.memo(
           fontSize: "12px",
           userSelect: "none",
           backgroundColor: "var(--app-status-bar-bg)",
-          color: "white",
+          color: "var(--app-status-bar-text)",
         }}
       >
         <Group gap="lg">
@@ -130,11 +130,10 @@ export const StatusBar: React.FC<StatusBarProps> = React.memo(
               <Text
                 size="xs"
                 inherit
-                style={{ opacity: stoicheiaStatus.snapToGrid ? 1 : 0.7 }}
               >
                 Snap {stoicheiaStatus.snapToGrid ? "on" : "off"}
               </Text>
-              <Text size="xs" inherit style={{ opacity: 0.75 }}>
+              <Text size="xs" inherit>
                 tkz-euclide
               </Text>
               {runtimeCaptureEnabled && (
@@ -146,7 +145,7 @@ export const StatusBar: React.FC<StatusBarProps> = React.memo(
                   <ActionIcon
                     size="xs"
                     variant="transparent"
-                    color="white"
+                    style={{ color: "var(--app-status-bar-text)" }}
                     aria-label="Finish and copy Stoicheia performance report"
                     onClick={() => {
                       const missing =
@@ -184,7 +183,8 @@ export const StatusBar: React.FC<StatusBarProps> = React.memo(
                     size="xs"
                     variant="transparent"
                     onClick={onWordCount}
-                    color="white"
+                    aria-label={t("statusBar.wordCount")}
+                    style={{ color: "var(--app-status-bar-text)" }}
                   >
                     <FontAwesomeIcon
                       icon={faCalculator}
@@ -204,10 +204,10 @@ export const StatusBar: React.FC<StatusBarProps> = React.memo(
                     size="xs"
                     variant="transparent"
                     onClick={onToggleSpellCheck}
+                    aria-label={t("statusBar.spellCheck")}
+                    aria-pressed={spellCheckEnabled}
                     style={{
-                      color: spellCheckEnabled
-                        ? "var(--mantine-color-green-4)"
-                        : "var(--mantine-color-gray-5)",
+                      color: "var(--app-status-bar-text)",
                     }}
                   >
                     <FontAwesomeIcon
@@ -239,7 +239,7 @@ export const StatusBar: React.FC<StatusBarProps> = React.memo(
               style={{
                 width: 10,
                 height: 10,
-                color: dbConnected ? "white" : "#ff3e3eff",
+                color: "var(--app-status-bar-text)",
               }}
             />
             <Text size="xs" inherit>

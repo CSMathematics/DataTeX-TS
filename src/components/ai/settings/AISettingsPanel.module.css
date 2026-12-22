@@ -41,7 +41,7 @@
 }
 
 .headerButton:focus-visible {
-  outline: 2px solid var(--ai-accent);
+  outline: 2px solid var(--app-focus-ring);
   outline-offset: 1px;
 }
 
@@ -196,7 +196,7 @@
 }
 
 .menuRow:focus-visible {
-  outline: 2px solid var(--ai-accent);
+  outline: 2px solid var(--app-focus-ring);
   outline-offset: 1px;
 }
 
@@ -306,7 +306,7 @@
 }
 
 .providerCard:focus-visible {
-  outline: 2px solid var(--ai-accent);
+  outline: 2px solid var(--app-focus-ring);
   outline-offset: 1px;
 }
 
@@ -427,7 +427,7 @@
 }
 
 .providerRow:focus-visible {
-  outline: 2px solid var(--ai-accent);
+  outline: 2px solid var(--app-focus-ring);
   outline-offset: 1px;
 }
 
@@ -835,7 +835,7 @@
 }
 
 .iconButton:focus-visible {
-  outline: 2px solid var(--ai-accent);
+  outline: 2px solid var(--app-focus-ring);
   outline-offset: 1px;
 }
 
@@ -1033,7 +1033,7 @@
 }
 
 .pillButton:focus-visible {
-  outline: 2px solid var(--ai-accent);
+  outline: 2px solid var(--app-focus-ring);
   outline-offset: 1px;
 }
 

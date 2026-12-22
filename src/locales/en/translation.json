@@ -704,12 +704,30 @@
     "theme": {
       "title": "Theme Settings",
       "description": "Customize the look and feel of the application.",
-      "uiTheme": {
-        "label": "UI Theme",
-        "description": "Color theme for the application interface.",
-        "custom": "Custom",
-        "light": "Light",
-        "dark": "Dark"
+      "colorMode": {
+        "title": "Color Mode",
+        "description": "Choose how the application switches between light and dark themes.",
+        "system": {
+          "label": "System",
+          "description": "Automatically match your operating system preference"
+        },
+        "light": {
+          "label": "Light",
+          "description": "Always use the selected light theme"
+        },
+        "dark": {
+          "label": "Dark",
+          "description": "Always use the selected dark theme"
+        }
+      },
+      "themes": {
+        "title": "Themes",
+        "description": "Select a theme for each color mode. Themes marked with ★ are your custom themes.",
+        "lightTab": "Light Themes",
+        "darkTab": "Dark Themes",
+        "searchPlaceholder": "Search themes...",
+        "noResults": "No themes match your search",
+        "customizeTooltip": "Open advanced theme editor to customize colors and create new themes"
       },
       "advanced": {
         "title": "Advanced Theme Editor",
@@ -1039,6 +1057,37 @@
     "tags": "Tags"
   },
   "packageStudio": {
+    "live": {
+      "canvas": "Canvas",
+      "saveAs": "Apply and save as",
+      "graphicsPreview": "LaTeX preview",
+      "draftConflict": "The document changed. The previous draft is kept in this tab. Restore the original document to resume it with its undo history.",
+      "resumePicture": "Recover on unchanged drawing",
+      "resumeDrawing": "Resume at end of document",
+      "backToEditor": "Back to editor",
+      "discardDraft": "Discard draft",
+      "confirmDiscard": "Confirm discard",
+      "previewSelection": "Replace preview selection",
+      "previewCursor": "At preview cursor",
+      "anchor": "Use cursor or selection here",
+      "swap": "Swap panels",
+      "expand": "Toggle full code view",
+      "controls": "Controls",
+      "review": "Review changes",
+      "stale": "The source or assignment changed. Close any open preamble tab, reload and review again.",
+      "copy": "Create a copy and assign it to this file only",
+      "shared": "Save the original preamble for all files using it",
+      "applied": "Changes applied. Save the editor document to keep its edits.",
+      "reload": "Reload",
+      "library": "Preamble Library",
+      "register": "Register this fragment in the library to attach a preamble. No packages will be written into its body.",
+      "choose": "Choose an insertion point in Body. The current cursor is outside the document body.",
+      "restore": "Restore previous preamble · body undo in editor",
+      "apply": "Apply changes",
+      "include": "Include in changes",
+      "stage": "Preview insertion",
+      "save": "Apply and save"
+    },
     "title": "Package Studio",
     "subtitle": "Native LaTeX package builders, previews, and insertion workflows.",
     "builders": "builders",

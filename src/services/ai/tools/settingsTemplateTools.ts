@@ -76,16 +76,16 @@ export const settingsTemplateTools: AITool[] = [
   {
     name: "update_app_setting",
     description:
-      "Update one application setting (editor/pdf/compilation/texEngine/database/accessibility/general section key, or uiTheme). Requires user approval. Use get_app_settings to see keys and current values.",
+      "Update one application setting (editor/pdf/compilation/texEngine/database/accessibility/general section key, or colorMode/lightThemeId/darkThemeId/uiTheme). Requires user approval. Use get_app_settings to see keys and current values.",
     parameters: {
       type: "object",
       properties: {
         section: {
           type: "string",
           description:
-            "editor, editorBehavior, pdfViewer, compilation, texEngine, database, accessibility, general, or uiTheme",
+            "editor, editorBehavior, pdfViewer, compilation, texEngine, database, accessibility, general, colorMode, lightThemeId, darkThemeId, or uiTheme (legacy)",
         },
-        key: { type: "string", description: "Setting key (not needed for uiTheme)" },
+        key: { type: "string", description: "Setting key (not needed for colorMode/lightThemeId/darkThemeId/uiTheme)" },
         value: {
           description: "New value (string, number, boolean, or JSON value)",
         },
@@ -97,6 +97,63 @@ export const settingsTemplateTools: AITool[] = [
       const section = String(args?.section ?? "").trim();
       const state = useSettingsStore.getState();
       const settings = state.settings as Record<string, any>;
+      
+      // Handle color mode and theme ID settings
+      if (section === "colorMode") {
+        if (typeof args?.value !== "string" || !["system", "light", "dark"].includes(args.value)) {
+          return failResult("colorMode must be 'system', 'light', or 'dark'.");
+        }
+        const approved = await requestApproval({
+          tool: "update_app_setting",
+          title: "Approve color mode change",
+          summary: `Change color mode to '${args.value}'.`,
+          details: [
+            { label: "Previous", value: String(settings.colorMode ?? "system") },
+            { label: "New", value: args.value },
+          ],
+        });
+        if (!approved) return failResult("User rejected the setting change.", undefined, true);
+        state.setColorMode(args.value as "system" | "light" | "dark");
+        return okResult(`Updated colorMode to '${args.value}'.`, { section, value: args.value });
+      }
+      
+      if (section === "lightThemeId") {
+        if (typeof args?.value !== "string") {
+          return failResult("lightThemeId value must be a string.");
+        }
+        const approved = await requestApproval({
+          tool: "update_app_setting",
+          title: "Approve light theme change",
+          summary: `Change light theme to '${args.value}'.`,
+          details: [
+            { label: "Previous", value: String(settings.lightThemeId ?? "") },
+            { label: "New", value: args.value },
+          ],
+        });
+        if (!approved) return failResult("User rejected the setting change.", undefined, true);
+        state.setLightThemeId(args.value);
+        return okResult(`Updated lightThemeId to '${args.value}'.`, { section, value: args.value });
+      }
+      
+      if (section === "darkThemeId") {
+        if (typeof args?.value !== "string") {
+          return failResult("darkThemeId value must be a string.");
+        }
+        const approved = await requestApproval({
+          tool: "update_app_setting",
+          title: "Approve dark theme change",
+          summary: `Change dark theme to '${args.value}'.`,
+          details: [
+            { label: "Previous", value: String(settings.darkThemeId ?? "") },
+            { label: "New", value: args.value },
+          ],
+        });
+        if (!approved) return failResult("User rejected the setting change.", undefined, true);
+        state.setDarkThemeId(args.value);
+        return okResult(`Updated darkThemeId to '${args.value}'.`, { section, value: args.value });
+      }
+
+      // Legacy uiTheme support
       if (section === "uiTheme") {
         if (typeof args?.value !== "string") {
           return failResult("uiTheme value must be a string.");
@@ -112,11 +169,9 @@ export const settingsTemplateTools: AITool[] = [
         });
         if (!approved) return failResult("User rejected the setting change.", undefined, true);
         state.setUiTheme(args.value);
-        return okResult(`Updated uiTheme to '${args.value}'.`, {
-          section,
-          value: args.value,
-        });
+        return okResult(`Updated uiTheme to '${args.value}'.`, { section, value: args.value });
       }
+      
       const actionName = SECTION_ACTIONS[section];
       if (!actionName) return failResult(`Unknown settings section '${section}'.`);
       const key = String(args?.key ?? "").trim();

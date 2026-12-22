@@ -23,6 +23,7 @@ const workspaceSource = await source(
 );
 const sidebarSource = await source("src/components/layout/Sidebar.tsx");
 const serviceSource = await source("src/services/packageStudioService.ts");
+const graphicsPreviewSource = await source("src/components/packages/graphicsPreview.ts");
 const rustPackageStudioSource = await source("src-tauri/src/package_studio/mod.rs");
 const rustLibSource = await source("src-tauri/src/lib.rs");
 const rustBuilderRegistrySource = await source(
@@ -63,7 +64,7 @@ const tabsStoreSource = await source("src/stores/useTabsStore.ts");
 test("Package Studio sidebar builder selection stays open and preserves editor content", () => {
   assertIncludes(
     appSource,
-    "!viewKeepsEditorMounted(activeView)",
+    "!editorSurfaceActiveRef.current",
     "active editor sync guard",
   );
   assertIncludes(
@@ -375,7 +376,7 @@ test("Graphics Studio discovers and applies a range-safe tikzpicture target", ()
     "Graphics cursor/selection target resolution",
   );
   assertIncludes(
-    workspaceSource,
+    graphicsPreviewSource,
     "await planGraphicsTikzpictureEdit({",
     "Graphics range-safe edit planner",
   );
@@ -388,7 +389,7 @@ test("Graphics Studio discovers and applies a range-safe tikzpicture target", ()
     applyHandler,
   );
   const hostApply = workspaceSource.indexOf(
-    "onApplyPendingEditPlan?.()",
+    "onApplyPendingEditPlan?.(insertionFocus)",
     validate,
   );
   const commit = workspaceSource.indexOf(
@@ -468,7 +469,7 @@ test("Graphics Studio saves only after review, Apply, and bridge commit", () => 
     "pendingGraphicsApply.lifecycle.validate()",
   );
   const hostApply = applyHandlerSource.indexOf(
-    "onApplyPendingEditPlan?.()",
+    "onApplyPendingEditPlan?.(insertionFocus)",
     validate,
   );
   const commit = applyHandlerSource.indexOf(
@@ -657,7 +658,7 @@ test("Graphics Studio Save As and exact SVG export stay host-owned and revision-
   );
   assertIncludes(
     appSource,
-    "onSaveAs={handleSaveAsFromActiveSurface}",
+    "onSaveAs={sourceLocked || draftActive ? undefined : handleSaveAsFromActiveSurface}",
     "global Save As routing",
   );
 
@@ -707,9 +708,9 @@ test("Graphics Studio Save As and exact SVG export stay host-owned and revision-
     "writeTextFile",
     "Graphics workspace direct file export",
   );
-  assertNotIncludes(
+  assert.doesNotMatch(
     stoicheiaAdapterSource,
-    "exportSvgFile",
+    /\bexportSvgFile\b/,
     "embedded adapter standalone SVG exporter",
   );
 });
@@ -809,11 +810,10 @@ test("Graphics Studio creates a new drawing and inserts it through Rust-owned re
     applyHandlerStart,
     applyHandlerEnd,
   );
-  const newDrawingPlan = applyHandlerSource.indexOf(
-    "await planGraphicsDrawingInsert({",
-  );
+  assertIncludes(graphicsPreviewSource, "await planGraphicsDrawingInsert(drawing)", "Rust drawing-insert planner");
+  const newDrawingPlan = applyHandlerSource.indexOf("await planGraphicsSource(");
   const reviewedPlan = applyHandlerSource.indexOf(
-    "const reviewCreated = onReviewEditPlan(",
+    "const reviewCreated = plan.edits.length === 0 || onReviewEditPlan(",
     newDrawingPlan,
   );
 
@@ -1801,7 +1801,7 @@ test("AMS math builder is wired end to end with environments, matrices, and math
   );
   assertIncludes(
     workspaceSource,
-    "onReviewEditPlan={onReviewEditPlan}",
+    "onReviewEditPlan={stageMathReplacement}",
     "workspace math replacement review route",
   );
   assertIncludes(

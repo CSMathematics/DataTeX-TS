@@ -1,6 +1,11 @@
 import { useEditorStore } from "../store";
 import { sanitizeExactSvg } from "./sanitizeExactSvg";
 
+// Only retain authoring state. Parsed nodes, SVG and async requests belong
+// to the old canvas and must be rebuilt from the restored source.
+export type StoicheiaCanvasState = Pick<ReturnType<typeof useEditorStore.getState>,
+  "source" | "sourceHistory" | "sourceRedoStack" | "zoomLevel" | "pan">;
+
 export interface StoicheiaHostDocument {
   readonly sessionId: string;
   readonly id: string;
@@ -11,6 +16,7 @@ export interface StoicheiaHostDocument {
    * `source` always remains the immutable full DataTeX document baseline.
    */
   readonly workingSource?: string;
+  readonly draft?: { canvas?: StoicheiaCanvasState };
   readonly target?: StoicheiaEditTarget;
 }
 
@@ -164,11 +170,19 @@ const resetDocumentState = (
       zoomLevel: state.settings.defaultZoom,
       pan: { x: 0, y: 0 },
       fitViewRequest: 0,
+      ...document?.draft?.canvas,
     });
   } finally {
     hostSourceResetDepth -= 1;
   }
 };
+
+export function suspendHostDocument(document: StoicheiaHostDocument | null) {
+  if (!document?.draft || activeSessionIdentity !== documentIdentity(document) ||
+      activeSession?.baselineSource !== document.source) return;
+  const { source, sourceHistory, sourceRedoStack, zoomLevel, pan } = useEditorStore.getState();
+  document.draft.canvas = { source, sourceHistory, sourceRedoStack, zoomLevel, pan };
+}
 
 export const bindHostDocumentSession = (
   document: StoicheiaHostDocument | null,
@@ -176,9 +190,7 @@ export const bindHostDocumentSession = (
   const nextIdentity = documentIdentity(document);
   const normalizedDocument = nextIdentity ? document : null;
 
-  // Preserve an unapplied local Stoicheia draft when the same host document
-  // remounts within one Package Studio lifetime. Reopening Package Studio gets
-  // a new session id and therefore reloads the latest DataTeX source.
+  // Rebinding the same live target should not reset its authoring state.
   if (sessionInitialized && activeSessionIdentity === nextIdentity) {
     return activeSession;
   }

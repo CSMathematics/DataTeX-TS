@@ -1,5 +1,6 @@
 import {
   type ReactNode,
+  type CSSProperties,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -22,6 +23,7 @@ import {
   createHostSvgExportLifecycle,
   createHostSvgExportPayload,
   hostDocumentIdentity,
+  suspendHostDocument,
   type StoicheiaApplyPayload,
   type StoicheiaApplyLifecycle,
   type StoicheiaHostDocument,
@@ -32,15 +34,23 @@ import { StoicheiaErrorBoundary } from "./StoicheiaErrorBoundary";
 import { registerScopedPortalTarget } from "./scopedPortal";
 import { installScopedPortalFocusManagement } from "./scopedPortalFocus";
 import { registerAppCommands } from "../../../services/appCommandRegistry";
+import type { SemanticTokens } from "../../../themes/theme-types";
+import { stoicheiaHostPalette } from "./hostPalette";
+import { StoicheiaPaletteContext } from "./paletteContext";
 
 export interface StoicheiaPackageStudioAdapterProps {
   theme: AppTheme;
+  palette?: SemanticTokens;
   language: AppLanguage;
   latexCompiler: LatexCompiler;
   latexEnginePaths: LatexEnginePaths;
   dvisvgmPath?: string;
   hostDocument?: StoicheiaHostDocument | null;
   onBack: () => void;
+  onPreviewChange?: (
+    payload: Readonly<StoicheiaApplyPayload>,
+    lifecycle: Readonly<StoicheiaApplyLifecycle>,
+  ) => void;
   onRequestSave?: (
     payload: Readonly<StoicheiaApplyPayload>,
     lifecycle: Readonly<StoicheiaApplyLifecycle>,
@@ -79,6 +89,7 @@ function HostDocumentSessionBoundary({
   useLayoutEffect(() => {
     bindHostDocumentSession(document);
     setReadyIdentity(identity);
+    return () => suspendHostDocument(document);
   }, [document?.path, document?.source, identity]);
 
   if (readyIdentity !== identity) {
@@ -102,6 +113,20 @@ export function StoicheiaPackageStudioAdapter(
     hostDocumentIdentity(props.hostDocument ?? null) !==
     "__datatex_no_active_document__";
   const targetKind = props.hostDocument?.target?.kind ?? "fullDocument";
+  const onPreviewChange = props.onPreviewChange;
+  useEffect(() => {
+    if (!onPreviewChange || !props.hostDocument) return;
+    const publish = (source: string) => {
+      const payload = createHostDocumentApplyPayload(source);
+      if (payload && payload.sessionId === props.hostDocument?.sessionId) {
+        onPreviewChange(payload, createHostDocumentApplyLifecycle(payload));
+      }
+    };
+    publish(useEditorStore.getState().source);
+    return useEditorStore.subscribe((state, previous) => {
+      if (state.source !== previous.source) publish(state.source);
+    });
+  }, [onPreviewChange, props.hostDocument?.sessionId]);
   const applyActionLabel =
     targetKind === "newDrawing"
       ? "Insert into document"
@@ -202,13 +227,18 @@ export function StoicheiaPackageStudioAdapter(
     };
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const host = portalHostRef.current;
     if (!host) return;
     host.dataset.theme = props.theme;
     host.lang = props.language;
     host.dir = props.language === "ar" ? "rtl" : "ltr";
-  }, [props.language, props.theme]);
+    const palette = props.palette ? stoicheiaHostPalette(props.palette) : {};
+    for (const [name, value] of Object.entries(palette)) host.style.setProperty(name, value);
+    return () => {
+      for (const name of Object.keys(palette)) host.style.removeProperty(name);
+    };
+  }, [props.language, props.theme, props.palette]);
 
   useEffect(() => {
     const snapshot = () => {
@@ -418,6 +448,7 @@ export function StoicheiaPackageStudioAdapter(
       lang={props.language}
       dir={props.language === "ar" ? "rtl" : "ltr"}
       style={{
+        ...(props.palette ? stoicheiaHostPalette(props.palette) as CSSProperties : {}),
         display: "flex",
         width: "100%",
         height: "100%",
@@ -428,6 +459,7 @@ export function StoicheiaPackageStudioAdapter(
     >
       <HostDocumentSessionBoundary document={props.hostDocument ?? null}>
         <StoicheiaErrorBoundary onBack={props.onBack}>
+          <StoicheiaPaletteContext.Provider value={props.palette}>
           <App
             mode="embedded"
             theme={props.theme}
@@ -462,6 +494,7 @@ export function StoicheiaPackageStudioAdapter(
             }
             onOpenHostSettings={props.onOpenHostSettings}
           />
+          </StoicheiaPaletteContext.Provider>
         </StoicheiaErrorBoundary>
       </HostDocumentSessionBoundary>
     </div>

@@ -72,6 +72,7 @@ export interface DocumentMetadata {
 // ============================================================================
 
 export interface TableMetadata {
+  preambleId?: string | null;
   tableTypeId?: string;
   date?: string;
   content?: string;

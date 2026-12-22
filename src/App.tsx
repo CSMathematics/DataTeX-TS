@@ -14,7 +14,6 @@ import {
   Stack,
   MantineProvider,
   Text,
-  CSSVariablesResolver,
   Modal,
 } from "@mantine/core";
 import { Notifications, notifications } from "@mantine/notifications";
@@ -44,7 +43,7 @@ import {
 import type { IconDefinition } from "@fortawesome/fontawesome-svg-core";
 
 // --- Custom Theme ---
-import { getTheme } from "./themes/ui-themes";
+import { getEffectiveTheme } from "./themes/ui-themes";
 
 // --- Layout Components ---
 import { HeaderContent } from "./components/layout/Header";
@@ -67,6 +66,9 @@ import { useSolutionLibrary, type SolutionDetails } from "./components/workspace
 import { useSolutionNavigation } from "./components/workspace/useSolutionNavigation";
 import type { SolutionSession } from "./components/workspace/SolutionEditor";
 import { PackageStudioWorkspace } from "./components/packages/PackageStudioEntries";
+import type { StudioHost, StudioSession } from "./components/packages/studioDocument";
+import { portableSetup } from "./services/fragmentRequirements";
+import { executeStudioEdits } from "./services/studioEditor";
 import { markPerf } from "./services/perfMarks";
 import { registerAppCommands } from "./services/appCommandRegistry";
 import { AIToolApprovalModal } from "./components/ai/AIToolApprovalModal";
@@ -126,7 +128,6 @@ import {
   useInsertBasketStore,
   type InsertBasketItem,
 } from "./stores/insertBasketStore";
-import { documentBody } from "./services/latexBodies";
 import { useTypedMetadataStore } from "./stores/typedMetadataStore";
 import { useAppPanelResize } from "./hooks/useAppPanelResize";
 import { useProjectFiles } from "./hooks/useProjectFiles";
@@ -253,9 +254,7 @@ type PendingPackageStudioEditReview = PackageStudioEditReview & {
 
 const viewKeepsEditorMounted = (view: ViewType) =>
   view !== "bibliography-workspace" &&
-  view !== "package-studio" &&
-  view !== "tag-studio" &&
-  view !== "preambles";
+  view !== "tag-studio";
 
 const WINDOWS_RESERVED_FILE_NAME =
   /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
@@ -308,32 +307,6 @@ const suggestedPathBesideSource = async (
   }
 };
 
-// --- CSS Variables Resolver ---
-const resolver: CSSVariablesResolver = (theme) => ({
-  variables: {
-    "--app-bg": theme.other?.appBg || "var(--mantine-color-body)",
-    "--app-sidebar-bg":
-      theme.other?.sidebarBg || "var(--mantine-color-default)",
-    "--app-header-bg": theme.other?.headerBg || "var(--mantine-color-default)",
-    "--app-status-bar-bg":
-      theme.other?.statusBarBg || "var(--mantine-primary-color-filled)",
-    "--app-panel-bg": theme.other?.panelBg || "var(--mantine-color-default)",
-    "--app-accent-color":
-      theme.other?.accentColor || "var(--mantine-primary-color-filled)",
-    "--app-accent-color-dimmed":
-      "color-mix(in srgb, var(--app-accent-color), transparent 90%)",
-    "--app-border-color":
-      theme.other?.borderColor || "var(--mantine-color-default-border)",
-    "--app-text-secondary": "var(--mantine-color-gray-7)",
-  },
-  light: {
-    "--app-text-secondary": "var(--mantine-color-gray-7)",
-  },
-  dark: {
-    "--app-text-secondary": "var(--mantine-color-dark-2)",
-  },
-});
-
 export default function App() {
 
   const {
@@ -348,6 +321,9 @@ export default function App() {
     updateAccessibilitySetting,
     updateGeneralSetting,
     setUiTheme,
+    setColorMode,
+    setLightThemeId,
+    setDarkThemeId,
     updateCustomThemeOverride,
     addCustomTheme,
     removeCustomTheme,
@@ -360,15 +336,58 @@ export default function App() {
     resetAllLatexSyntaxColors,
   } = useSettings();
 
+  // System color scheme detection
+  const [prefersDark, setPrefersDark] = useState(false);
+  useEffect(() => {
+    const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
+    setPrefersDark(mediaQuery.matches);
+    const handler = (e: MediaQueryListEvent) => setPrefersDark(e.matches);
+    mediaQuery.addEventListener("change", handler);
+    return () => mediaQuery.removeEventListener("change", handler);
+  }, []);
+
   useEffect(() => {
     applyLatexSyntaxThemeOverrides(settings.latexSyntaxHighlighting.themes);
   }, [settings.latexSyntaxHighlighting.themes]);
 
-  const activeTheme = getTheme(
-    settings.uiTheme,
+  const activeTheme = useMemo(() => getEffectiveTheme(
+    settings.colorMode,
+    settings.lightThemeId,
+    settings.darkThemeId,
     settings.customThemes,
     settings.customThemeOverrides,
-  );
+    prefersDark,
+  ), [
+    settings.colorMode,
+    settings.lightThemeId,
+    settings.darkThemeId,
+    settings.customThemes,
+    settings.customThemeOverrides,
+    prefersDark,
+  ]);
+  const themeResolver = useCallback(() => ({
+    variables: {
+      ...activeTheme.cssVariables,
+      "--app-border-color": activeTheme.tokens.borders.border,
+      "--app-text-secondary": activeTheme.tokens.text.textMuted,
+    },
+    light: {
+      "--mantine-color-body": activeTheme.tokens.surfaces.background,
+      "--mantine-color-text": activeTheme.tokens.text.text,
+      "--mantine-color-dimmed": activeTheme.tokens.text.textMuted,
+      "--mantine-color-default": activeTheme.tokens.surfaces.surface,
+      "--mantine-color-default-hover": activeTheme.tokens.borders.hover,
+      "--mantine-color-default-border": activeTheme.tokens.borders.border,
+    },
+    dark: {
+      "--mantine-color-body": activeTheme.tokens.surfaces.background,
+      "--mantine-color-text": activeTheme.tokens.text.text,
+      "--mantine-color-dimmed": activeTheme.tokens.text.textMuted,
+      "--mantine-color-default": activeTheme.tokens.surfaces.surface,
+      "--mantine-color-default-hover": activeTheme.tokens.borders.hover,
+      "--mantine-color-default-border": activeTheme.tokens.borders.border,
+    },
+  }), [activeTheme]);
 
   // Memoize settings to prevent unnecessary EditorArea re-renders.
   const editorSettingsMemo = useMemo(() => settings.editor, [settings.editor]);
@@ -385,6 +404,7 @@ export default function App() {
   } | null>(null);
   const fileSaveQueueRef = useRef(new Map<string, Promise<boolean>>());
   const editorRef = useRef<any>(null);
+  const studioSelection = useRef<typeof import("monaco-editor").Selection | null>(null);
   const compileSourceRef = useRef<(() => Promise<unknown>) | null>(null);
   const [activeView, applyActiveView] = useState<ViewType>("editor");
   const wizardPrefillWizard = useWizardPrefillStore((state) => state.wizard);
@@ -404,7 +424,8 @@ export default function App() {
   const editorMounted = viewKeepsEditorMounted(activeView);
   const editorSurfaceActiveRef = useRef(false);
   activeViewRef.current = activeView;
-  editorSurfaceActiveRef.current = editorMounted && activeView !== "settings";
+  const editorParked = activeView === "settings" || activeView === "package-studio" || activeView === "preambles";
+  editorSurfaceActiveRef.current = editorMounted && !editorParked;
   if (!editorMounted) {
     latestEditorSourceRef.current = null;
     editorRef.current = null;
@@ -423,6 +444,7 @@ export default function App() {
     useState<PendingPackageStudioEditReview | null>(null);
   const [packageStudioSourceFocus, setPackageStudioSourceFocus] =
     useState<PackageStudioSourceFocus | null>(null);
+  const studioSessions = useRef(new Map<string, StudioSession>());
   const graphicsStudioSaveRequestRef = useRef<(() => void) | null>(null);
   const graphicsStudioSaveAsRequestRef = useRef<(() => void) | null>(null);
   const packageStudioSaveAsInFlightRef = useRef(false);
@@ -455,6 +477,11 @@ export default function App() {
   // --- Editor State (from Zustand) ---
   const tabs = useTabsStore((state) => state.tabs);
   const activeTabId = useTabsStore((state) => state.activeTabId);
+  useEffect(() => {
+    for (const id of studioSessions.current.keys()) {
+      if (!tabs.some(tab => tab.id === id)) studioSessions.current.delete(id);
+    }
+  }, [tabs]);
   const setActiveTab = useTabsStore((state) => state.setActiveTab);
   const openTab = useTabsStore((state) => state.openTab);
   const closeTabStore = useTabsStore((state) => state.closeTab);
@@ -1702,6 +1729,8 @@ export default function App() {
       const selectionStart =
         selection?.getStartPosition?.() ?? position;
       const selectionEnd = selection?.getEndPosition?.() ?? position;
+      const session = studioSessions.current.get(activeTabId);
+      if (session) session.focus = undefined;
       setPackageStudioSourceFocus({
         documentId: activeTabId,
         source,
@@ -2448,17 +2477,41 @@ export default function App() {
   const handleAddBasketToDocument = useCallback(
     async (items: InsertBasketItem[]) => {
       if (!editorRef.current || items.length === 0) return;
-
+      const target = useTabsStore.getState().activeTabId;
+      const source = editorRef.current.getValue();
       const parts: string[] = [];
+      const { resolveDocument, bodyRange } = await import("./components/packages/studioDocument");
+      const { analyzeLatexPackages } = await import("./services/packageStudioService");
+      const requirements: ReturnType<typeof portableSetup>["requirements"] = [];
+      const dependencies: ReturnType<typeof portableSetup>["blocks"] = [];
+      const inserted: string[] = [];
       const failed: string[] = [];
       for (const item of items) {
         try {
           const text = await readTextFile(item.path);
           // A full document would bring its own preamble and \end{document}.
           // Insert only its body so the target document stays valid.
-          parts.push(
-            `% Inserted from: ${item.title || item.path}\n${documentBody(text)}`,
-          );
+          const context = await resolveDocument({
+            defaultEngine: resolveLatexEngine(settings.texEngine).command,
+            defaultPreamble: settings.compilation.defaultFilePreamble || "auto",
+          }, item.path, text, false);
+          const range = bodyRange(context, text);
+          if (!range) throw new Error("Missing document body");
+          const body = text.slice(...range).trim();
+          if (!body || /^\s*\\(?:usepackage|RequirePackage|documentclass|usetikzlibrary)\b/m.test(body)) {
+            throw new Error("Expected a reusable LaTeX body");
+          }
+          const row = useDatabaseStore.getState().allLoadedResources.find(r => r.id === item.id);
+          const kind = item.kind ?? row?.kind;
+          const typed = kind === "table" || kind === "figure"
+            ? await invoke<{ requiredPackages?: string[] } | null>("load_typed_metadata_cmd",
+              { resourceId: item.id, resourceType: kind }).catch(() => null) : null;
+          const setup = portableSetup(body, context.preamble, await analyzeLatexPackages(context.preamble, 1),
+            [...(typed?.requiredPackages ?? []), ...(Array.isArray(row?.metadata?.requiredPackages) ? row.metadata.requiredPackages : [])]);
+          requirements.push(...setup.requirements);
+          dependencies.push(...setup.blocks);
+          inserted.push(item.id);
+          parts.push(`% Inserted from: ${(item.title || item.path).replace(/[\r\n]/g, " ")}\n${body}`);
         } catch (error) {
           console.error("Failed to read file for insert:", item.path, error);
           failed.push(item.title || item.path);
@@ -2474,8 +2527,24 @@ export default function App() {
         return;
       }
 
-      handleInsertSnippet(`${parts.join("\n\n")}\n`);
-      useInsertBasketStore.getState().clear();
+      if (!target || target !== useTabsStore.getState().activeTabId || source !== editorRef.current?.getValue()) {
+        notifications.show({ color: "yellow", message: "The target changed. Insert the basket again." });
+        return;
+      }
+      const code = `${parts.join("\n\n")}\n`;
+      if (requirements.length && !draftActive && !sourceLocked) {
+        const session = studioSessions.current.get(target) ?? { drafts: {} } as StudioSession;
+        const request = { items: inserted };
+        session.drafts.basket = {
+          fields: new Map([["request", request]]), included: true, dependencies,
+          generated: { request, output: { code, requirements, warnings: [] } },
+        };
+        studioSessions.current.set(target, session);
+        handleOpenPackageStudioBuilder("tables");
+      } else {
+        handleInsertSnippet(code);
+        inserted.forEach(id => useInsertBasketStore.getState().remove(id));
+      }
 
       if (failed.length > 0) {
         notifications.show({
@@ -2485,7 +2554,7 @@ export default function App() {
         });
       }
     },
-    [handleInsertSnippet],
+    [handleInsertSnippet, handleOpenPackageStudioBuilder, draftActive, sourceLocked, settings.texEngine, settings.compilation.defaultFilePreamble],
   );
 
   const handleOpenBasketPreview = useCallback(() => {
@@ -2503,10 +2572,40 @@ export default function App() {
     previousInsertTargetRef.current = activeTabId;
   }, [activeTabId]);
 
+  const checkStudioSource = useCallback<StudioHost["check"]>((path, source, external) => {
+    const state = useTabsStore.getState();
+    const tab = state.getTabById(path);
+    return activeViewRef.current === "package-studio" && state.activeTabId === path &&
+      tab?.type === "editor" && !tab.solutionMode?.locked && (tab.content ?? "") === source &&
+      editorRef.current?.getValue() === source && (!external || !state.getTabById(external));
+  }, []);
+
+  const applyStudioSource = useCallback<StudioHost["apply"]>((path, source, edits, focus) => {
+    if (!checkStudioSource(path, source)) return false;
+    const editor = editorRef.current;
+    const model = editor.getModel();
+    if (!model || !studioSelection.current) return false;
+    if (focus && (focus.documentId !== path || focus.source !== source)) return false;
+    if (!executeStudioEdits(editor, studioSelection.current, source, edits, focus)) return false;
+    if (edits.length) {
+      const next = editor.getValue();
+      updateTabContent(path, next);
+      markDirty(path, true);
+      latestEditorSourceRef.current = { documentId: path, source: next };
+      const selection = editor.getSelection();
+      const toByte = (position: unknown) => stringIndexToUtf8ByteOffset(next, model.getOffsetAt(position));
+      setPackageStudioSourceFocus({
+        documentId: path, source: next, cursorByte: toByte(editor.getPosition()),
+        selectionStartByte: toByte(selection.getStartPosition()), selectionEndByte: toByte(selection.getEndPosition()),
+      });
+    }
+    return true;
+  }, [checkStudioSource, markDirty, updateTabContent]);
+
   const handleInsertFromPackageStudio = useCallback(
     (code: string) => {
       setActiveView("editor");
-      window.setTimeout(() => handleInsertSnippet(code), 80);
+      handleInsertSnippet(code);
     },
     [handleInsertSnippet],
   );
@@ -2545,6 +2644,7 @@ export default function App() {
       source: string,
       tabId: string,
       noEditColor: "blue" | "yellow" = "blue",
+      focus: PackageStudioSourceFocus | null = null,
     ) => {
       if (useTabsStore.getState().getTabById(tabId)?.solutionMode?.locked) {
         notifications.show({ color: "yellow", message: i18n.t("solution.locked") });
@@ -2563,9 +2663,7 @@ export default function App() {
       setActiveTab(tabId);
       const keepPackageStudioOpen = activeView === "package-studio";
       if (keepPackageStudioOpen) {
-        const nextContent = applyPackageTextEdits(source, plan.edits);
-        updateTabContent(tabId, nextContent);
-        markDirty(tabId, true);
+        if (!applyStudioSource(tabId, source, plan.edits, focus)) return false;
       } else {
         setActiveView("editor");
 
@@ -2612,7 +2710,7 @@ export default function App() {
 
       return true;
     },
-    [activeView, markDirty, setActiveTab, updateTabContent],
+    [activeView, applyStudioSource, markDirty, setActiveTab, updateTabContent],
   );
 
   const reviewPackageStudioPlan = useCallback(
@@ -2654,7 +2752,7 @@ export default function App() {
     setPendingPackageStudioEditReview(null);
   }, []);
 
-  const handleApplyPendingPackageStudioEditReview = useCallback(() => {
+  const handleApplyPendingPackageStudioEditReview = useCallback((focus?: PackageStudioSourceFocus) => {
     if (!pendingPackageStudioEditReview) return false;
 
     const tabsState = useTabsStore.getState();
@@ -2695,6 +2793,7 @@ export default function App() {
       pendingPackageStudioEditReview.source,
       pendingPackageStudioEditReview.tabId,
       pendingPackageStudioEditReview.noEditColor,
+      focus,
     );
     setPendingPackageStudioEditReview(null);
     return applied;
@@ -2861,7 +2960,7 @@ export default function App() {
   const handleRevealPackageStudioSourceLine = useCallback(
     (line: number) => {
       setActiveView("editor");
-      window.setTimeout(() => handleRevealLine(line), 80);
+      handleRevealLine(line);
     },
     [handleRevealLine],
   );
@@ -2869,6 +2968,7 @@ export default function App() {
   const handleEditorDidMount = useCallback(
     (editor: any, monaco: any) => {
       editorRef.current = editor;
+      studioSelection.current = monaco.Selection;
       const mountedDocumentId = useTabsStore.getState().activeTabId;
       if (mountedDocumentId) {
         latestEditorSourceRef.current = {
@@ -3795,7 +3895,7 @@ export default function App() {
     <MantineProvider
       theme={activeTheme.theme}
       forceColorScheme={activeTheme.type}
-      cssVariablesResolver={resolver}
+      cssVariablesResolver={themeResolver}
     >
       <Notifications position="top-right" />
       <AIToolApprovalModal />
@@ -4082,6 +4182,9 @@ export default function App() {
                       onUpdateAccessibility={updateAccessibilitySetting}
                       onUpdateGeneral={updateGeneralSetting}
                       onUpdateUi={setUiTheme}
+                      onSetColorMode={setColorMode}
+                      onSetLightThemeId={setLightThemeId}
+                      onSetDarkThemeId={setDarkThemeId}
                       onUpdateCustomThemeOverride={updateCustomThemeOverride}
                       onAddCustomTheme={addCustomTheme}
                       onRemoveCustomTheme={removeCustomTheme}
@@ -4110,9 +4213,20 @@ export default function App() {
                 ) : activeView === "package-studio" ? (
                   <Suspense fallback={<ViewLoadingFallback />}>
                     <PackageStudioWorkspace
+                      studioHost={{
+                        sessions: studioSessions.current,
+                        engine: compileEngineOverride
+                          ? resolveLatexEngine(settings.texEngine, undefined, compileEngineOverride).command : undefined,
+                        defaultEngine: resolveLatexEngine(settings.texEngine).command,
+                        defaultPreamble: settings.compilation.defaultFilePreamble || "auto",
+                        check: checkStudioSource, apply: applyStudioSource, openLibrary: handleOpenPreambleLibrary,
+                      }}
                       activeBuilderId={activePackageStudioBuilderId}
                       onSelectBuilder={setActivePackageStudioBuilderId}
-                      onBackToEditor={() => setActiveView("editor")}
+                      onBackToEditor={() => {
+                        setActiveView("editor");
+                        requestAnimationFrame(() => editorRef.current?.focus());
+                      }}
                       onInsertCode={handleInsertFromPackageStudio}
                       onFixDiagnostic={
                         handleFixPackageDiagnosticFromPackageStudio
@@ -4155,6 +4269,7 @@ export default function App() {
                       }
                       activeFileFocus={packageStudioSourceFocus}
                       hostTheme={activeTheme.type}
+                      hostPalette={activeTheme.tokens}
                       hostLanguage={settings.general.language}
                       hostLatexCompiler={settings.texEngine.defaultEngine}
                       hostLatexEnginePaths={{
@@ -4225,6 +4340,12 @@ export default function App() {
                       initialPreambleId={preambleRequest?.id || null}
                       requestKey={preambleRequest?.key ?? 0}
                       navigationGuard={preambleNavigationGuard}
+                      onConfigure={() => {
+                        setActiveActivity("packages");
+                        setActivePackageStudioBuilderId("geometry");
+                        setIsSidebarOpen(true);
+                        applyActiveView("package-studio");
+                      }}
                       onBack={handleBackFromPreambles}
                       onOpenResource={(resource) => {
                         applyActiveView("editor");
@@ -4235,7 +4356,7 @@ export default function App() {
                 ) : null}
                 {editorMounted && (
                   <EditorDatabaseLayout
-                    parked={activeView === "settings"}
+                    parked={editorParked}
                     position={databasePanelPosition}
                     onResizeWidth={startResizeDatabase}
                     onResizeHeight={startResizeDatabaseHeight}

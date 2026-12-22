@@ -1,17 +1,21 @@
 import { loadLocalMonaco } from "../../../services/monacoLoader";
+import { createElement, type ComponentType } from "react";
 
 let codeEditorPromise:
   | Promise<{
-      default: typeof import("../components/Editor").CodeEditor;
+      default: ComponentType;
     }>
   | null = null;
 
 export const loadStoicheiaCodeEditor = () => {
   codeEditorPromise ??= Promise.all([
     import("../components/Editor"),
+    import("./HostedCodeEditor"),
     loadLocalMonaco(),
   ])
-    .then(([module]) => ({ default: module.CodeEditor }))
+    .then(([original, module]) => ({
+      default: () => createElement(module.HostedCodeEditor, { fallback: original.CodeEditor }),
+    }))
     .catch((error) => {
       codeEditorPromise = null;
       throw error;

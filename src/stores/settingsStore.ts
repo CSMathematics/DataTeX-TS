@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import i18n from "../i18n";
 import { presets, type SolutionLayout } from "../components/workspace/layoutPresets";
+import { BUILTIN_THEMES_BY_ID } from "../themes/builtin-themes";
 import {
   DEFAULT_LATEX_SYNTAX_HIGHLIGHTING,
   normalizeLatexSyntaxColor,
@@ -144,6 +145,9 @@ export interface CustomThemeOverrides {
   borderColor?: string;
 }
 
+/** Color mode preference */
+export type ColorMode = "system" | "light" | "dark";
+
 export interface CustomTheme {
   id: string;
   label: string;
@@ -161,7 +165,14 @@ export interface AppSettings {
   database: DatabaseSettings;
   accessibility: AccessibilitySettings;
   general: GeneralSettings;
-  uiTheme: string; // Theme ID (e.g. 'dark-blue', 'light-gray')
+  /** @deprecated Use colorMode + lightThemeId/darkThemeId instead. Kept for backward compat. */
+  uiTheme: string;
+  /** Color mode preference: system, light, or dark */
+  colorMode: ColorMode;
+  /** Theme ID to use when in light mode */
+  lightThemeId: string;
+  /** Theme ID to use when in dark mode */
+  darkThemeId: string;
   customThemeOverrides?: CustomThemeOverrides;
   customThemes?: CustomTheme[];
   latexSyntaxHighlighting: LatexSyntaxHighlightingSettings;
@@ -249,7 +260,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
     startupBehavior: "restore",
     confirmOnExit: true,
   },
+  /** @deprecated */
   uiTheme: "dark-blue",
+  colorMode: "system",
+  lightThemeId: "light-blue",
+  darkThemeId: "dark-blue",
   customThemeOverrides: {},
   customThemes: [],
   latexSyntaxHighlighting: DEFAULT_LATEX_SYNTAX_HIGHLIGHTING,
@@ -302,7 +317,14 @@ interface SettingsState {
     key: K,
     value: GeneralSettings[K]
   ) => void;
+  /** @deprecated Use setColorMode / setLightThemeId / setDarkThemeId */
   setUiTheme: (theme: string) => void;
+  /** Set color mode (system, light, dark) */
+  setColorMode: (mode: ColorMode) => void;
+  /** Set theme ID for light mode */
+  setLightThemeId: (themeId: string) => void;
+  /** Set theme ID for dark mode */
+  setDarkThemeId: (themeId: string) => void;
   updateCustomThemeOverride: (
     overrides: CustomThemeOverrides | undefined
   ) => void;
@@ -421,8 +443,33 @@ export const useSettingsStore = create<SettingsState>()(
         }),
 
       setUiTheme: (theme) =>
+        set((state) => {
+          const newSettings = { ...state.settings, uiTheme: theme };
+          // Also update the appropriate theme ID based on the theme's appearance
+          // This maintains backward compatibility
+          const baseId = state.settings.customThemes?.find((item) => item.id === theme)?.baseThemeId ?? theme;
+          const isDark = BUILTIN_THEMES_BY_ID[baseId]?.appearance !== "light";
+          if (isDark) {
+            newSettings.darkThemeId = theme;
+          } else {
+            newSettings.lightThemeId = theme;
+          }
+          return { settings: newSettings };
+        }),
+
+      setColorMode: (mode) =>
         set((state) => ({
-          settings: { ...state.settings, uiTheme: theme },
+          settings: { ...state.settings, colorMode: mode },
+        })),
+
+      setLightThemeId: (themeId) =>
+        set((state) => ({
+          settings: { ...state.settings, lightThemeId: themeId },
+        })),
+
+      setDarkThemeId: (themeId) =>
+        set((state) => ({
+          settings: { ...state.settings, darkThemeId: themeId },
         })),
 
       updateCustomThemeOverride: (overrides) =>
@@ -676,10 +723,37 @@ export const useSettingsStore = create<SettingsState>()(
         // Merge partial settings
         const loadedSettings = persistedState.settings as AppSettings;
 
+        // Migration: old uiTheme -> new colorMode + lightThemeId/darkThemeId
+        let migratedColorMode: ColorMode = "system";
+        let migratedLightThemeId = DEFAULT_SETTINGS.lightThemeId;
+        let migratedDarkThemeId = DEFAULT_SETTINGS.darkThemeId;
+
+        if (loadedSettings.uiTheme && !loadedSettings.colorMode) {
+          const oldTheme = loadedSettings.uiTheme;
+          const baseId = loadedSettings.customThemes?.find((item) => item.id === oldTheme)?.baseThemeId ?? oldTheme;
+          const isDark = BUILTIN_THEMES_BY_ID[baseId]?.appearance !== "light";
+          if (isDark) {
+            migratedDarkThemeId = oldTheme;
+            migratedLightThemeId = DEFAULT_SETTINGS.lightThemeId;
+          } else {
+            migratedLightThemeId = oldTheme;
+            migratedDarkThemeId = DEFAULT_SETTINGS.darkThemeId;
+          }
+          // Keep explicit mode to preserve user's current appearance
+          migratedColorMode = isDark ? "dark" : "light";
+        } else {
+          migratedColorMode = loadedSettings.colorMode ?? "system";
+          migratedLightThemeId = loadedSettings.lightThemeId ?? DEFAULT_SETTINGS.lightThemeId;
+          migratedDarkThemeId = loadedSettings.darkThemeId ?? DEFAULT_SETTINGS.darkThemeId;
+        }
+
         // Ensure new fields (like shortcuts) are present
         const mergedSettings = {
           ...DEFAULT_SETTINGS,
           ...loadedSettings,
+          colorMode: migratedColorMode,
+          lightThemeId: migratedLightThemeId,
+          darkThemeId: migratedDarkThemeId,
           solutions: readSolutionSettings(loadedSettings.solutions),
           editor: {
             ...DEFAULT_SETTINGS.editor,

@@ -9,3 +9,7 @@
 .stoicheia-scope.stoicheia-portal-root > * {
   pointer-events: auto;
 }
+
+.stoicheia-scope :is(button, input, select, textarea):focus-visible {
+  outline-color: var(--focus-ring, var(--accent));
+}

@@ -46,12 +46,12 @@ body,
 }
 
 .resize-handle:focus-visible {
-  outline: 2px solid var(--app-accent-color);
+  outline: 2px solid var(--app-focus-ring);
   outline-offset: -2px;
 }
 
 .resize-handle:focus-visible::before {
-  background: var(--app-accent-color);
+  background: var(--app-focus-ring);
 }
 
 .resize-handle--vertical {
@@ -350,17 +350,17 @@ body[data-resizing="grabbing"]::after {
 }
 
 .symbol-panel-cell:focus-visible {
-  outline: 2px solid var(--app-accent-color);
+  outline: 2px solid var(--app-focus-ring);
   outline-offset: -2px;
 }
 
 .symbol-category-button:focus-visible {
-  outline: 2px solid var(--app-accent-color);
+  outline: 2px solid var(--app-focus-ring);
   outline-offset: -2px;
 }
 
 .sidebar-outline-item:focus-visible {
-  outline: 2px solid var(--app-accent-color);
+  outline: 2px solid var(--app-focus-ring);
   outline-offset: -2px;
 }
 
@@ -386,7 +386,7 @@ body[data-resizing="grabbing"]::after {
 }
 
 .bibliography-entry-scroll:focus-visible {
-  outline: 2px solid var(--app-accent-color);
+  outline: 2px solid var(--app-focus-ring);
   outline-offset: -2px;
 }
 
@@ -598,7 +598,7 @@ a:not(.mantine-NavLink-root):hover {
 
 /* Start Page scoped focus-visible for buttons */
 .start-page button:focus-visible {
-  outline: 2px solid var(--app-accent-color);
+  outline: 2px solid var(--app-focus-ring);
   outline-offset: 2px;
   border-radius: 4px;
 }

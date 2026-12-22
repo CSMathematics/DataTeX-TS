@@ -228,7 +228,7 @@ export const usePreambleLibrary = (
   const activeFileResource = useMemo(
     () => resources.find((resource) =>
       (targetResourceId ? resource.id === targetResourceId : resource.path === activeFilePath) &&
-      (resource.kind === "file" || resource.kind === "document") &&
+      ["file", "document", "table", "figure"].includes(resource.kind) &&
       /\.tex$/i.test(resource.path),
     ) ?? null,
     [resources, activeFilePath, targetResourceId],
@@ -597,7 +597,7 @@ export const usePreambleLibrary = (
       const file = filePath == null ? activeFileResource : resourcesRef.current.find(
         (resource) =>
           resource.path === filePath &&
-          (resource.kind === "file" || resource.kind === "document"),
+          ["file", "document", "table", "figure"].includes(resource.kind) && /\.tex$/i.test(resource.path),
       ) ?? null;
       if (!file) {
         setError(t("preambles.targetUnavailable", { defaultValue: "Choose a LaTeX file in the library first." }));

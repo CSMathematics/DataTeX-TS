@@ -298,7 +298,7 @@ export const TableDataView: React.FC<TableDataViewProps> = ({
                 {columns.map((col) => (
                   <Table.Th
                     key={col}
-                    style={{ whiteSpace: "nowrap", color: "#ccc" }}
+                    style={{ whiteSpace: "nowrap", color: "var(--mantine-color-text)" }}
                   >
                     {col.toUpperCase()}
                   </Table.Th>
@@ -324,7 +324,7 @@ export const TableDataView: React.FC<TableDataViewProps> = ({
                         key={`${rowIndex}-${col}`}
                         style={{
                           whiteSpace: "nowrap",
-                          color: "#999",
+                          color: "var(--mantine-color-text)",
                           maxWidth: 300,
                         }}
                         onDoubleClick={(e) => {

@@ -86,6 +86,10 @@ import {
   faXmark,
 } from "@fortawesome/free-solid-svg-icons";
 import { useTranslation } from "react-i18next";
+import { StudioSplit } from "./StudioSplit";
+import { useStudioDocument, type StudioDocument } from "./useStudioDocument";
+import type { GraphicsDraft, GraphicsStudioSessionMode, StudioDraft, StudioHost, StudioPlan } from "./studioDocument";
+import { planGraphicsSource, recoverGraphicsPicture, type GraphicsPreview } from "./graphicsPreview";
 import {
   analyzeLatexPackages,
   calculateSourceSha256,
@@ -110,9 +114,6 @@ import {
   listMathImports,
   listBuilderOptions,
   listPackagePresets,
-  planGraphicsDocumentEdit,
-  planGraphicsDrawingInsert,
-  planGraphicsTikzpictureEdit,
   prepareGraphicsNewDrawing,
   prepareGraphicsTikzpicture,
   savePackagePreset,
@@ -150,11 +151,9 @@ import {
   type PackageStudioHostSvgExportRequest,
   type PackageStudioSourceFocus,
   type GraphicsTikzpictureDiscovery,
-  type GraphicsTikzpictureFocus,
   type GraphicsTikzpictureTargetDescriptor,
   type GraphicsDrawingInsertionTarget,
   type GraphicsDrawingWrapper,
-  type GraphicsNewDrawingTemplate,
   type XcolorBuilderRequest,
   applyPackageTextEdits,
   utf8ByteOffsetToStringIndex,
@@ -176,6 +175,7 @@ import type { AppTheme } from "../../features/stoicheia/theme";
 import { LANGUAGES_DB } from "../wizards/preamble/LanguageDb";
 
 export interface PackageStudioWorkspaceProps {
+  studioHost?: StudioHost;
   activeBuilderId?: string | null;
   onSelectBuilder: (builderId: string) => void;
   onBackToEditor: () => void;
@@ -189,7 +189,7 @@ export interface PackageStudioWorkspaceProps {
     targetFilePath: string,
   ) => boolean;
   pendingEditReview?: PackageStudioEditReview | null;
-  onApplyPendingEditPlan?: () => boolean;
+  onApplyPendingEditPlan?: (focus?: PackageStudioSourceFocus) => boolean;
   onDismissPendingEditPlan?: () => void;
   onSaveHostDocument?: (
     request: Readonly<PackageStudioHostSaveRequest>,
@@ -213,6 +213,7 @@ export interface PackageStudioWorkspaceProps {
   activeFileContent?: string;
   activeFileFocus?: PackageStudioSourceFocus | null;
   hostTheme?: AppTheme;
+  hostPalette?: import("../../themes/theme-types").SemanticTokens;
   hostLanguage?: string;
   hostLatexCompiler?: LatexCompiler;
   hostLatexEnginePaths?: LatexEnginePaths;
@@ -221,6 +222,8 @@ export interface PackageStudioWorkspaceProps {
 }
 
 type PendingGraphicsApply = {
+  preview?: StudioPlan;
+  context?: StudioDocument["context"];
   payload: Readonly<StoicheiaApplyPayload>;
   plan: PackageEditPlan;
   intent: "apply" | "save" | "saveAs";
@@ -228,27 +231,14 @@ type PendingGraphicsApply = {
   lifecycle: Readonly<StoicheiaApplyLifecycle>;
 };
 
+type GraphicsSnapshot = Pick<PendingGraphicsApply, "payload" | "lifecycle">;
+
 type GraphicsDocumentActionRequest = {
   intent: "apply" | "save" | "saveAs";
   saveAsTargetFilePath?: string;
   payload: Readonly<StoicheiaApplyPayload>;
   lifecycle: Readonly<StoicheiaApplyLifecycle>;
 };
-
-type GraphicsStudioSessionMode =
-  | Readonly<{
-      kind: "fullDocument";
-      baselineSha256: string;
-    }>
-  | Readonly<{
-      kind: "tikzpicture";
-      focus: GraphicsTikzpictureFocus;
-    }>
-  | Readonly<{
-      kind: "newDrawing";
-      draftId: string;
-      template: GraphicsNewDrawingTemplate;
-    }>;
 
 type GraphicsSelectionPreference =
   | Readonly<{ path: string; kind: "fullDocument" }>
@@ -1343,6 +1333,8 @@ const DEFAULT_HOST_LATEX_ENGINE_PATHS: LatexEnginePaths = {
   xelatex: "xelatex",
 };
 
+const StudioChanges = React.lazy(() => import("./StudioChanges").then(m => ({ default: m.StudioChanges })));
+
 const NATIVE_BUILDER_IDS = new Set([
   "geometry",
   "code-highlighting",
@@ -1410,23 +1402,38 @@ function useDebouncedFileContent(
 
 // One draft per native builder, owned by the current workspace/document.
 // Retain committed field values, not the DOM, timers or pending requests.
-type BuilderDraft = {
-  fields: Map<string, unknown>;
-  importedSource?: string;
-  generated?: { request: unknown; output: unknown };
-};
+type BuilderDraft = StudioDraft;
+const StudioContext = React.createContext<StudioDocument | null>(null);
 
 const BuilderDraftContext = React.createContext<BuilderDraft | null>(null);
 
 function useDraftState<T>(field: string, initial: T) {
   const draft = React.useContext(BuilderDraftContext);
+  const refresh = React.useContext(StudioContext)?.refresh;
   const [value, setValue] = useState<T>(() =>
     draft?.fields.has(field) ? (draft.fields.get(field) as T) : initial,
   );
   useLayoutEffect(() => {
     draft?.fields.set(field, value);
   }, [draft, field, value]);
-  return [value, setValue] as const;
+  const change = useCallback((next: React.SetStateAction<T>) => {
+    if (refresh && draft && field === "request") {
+      draft.included = true;
+      refresh();
+    }
+    setValue(next);
+  }, [draft, field, refresh]);
+  return [value, change, setValue] as const;
+}
+
+function useStagedSnippet(code: string) {
+  const draft = React.useContext(BuilderDraftContext);
+  const refresh = React.useContext(StudioContext)?.refresh;
+  useLayoutEffect(() => {
+    if (!draft?.included || draft.snippet === undefined || !code || draft.snippet === code) return;
+    draft.snippet = code;
+    refresh?.();
+  }, [code, draft, refresh]);
 }
 
 /**
@@ -1440,6 +1447,7 @@ function useDebouncedGenerate<TRequest, TOutput>(
   errorLabel: string,
 ) {
   const draft = React.useContext(BuilderDraftContext);
+  const refresh = React.useContext(StudioContext)?.refresh;
   const [output, setOutput] = useState<TOutput | null>(() =>
     draft?.generated && draft.generated.request === request
       ? (draft.generated.output as TOutput)
@@ -1467,12 +1475,18 @@ function useDebouncedGenerate<TRequest, TOutput>(
       try {
         const generated = await generator(request);
         if (mounted && requestSeqRef.current === seq) {
-          if (draft) draft.generated = { request, output: generated };
+          if (draft) {
+            draft.generated = { request, output: generated };
+            draft.error = undefined;
+          }
+          refresh?.();
           setOutput(generated);
         }
       } catch (caught) {
         if (!mounted || requestSeqRef.current !== seq) return;
         console.error(errorLabel, caught);
+        if (draft) draft.error = String(caught);
+        refresh?.();
         setError(String(caught));
       } finally {
         if (mounted && requestSeqRef.current === seq) {
@@ -1493,7 +1507,7 @@ function useDebouncedGenerate<TRequest, TOutput>(
       mounted = false;
       window.clearTimeout(timeoutId);
     };
-  }, [draft, generator, request, errorLabel]);
+  }, [draft, generator, request, errorLabel, refresh]);
 
   return { output, loading, error };
 }
@@ -1537,7 +1551,7 @@ const BuilderSlot = React.memo(
     draft: BuilderDraft;
     children: React.ReactNode;
   }) => {
-    const [visited, setVisited] = useState(active);
+    const [visited, setVisited] = useState(active || Boolean(draft.included));
     useEffect(() => {
       if (active) setVisited(true);
     }, [active]);
@@ -1579,7 +1593,7 @@ function useActiveDocumentImport(
     // Each path/content pair gets its own effect, including its retry state.
     let mounted = true;
     let status: "idle" | "pending" | "done" = "idle";
-    const isStillCurrent = () => mounted && getActiveId() === builderId;
+    const isStillCurrent = () => mounted && !draft?.included && getActiveId() === builderId;
     const tryImport = async () => {
       if (status !== "idle" || !isStillCurrent()) return;
       status = "pending";
@@ -1604,6 +1618,7 @@ function useActiveDocumentImport(
 export const PackageStudioWorkspace: React.FC<
   PackageStudioWorkspaceProps & { builders: BuilderDescriptor[] }
 > = ({
+  studioHost,
   builders,
   activeBuilderId,
   onSelectBuilder,
@@ -1626,6 +1641,7 @@ export const PackageStudioWorkspace: React.FC<
   activeFileContent,
   activeFileFocus,
   hostTheme = "dark",
+  hostPalette,
   hostLanguage,
   hostLatexCompiler = "pdflatex",
   hostLatexEnginePaths = DEFAULT_HOST_LATEX_ENGINE_PATHS,
@@ -1633,15 +1649,17 @@ export const PackageStudioWorkspace: React.FC<
   onOpenHostSettings,
 }) => {
   const { t } = useTranslation();
+  const document = useStudioDocument(studioHost, activeFilePath, activeFileContent, NATIVE_BUILDER_IDS);
+  const integrated = Boolean(studioHost && activeFilePath && activeFileContent !== undefined);
+  const packageSource = integrated ? document.context?.preamble : activeFileContent;
+  const [showCode, revealCode] = React.useReducer(n => n + 1, 0);
+  const formScroll = useRef<HTMLDivElement>(null);
   // Wait 400 ms after the last keystroke before running backend graphics
   // hashing, discovery, and preparation.
   const debouncedFileContent = useDebouncedFileContent(
     activeFilePath,
     activeFileContent,
     400,
-  );
-  const [stoicheiaWorkspaceSessionId] = useState(
-    nextStoicheiaWorkspaceSessionId,
   );
   const [discoveryResult, setGraphicsDiscovery] =
     useState<GraphicsTikzpictureDiscovery | null>(null);
@@ -1661,6 +1679,7 @@ export const PackageStudioWorkspace: React.FC<
   const graphicsDiscovery = graphicsBaselineSha256 ? discoveryResult : null;
   const [graphicsSessionMode, setGraphicsSessionMode] =
     useState<GraphicsStudioSessionMode | null>(null);
+  const [conflict, setConflict] = useState<GraphicsDraft>();
   const [graphicsTargetLoading, setGraphicsTargetLoading] = useState(false);
   const [graphicsTargetError, setGraphicsTargetError] = useState<string | null>(
     null,
@@ -1691,7 +1710,7 @@ export const PackageStudioWorkspace: React.FC<
     kind: "inline",
   });
   graphicsNewDrawingTargetRef.current = newDrawingInsertionTarget;
-  graphicsNewDrawingWrapperRef.current =
+  const drawingWrapper = useMemo<GraphicsDrawingWrapper>(() =>
     newDrawingWrapperKind === "figure"
       ? {
           kind: "figure",
@@ -1700,7 +1719,10 @@ export const PackageStudioWorkspace: React.FC<
           caption: newDrawingFigureCaption,
           label: newDrawingFigureLabel,
         }
-      : { kind: "inline" };
+      : { kind: "inline" },
+    [newDrawingWrapperKind, newDrawingFigurePlacement, newDrawingFigureCentering,
+      newDrawingFigureCaption, newDrawingFigureLabel]);
+  graphicsNewDrawingWrapperRef.current = drawingWrapper;
   const stoicheiaHostDocument = useMemo<StoicheiaHostDocument | null>(() => {
     if (
       !activeFilePath ||
@@ -1710,6 +1732,10 @@ export const PackageStudioWorkspace: React.FC<
       return null;
     }
 
+    // A discarded target must never reuse the previous live bridge session.
+    const stoicheiaWorkspaceSessionId = nextStoicheiaWorkspaceSessionId();
+    const saved = document.session.graphics;
+    const draft = saved?.mode === graphicsSessionMode ? saved.draft : {};
     if (graphicsSessionMode.kind === "tikzpicture") {
       const target = graphicsSessionMode.focus.target;
       return {
@@ -1717,6 +1743,7 @@ export const PackageStudioWorkspace: React.FC<
         id: activeFilePath,
         path: activeFilePath,
         source: activeFileContent,
+        draft,
         workingSource: graphicsSessionMode.focus.workingSource,
         target: { kind: "tikzpicture", ordinal: target.ordinal },
       };
@@ -1728,6 +1755,7 @@ export const PackageStudioWorkspace: React.FC<
         id: activeFilePath,
         path: activeFilePath,
         source: activeFileContent,
+        draft,
         workingSource: graphicsSessionMode.template.source,
         target: { kind: "newDrawing" },
       };
@@ -1738,6 +1766,7 @@ export const PackageStudioWorkspace: React.FC<
       id: activeFilePath,
       path: activeFilePath,
       source: activeFileContent,
+      draft,
       target: { kind: "fullDocument" },
     };
   }, [
@@ -1745,20 +1774,24 @@ export const PackageStudioWorkspace: React.FC<
     activeFilePath,
     graphicsBaselineSha256,
     graphicsSessionMode,
-    stoicheiaWorkspaceSessionId,
+    document.session,
   ]);
   const [analyzedDocument, setAnalyzedDocument] = useState<{
     source: string;
     result: LatexPackageAnalysis;
   } | null>(null);
   const analysis =
-    activeFilePath && analyzedDocument && analyzedDocument.source === activeFileContent
+    activeFilePath && analyzedDocument && analyzedDocument.source === packageSource
       ? analyzedDocument.result
       : null;
   const [analysisLoading, setAnalysisLoading] = useState(false);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [pendingGraphicsApply, setPendingGraphicsApply] =
     useState<PendingGraphicsApply | null>(null);
+  const [graphicsCodeOpen, setGraphicsCodeOpen] = useState(false);
+  const [drawingFocus, setDrawingFocus] = useState<PackageStudioSourceFocus>();
+  const [snapshot, setSnapshot] = useState<GraphicsSnapshot>();
+  const [liveDrawing, setLiveDrawing] = useState<{ key: object; result?: GraphicsPreview; error?: string }>();
   const [graphicsPlanLoading, setGraphicsPlanLoading] = useState(false);
   const [graphicsHostSaveLoading, setGraphicsHostSaveLoading] =
     useState(false);
@@ -1793,7 +1826,7 @@ export const PackageStudioWorkspace: React.FC<
 
   useEffect(() => {
     let mounted = true;
-    const source = activeFileContent || "";
+    const source = packageSource || "";
 
     if (!activeFilePath || !source.trim()) {
       setAnalyzedDocument(null);
@@ -1834,7 +1867,7 @@ export const PackageStudioWorkspace: React.FC<
       mounted = false;
       window.clearTimeout(timer);
     };
-  }, [activeFileContent, activeFilePath, analysis]);
+  }, [packageSource, activeFilePath, analysis]);
 
   const activeBuilder = useMemo(
     () =>
@@ -1846,8 +1879,8 @@ export const PackageStudioWorkspace: React.FC<
   // Computed here so memoized `CompactBuilderContext` keeps identity-stable
   // props during typing; it needs only the boolean, not the source.
   const activeBuilderHasGeneratedBlock = useMemo(
-    () => hasGeneratedBlock(activeBuilder?.id, activeFileContent),
-    [activeBuilder?.id, activeFileContent],
+    () => hasGeneratedBlock(activeBuilder?.id, packageSource),
+    [activeBuilder?.id, packageSource],
   );
   graphicsBuilderIdRef.current = activeBuilder?.id ?? null;
 
@@ -1872,12 +1905,34 @@ export const PackageStudioWorkspace: React.FC<
     }
   }, [activeBuilder?.id]);
 
-  const drafts = useMemo<Record<string, BuilderDraft>>(
-    () => Object.fromEntries(
-      Array.from(NATIVE_BUILDER_IDS, (id) => [id, { fields: new Map() }]),
-    ),
-    [activeFilePath],
-  );
+  const { drafts } = document.session;
+  const setupSource = integrated ? packageSource : debouncedFileContent;
+  const stageSnippet = (code: string) => {
+    if (!activeBuilder || !integrated) return onInsertCode(code);
+    const id = activeBuilder.id;
+    document.include(id, true, id === "code-highlighting" || id === "xcolor" ? code : undefined);
+    revealCode();
+  };
+  const stageMathReplacement = (plan: PackageEditPlan, source: string, path: string) => {
+    if (!integrated) return onReviewEditPlan?.(plan, source, path) ?? false;
+    if (path !== activeFilePath || activeFileContent !== source || !plan.edits[0]) return false;
+    const { start, end } = plan.edits[0].range;
+    document.session.focus = {
+      documentId: path, source, cursorByte: end.byte, selectionStartByte: start.byte, selectionEndByte: end.byte,
+    };
+    document.include("math", true);
+    revealCode();
+    return true;
+  };
+  useLayoutEffect(() => {
+    const node = formScroll.current;
+    const draft = activeBuilder && drafts[activeBuilder.id];
+    if (!node || !draft) return;
+    node.scrollTop = draft.scroll ?? 0;
+    const save = () => { draft.scroll = node.scrollTop; };
+    node.addEventListener("scroll", save);
+    return () => node.removeEventListener("scroll", save);
+  }, [activeBuilder, drafts]);
   // Keep the previous form for direct round trips (notably a 1,000-cell
   // table). Preset panels own asynchronous save/delete and snippet state,
   // so keep those two forms mounted after their first visit.
@@ -1894,13 +1949,12 @@ export const PackageStudioWorkspace: React.FC<
     draft: drafts[id],
   });
 
-  const exactGraphicsEditorFocus =
-    activeFilePath &&
-    activeFileContent !== undefined &&
-    activeFileFocus?.documentId === activeFilePath &&
-    activeFileFocus.source === activeFileContent
-      ? activeFileFocus
-      : null;
+  const placementFocus = graphicsSessionMode?.kind === "newDrawing" &&
+    drawingFocus && drawingFocus.documentId === activeFilePath && drawingFocus.source === activeFileContent
+    ? drawingFocus : undefined;
+  const exactGraphicsEditorFocus = placementFocus ?? (
+    activeFileFocus && activeFileFocus.documentId === activeFilePath && activeFileFocus.source === activeFileContent
+      ? activeFileFocus : null);
   const graphicsInsertionChoices = useMemo(() => {
     const choices: Array<{ value: string; label: string }> = [];
     if (exactGraphicsEditorFocus) {
@@ -1915,7 +1969,7 @@ export const PackageStudioWorkspace: React.FC<
       if (selectionEnd > selectionStart) {
         choices.push({
           value: "selection",
-          label: "Replace captured body selection",
+          label: placementFocus ? t("packageStudio.live.previewSelection", { defaultValue: "Replace preview selection" }) : "Replace captured body selection",
         });
       }
 
@@ -1926,19 +1980,48 @@ export const PackageStudioWorkspace: React.FC<
           exactGraphicsEditorFocus.cursorByte <
             target.baselineRange.end.byte,
       );
-      if (!cursorInsideDrawing) {
+      if (!cursorInsideDrawing || placementFocus) {
         choices.push({
           value: "cursor",
-          label: "At captured body cursor",
+          label: placementFocus ? t("packageStudio.live.previewCursor", { defaultValue: "At preview cursor" }) : "At captured body cursor",
         });
       }
     }
     choices.push({
       value: "beforeEndDocument",
-      label: "Before \\\\end{document}",
+      label: document.context && !document.context.bounds ? "End of fragment" : "Before \\\\end{document}",
     });
     return choices;
-  }, [exactGraphicsEditorFocus, graphicsDiscovery?.targets]);
+  }, [exactGraphicsEditorFocus, placementFocus, graphicsDiscovery?.targets, document.context, t]);
+
+  // The bridge fills this draft's canvas on unmount, before another tab
+  // can bind its own source. Never retain pending reviews or callbacks.
+  useLayoutEffect(() => {
+    if (activeBuilder?.id !== "graphics-studio" || !graphicsBaselineSha256 ||
+        !graphicsSessionMode || !stoicheiaHostDocument?.draft) return;
+    const pictureHash = graphicsSessionMode.kind === "tikzpicture"
+      ? graphicsSessionMode.focus.target.sourceSha256 : undefined;
+    document.session.graphics = {
+      baseline: stoicheiaHostDocument.source, mode: graphicsSessionMode,
+      uniquePicture: !!pictureHash && graphicsDiscovery?.targets.filter(t => t.sourceSha256 === pictureHash).length === 1,
+      draft: stoicheiaHostDocument.draft, preview: graphicsCodeOpen,
+      target: newDrawingInsertionTarget, wrapper: drawingWrapper,
+      focus: graphicsSessionMode.kind === "newDrawing" ? exactGraphicsEditorFocus ?? undefined : undefined,
+    };
+  }, [activeBuilder?.id, graphicsBaselineSha256, graphicsDiscovery, graphicsSessionMode, stoicheiaHostDocument,
+    document.session, graphicsCodeOpen, newDrawingInsertionTarget, drawingWrapper, exactGraphicsEditorFocus]);
+
+  const restoreGraphicsOptions = useCallback((saved?: GraphicsDraft) => {
+    const figure = saved?.wrapper.kind === "figure" ? saved.wrapper : undefined;
+    setNewDrawingWrapperKind(figure ? "figure" : "inline");
+    setNewDrawingFigureCaption(figure?.caption ?? "");
+    setNewDrawingFigureLabel(figure?.label ?? "");
+    setNewDrawingFigurePlacement(figure?.placement ?? "htbp");
+    setNewDrawingFigureCentering(figure?.centering ?? true);
+    setNewDrawingInsertionTarget(saved?.target ?? { kind: "beforeEndDocument" });
+    setDrawingFocus(saved?.focus);
+    setGraphicsCodeOpen(saved?.preview ?? false);
+  }, []);
 
   useEffect(() => {
     if (activeBuilder?.id !== "graphics-studio") {
@@ -1963,12 +2046,13 @@ export const PackageStudioWorkspace: React.FC<
     setGraphicsDiscovery(null);
     setGraphicsBaseline(null);
     setGraphicsSessionMode(null);
+    setConflict(undefined);
     setGraphicsTargetError(null);
     setConfirmGraphicsTargetChange(false);
     setNewDrawingSetupOpen(false);
     setNewDrawingSettingsOpen(false);
 
-    if (!documentId || source === undefined) {
+    if (!documentId || source === undefined || source !== activeFileContent) {
       setGraphicsTargetLoading(false);
       return;
     }
@@ -1980,6 +2064,20 @@ export const PackageStudioWorkspace: React.FC<
         const baselineSha256 = await calculateSourceSha256(source);
         if (graphicsTargetRequestRef.current !== requestId) return;
         setGraphicsBaseline({ documentId, source, sha256: baselineSha256 });
+        const saved = document.session.graphics;
+        const exact = saved?.baseline === source ? saved : undefined;
+        restoreGraphicsOptions(exact);
+        if (saved && !exact) {
+          graphicsSelectionPreferenceRef.current = null;
+          const canvas = saved.draft.canvas;
+          const initial = saved.mode.kind === "tikzpicture" ? saved.mode.focus.workingSource : saved.baseline;
+          if (saved.mode.kind === "newDrawing" || (canvas &&
+            (canvas.source !== initial || canvas.sourceRedoStack.length || canvas.sourceHistory.length))) {
+            setConflict(saved);
+          } else {
+            delete document.session.graphics;
+          }
+        }
         const discovery = await discoverGraphicsTikzpictures({
           schemaVersion: 1,
           revision: Date.now(),
@@ -1992,6 +2090,11 @@ export const PackageStudioWorkspace: React.FC<
         if (graphicsTargetRequestRef.current !== requestId) return;
         setGraphicsDiscovery(discovery);
 
+        if (exact) {
+          setGraphicsSessionMode(exact.mode);
+          return;
+        }
+        if (document.session.graphics) return;
         const preference = graphicsSelectionPreferenceRef.current;
         if (
           preference?.path === documentId &&
@@ -2074,13 +2177,16 @@ export const PackageStudioWorkspace: React.FC<
   }, [
     activeBuilder?.id,
     debouncedFileContent,
+    activeFileContent,
     activeFileFocus,
     activeFilePath,
+    document.session,
+    restoreGraphicsOptions,
     onDismissPendingEditPlan,
   ]);
 
   const handleSelectGraphicsTarget = useCallback(
-    async (target: GraphicsTikzpictureTargetDescriptor) => {
+    async (target: GraphicsTikzpictureTargetDescriptor, saved?: GraphicsDraft) => {
       if (
         !activeFilePath ||
         activeFileContent === undefined ||
@@ -2105,12 +2211,20 @@ export const PackageStudioWorkspace: React.FC<
           target: { kind: "ordinal", ordinal: target.ordinal },
         });
         if (graphicsTargetRequestRef.current !== requestId) return;
+        const mode = { kind: "tikzpicture", focus } as const;
+        if (saved) {
+          const canvas = await recoverGraphicsPicture(saved, focus);
+          if (graphicsTargetRequestRef.current !== requestId || saved !== document.session.graphics) return;
+          document.session.graphics = { ...saved, baseline: activeFileContent, mode, draft: { canvas } };
+          setGraphicsCodeOpen(true);
+          setConflict(undefined);
+        }
         graphicsSelectionPreferenceRef.current = {
           path: activeFilePath,
           kind: "tikzpicture",
           ordinal: focus.target.ordinal,
         };
-        setGraphicsSessionMode({ kind: "tikzpicture", focus });
+        setGraphicsSessionMode(mode);
       } catch (caught) {
         if (graphicsTargetRequestRef.current === requestId) {
           setGraphicsTargetError(String(caught));
@@ -2121,7 +2235,7 @@ export const PackageStudioWorkspace: React.FC<
         }
       }
     },
-    [activeFileContent, activeFilePath, graphicsDiscovery],
+    [activeFileContent, activeFilePath, graphicsDiscovery, document.session],
   );
 
   const handleSelectFullGraphicsDocument = useCallback(() => {
@@ -2160,6 +2274,7 @@ export const PackageStudioWorkspace: React.FC<
 
   const handleOpenNewDrawingSetup = useCallback(() => {
     if (!activeFilePath || activeFileContent === undefined) return;
+    setDrawingFocus(undefined);
 
     const focus = exactGraphicsEditorFocus;
     const selectionStart = focus
@@ -2265,6 +2380,8 @@ export const PackageStudioWorkspace: React.FC<
     graphicsTargetRequestRef.current += 1;
     queuedGraphicsActionRef.current = null;
     graphicsSelectionPreferenceRef.current = null;
+    delete document.session.graphics;
+    setConflict(undefined);
     if (pendingGraphicsApply) onDismissPendingEditPlan?.();
     pendingGraphicsApplyRef.current = null;
     setPendingGraphicsApply(null);
@@ -2274,6 +2391,7 @@ export const PackageStudioWorkspace: React.FC<
     setNewDrawingSettingsOpen(false);
     setConfirmGraphicsTargetChange(false);
   }, [
+    document.session,
     onDismissPendingEditPlan,
     pendingGraphicsApply,
   ]);
@@ -2516,6 +2634,11 @@ export const PackageStudioWorkspace: React.FC<
         ...(intent === "saveAs" ? { saveAsTargetFilePath } : {}),
       };
       const existingPending = pendingGraphicsApplyRef.current;
+      if (existingPending?.payload.target.kind === "newDrawing" && document.context?.kind !== "embedded" &&
+        integrated && intent === "saveAs") {
+        setGraphicsPlanError("Apply the drawing to the fragment before saving a separate copy.");
+        return;
+      }
       if (existingPending) {
         if (graphicsPayloadsMatch(existingPending.payload, payload)) {
           // Apply never downgrades an already requested persistence action.
@@ -2585,47 +2708,13 @@ export const PackageStudioWorkspace: React.FC<
       setGraphicsPlanError(null);
 
       try {
-        const baselineSha256 = await calculateSourceSha256(
-          payload.baselineSource,
-        );
-        const plan =
-          payload.target.kind === "newDrawing"
-            ? await planGraphicsDrawingInsert({
-                schemaVersion: 1,
-                revision: Date.now(),
-                documentId: payload.documentId,
-                targetFilePath: payload.filePath,
-                baselineSource: payload.baselineSource,
-                drawingSource: payload.nextSource,
-                baselineSha256,
-                target: newDrawingTarget,
-                wrapper: newDrawingWrapper,
-                requiredPackages: ["tikz"],
-                requiredTikzLibraries: [],
-              })
-            : payload.target.kind === "tikzpicture"
-            ? await planGraphicsTikzpictureEdit({
-                schemaVersion: 1,
-                revision: Date.now(),
-                documentId: payload.documentId,
-                targetFilePath: payload.filePath,
-                baselineSource: payload.baselineSource,
-                replacementSource: payload.nextSource,
-                baselineSha256,
-                target: {
-                  kind: "ordinal",
-                  ordinal: payload.target.ordinal,
-                },
-              })
-            : await planGraphicsDocumentEdit({
-                schemaVersion: 1,
-                revision: Date.now(),
-                documentId: payload.documentId,
-                targetFilePath: payload.filePath,
-                baselineSource: payload.baselineSource,
-                replacementSource: payload.nextSource,
-                baselineSha256,
-              });
+        const context = document.context;
+        if (integrated && !context) throw new Error("Waiting for a valid LaTeX source and preamble.");
+        const fragment = context && context.kind !== "embedded";
+        if (fragment && intent === "saveAs" && payload.target.kind === "newDrawing") {
+          throw new Error("Apply the drawing to the fragment before saving a separate copy.");
+        }
+        const { plan, preview } = await planGraphicsSource(payload, context, newDrawingTarget, newDrawingWrapper);
 
         if (
           !workspaceMountedRef.current ||
@@ -2642,7 +2731,7 @@ export const PackageStudioWorkspace: React.FC<
           return;
         }
 
-        if (plan.edits.length === 0) {
+        if (plan.edits.length === 0 && !preview?.external) {
           if (intent === "save") {
             await saveCommittedGraphicsDocument(
               payload,
@@ -2667,7 +2756,7 @@ export const PackageStudioWorkspace: React.FC<
           return;
         }
 
-        const reviewCreated = onReviewEditPlan(
+        const reviewCreated = plan.edits.length === 0 || onReviewEditPlan(
           plan,
           payload.baselineSource,
           payload.filePath,
@@ -2680,6 +2769,8 @@ export const PackageStudioWorkspace: React.FC<
         }
 
         const nextPending = {
+          preview,
+          context,
           payload,
           plan,
           lifecycle,
@@ -2689,6 +2780,10 @@ export const PackageStudioWorkspace: React.FC<
         };
         pendingGraphicsApplyRef.current = nextPending;
         setPendingGraphicsApply(nextPending);
+        if (preview) {
+          setGraphicsCodeOpen(true);
+          revealCode();
+        }
       } catch (caught) {
         if (
           workspaceMountedRef.current &&
@@ -2718,6 +2813,8 @@ export const PackageStudioWorkspace: React.FC<
       }
     },
     [
+      document.context,
+      integrated,
       onDismissPendingEditPlan,
       onReviewEditPlan,
       saveAsCommittedGraphicsDocument,
@@ -2824,13 +2921,14 @@ export const PackageStudioWorkspace: React.FC<
     ],
   );
 
+  const setupOnly = pendingGraphicsApply?.preview?.external && !pendingGraphicsApply.plan.edits.length;
   const graphicsReviewMatchesPending =
     Boolean(
       pendingGraphicsApply &&
-        pendingEditReview &&
+        (setupOnly || (pendingEditReview &&
         pendingEditReview.plan === pendingGraphicsApply.plan &&
         pendingEditReview.targetFilePath ===
-          pendingGraphicsApply.payload.filePath &&
+          pendingGraphicsApply.payload.filePath)) &&
         graphicsPayloadMatchesDocument(
           pendingGraphicsApply.payload,
           stoicheiaHostDocument,
@@ -2856,9 +2954,22 @@ export const PackageStudioWorkspace: React.FC<
       return false;
     }
 
-    const applied = onApplyPendingEditPlan?.() ?? false;
+    const insertion = pendingGraphicsApply.payload.target.kind === "newDrawing"
+      ? pendingGraphicsApply.preview?.bodyEdit?.range : undefined;
+    const insertionFocus = insertion ? {
+      documentId: pendingGraphicsApply.payload.documentId,
+      source: pendingGraphicsApply.payload.baselineSource,
+      cursorByte: insertion.end.byte,
+      selectionStartByte: insertion.start.byte,
+      selectionEndByte: insertion.end.byte,
+    } : undefined;
+    const applied = setupOnly || (onApplyPendingEditPlan?.(insertionFocus) ?? false);
     if (!applied) {
-      return applied;
+      onDismissPendingEditPlan?.();
+      pendingGraphicsApplyRef.current = null;
+      setPendingGraphicsApply(null);
+      setGraphicsPlanError("The target changed. Review the current drawing again.");
+      return false;
     }
 
     const appliedSource = applyPackageTextEdits(
@@ -2873,6 +2984,7 @@ export const PackageStudioWorkspace: React.FC<
       );
     } else {
       setGraphicsPlanError(null);
+      delete document.session.graphics;
       if (pendingGraphicsApply.payload.target.kind === "newDrawing") {
         graphicsSelectionPreferenceRef.current = null;
         setGraphicsSessionMode(null);
@@ -2902,6 +3014,8 @@ export const PackageStudioWorkspace: React.FC<
     return committed;
   }, [
     graphicsReviewMatchesPending,
+    document.session,
+    setupOnly,
     onDismissPendingEditPlan,
     onApplyPendingEditPlan,
     pendingGraphicsApply,
@@ -2916,6 +3030,75 @@ export const PackageStudioWorkspace: React.FC<
     setGraphicsPlanError(null);
   }, [onDismissPendingEditPlan]);
 
+  const handleGraphicsPreviewChange = useCallback((
+    payload: Readonly<StoicheiaApplyPayload>, lifecycle: Readonly<StoicheiaApplyLifecycle>,
+  ) => {
+    if (!graphicsPayloadMatchesDocument(payload, graphicsHostDocumentRef.current)) return;
+    const pending = pendingGraphicsApplyRef.current;
+    if (pending && !pending.lifecycle.validate()) handleDismissPendingReview();
+    setSnapshot({ payload, lifecycle });
+    setGraphicsPlanError(null);
+  }, [handleDismissPendingReview]);
+
+  const canPreviewGraphics = integrated && activeBuilder?.id === "graphics-studio" &&
+    Boolean(graphicsBaselineSha256 && stoicheiaHostDocument);
+  const previewOpen = canPreviewGraphics && graphicsCodeOpen;
+  const previewKey = useMemo(() => ({}), [
+    snapshot, document.context, newDrawingInsertionTarget, drawingWrapper, stoicheiaHostDocument,
+    previewOpen, pendingGraphicsApply,
+  ]);
+  useEffect(() => {
+    const context = document.context;
+    if (!previewOpen || !context || !snapshot || pendingGraphicsApply ||
+      !graphicsPayloadMatchesDocument(snapshot.payload, stoicheiaHostDocument)) return;
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      if (!snapshot.lifecycle.validate()) return;
+      try {
+        const result = await planGraphicsSource(snapshot.payload, context, newDrawingInsertionTarget, drawingWrapper);
+        if (active && snapshot.lifecycle.validate()) setLiveDrawing({ key: previewKey, result });
+      } catch (error) {
+        if (active && snapshot.lifecycle.validate()) setLiveDrawing({ key: previewKey, error: String(error) });
+      }
+    }, 160);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [previewKey]);
+  useEffect(() => {
+    if (previewOpen) return;
+    setSnapshot(undefined);
+    setLiveDrawing(undefined);
+  }, [previewOpen]);
+  const live = liveDrawing?.key === previewKey ? liveDrawing : undefined;
+  const frozenDrawing = graphicsReviewMatchesPending ? pendingGraphicsApply : null;
+  const graphicsPanel = previewOpen ? (
+    <React.Suspense fallback={<Loader size="sm" />}>
+      <StudioChanges key={stoicheiaHostDocument?.sessionId}
+        studio={document} activeId="graphics-studio" analysis={null}
+        focus={exactGraphicsEditorFocus} showCode={showCode}
+        graphics={{
+          plan: frozenDrawing?.preview ?? live?.result?.preview,
+          error: live?.error,
+          select: !frozenDrawing && graphicsSessionMode?.kind === "newDrawing" ? next => {
+            invalidateNewDrawingReview();
+            setDrawingFocus(next);
+            setNewDrawingInsertionTarget(next.selectionStartByte === next.selectionEndByte
+              ? { kind: "cursor", byte: next.cursorByte }
+              : { kind: "selection", startByte: next.selectionStartByte, endByte: next.selectionEndByte });
+          } : undefined,
+          warnings: frozenDrawing?.plan.diagnostics.filter(d => d.severity !== "info").map(d => d.message),
+          requestReview: frozenDrawing ? undefined : () => {
+            if (snapshot?.lifecycle.validate()) handleGraphicsRequestApply(snapshot.payload, snapshot.lifecycle);
+          },
+          validate: () => Boolean(frozenDrawing && pendingGraphicsApplyRef.current === frozenDrawing &&
+            frozenDrawing.lifecycle.validate()),
+          apply: handleApplyPendingReview,
+          dismiss: handleDismissPendingReview,
+          save: frozenDrawing?.intent === "save",
+          saveAs: frozenDrawing?.saveAsTargetFilePath,
+        }} />
+    </React.Suspense>
+  ) : null;
+
   const handleGraphicsBack = useCallback(() => {
     if (pendingGraphicsApply) onDismissPendingEditPlan?.();
     pendingGraphicsApplyRef.current = null;
@@ -2928,10 +3111,18 @@ export const PackageStudioWorkspace: React.FC<
     pendingGraphicsApply,
   ]);
 
+  const staleDraft = graphicsBaselineSha256 && conflict === document.session.graphics ? conflict : undefined;
+  const stalePicture = staleDraft?.mode.kind === "tikzpicture" ? staleDraft.mode.focus : null;
+  const matches = stalePicture && staleDraft?.uniquePicture && staleDraft.draft.canvas?.source !== stalePicture.workingSource
+    ? graphicsDiscovery?.targets.filter(target => target.sourceSha256 &&
+        target.sourceSha256 === stalePicture.target.sourceSha256) : undefined;
+  const matchedTarget = matches?.length === 1 ? matches[0] : undefined;
+
   useEffect(() => {
     if (!pendingGraphicsApply) return;
     if (
       activeBuilder?.id === "graphics-studio" &&
+      pendingGraphicsApply.context === document.context &&
       graphicsPayloadMatchesDocument(
         pendingGraphicsApply.payload,
         stoicheiaHostDocument,
@@ -2946,6 +3137,7 @@ export const PackageStudioWorkspace: React.FC<
     setGraphicsPlanError(null);
   }, [
     activeBuilder?.id,
+    document.context,
     onDismissPendingEditPlan,
     pendingGraphicsApply,
     stoicheiaHostDocument,
@@ -2983,7 +3175,7 @@ export const PackageStudioWorkspace: React.FC<
               })}
             </Title>
             <Text size="xs" c="dimmed" truncate>
-              {t("packageStudio.subtitle", {
+              {integrated ? `${activeFilePath?.split(/[\\/]/).pop()} · ${activeBuilder?.displayName ?? ""}` : t("packageStudio.subtitle", {
                 defaultValue:
                   "Configure LaTeX packages, preview output, and insert snippets.",
               })}
@@ -2991,6 +3183,17 @@ export const PackageStudioWorkspace: React.FC<
           </Box>
         </Group>
         <Group gap="xs" wrap="nowrap">
+          {canPreviewGraphics && (
+            <Button size="xs" variant={previewOpen ? "light" : "subtle"}
+              leftSection={<FontAwesomeIcon icon={faCode} />} aria-pressed={previewOpen}
+              disabled={Boolean(frozenDrawing)}
+              onClick={() => {
+                if (!previewOpen) revealCode();
+                setGraphicsCodeOpen(!previewOpen);
+              }}>
+              {t("packageStudio.live.graphicsPreview", { defaultValue: "LaTeX preview" })}
+            </Button>
+          )}
           <Text
             size="xs"
             c="dimmed"
@@ -3020,6 +3223,7 @@ export const PackageStudioWorkspace: React.FC<
       </Group>
 
       {activeBuilder?.id === "graphics-studio" ? (
+        <StudioSplit canvas showCode={showCode} panel={graphicsPanel}>
         <Box
           style={{
             flex: 1,
@@ -3233,11 +3437,13 @@ export const PackageStudioWorkspace: React.FC<
                 <Box style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
                   <LazyStoicheiaPackageStudio
                     theme={hostTheme}
+                    palette={hostPalette}
                     language={normalizeStoicheiaLanguage(hostLanguage)}
                     latexCompiler={hostLatexCompiler}
                     latexEnginePaths={hostLatexEnginePaths}
                     dvisvgmPath={hostDvisvgmPath}
                     hostDocument={stoicheiaHostDocument}
+                    onPreviewChange={previewOpen ? handleGraphicsPreviewChange : undefined}
                     onBack={handleGraphicsBack}
                     onRequestApply={handleGraphicsRequestApply}
                     onRequestSave={
@@ -3257,6 +3463,45 @@ export const PackageStudioWorkspace: React.FC<
                   />
                 </Box>
               </>
+            ) : staleDraft ? (
+              <Box p="xl" style={{ overflow: "auto" }}>
+                <Stack maw={820} mx="auto">
+                  <Alert color="yellow">{t("packageStudio.live.draftConflict", {
+                    defaultValue: "The document changed. The previous draft is kept in this tab. Restore the original document to resume it with its undo history.",
+                  })}</Alert>
+                  {graphicsTargetError && <Alert color="red">{graphicsTargetError}</Alert>}
+                  <Textarea readOnly minRows={8} autosize maxRows={18} label="LaTeX"
+                    value={staleDraft.draft.canvas?.source ?? (staleDraft.mode.kind === "newDrawing"
+                      ? staleDraft.mode.template.source : staleDraft.baseline)} />
+                  <Group>
+                    {matchedTarget && <Button loading={graphicsTargetLoading}
+                      onClick={() => void handleSelectGraphicsTarget(matchedTarget, staleDraft)}>
+                      {t("packageStudio.live.resumePicture", { defaultValue: "Recover on unchanged drawing" })}
+                      {" · "}{matchedTarget.label}
+                    </Button>}
+                    {staleDraft.mode.kind === "newDrawing" && <Button disabled={!graphicsDiscovery}
+                      onClick={() => {
+                        restoreGraphicsOptions({ ...staleDraft, focus: undefined, target: { kind: "beforeEndDocument" } });
+                        setGraphicsCodeOpen(true);
+                        setConfirmGraphicsTargetChange(false);
+                        setGraphicsSessionMode(staleDraft.mode);
+                        setConflict(undefined);
+                      }}>
+                      {t("packageStudio.live.resumeDrawing", { defaultValue: "Resume at end of document" })}
+                    </Button>}
+                    <Button variant="default" onClick={handleGraphicsBack}>
+                      {t("packageStudio.live.backToEditor", { defaultValue: "Back to editor" })}
+                    </Button>
+                    <Button color="red" variant={confirmGraphicsTargetChange ? "light" : "subtle"}
+                      disabled={graphicsTargetLoading} onClick={() => confirmGraphicsTargetChange
+                        ? handleConfirmGraphicsTargetChange() : setConfirmGraphicsTargetChange(true)}>
+                      {confirmGraphicsTargetChange
+                        ? t("packageStudio.live.confirmDiscard", { defaultValue: "Confirm discard" })
+                        : t("packageStudio.live.discardDraft", { defaultValue: "Discard draft" })}
+                    </Button>
+                  </Group>
+                </Stack>
+              </Box>
             ) : (
               <Box
                 p="xl"
@@ -3493,6 +3738,7 @@ export const PackageStudioWorkspace: React.FC<
                           <Button
                             size="xs"
                             variant="default"
+                            disabled={integrated && document.context?.kind !== "embedded"}
                             onClick={handleSelectFullGraphicsDocument}
                           >
                             Edit whole document
@@ -3520,6 +3766,7 @@ export const PackageStudioWorkspace: React.FC<
                           <Button
                             size="xs"
                             variant="default"
+                            disabled={integrated && document.context?.kind !== "embedded"}
                             onClick={handleSelectFullGraphicsDocument}
                           >
                             Advanced whole-document mode
@@ -3541,6 +3788,7 @@ export const PackageStudioWorkspace: React.FC<
                           size="xs"
                           variant="light"
                           style={{ alignSelf: "flex-start" }}
+                          disabled={integrated && document.context?.kind !== "embedded"}
                           onClick={handleSelectFullGraphicsDocument}
                         >
                           Open whole-document mode
@@ -3596,7 +3844,7 @@ export const PackageStudioWorkspace: React.FC<
             </Box>
           )}
 
-          {activeGraphicsReview && (
+          {!integrated && activeGraphicsReview && (
             <Box
               p="sm"
               style={{
@@ -3629,12 +3877,13 @@ export const PackageStudioWorkspace: React.FC<
             </Box>
           )}
         </Box>
+        </StudioSplit>
       ) : (
+        <StudioSplit showCode={showCode} panel={integrated && activeBuilder ?
+          <React.Suspense fallback={null}><StudioChanges key={activeFilePath} studio={document} activeId={activeBuilder.id}
+            analysis={analysis} analysisError={analysisError} focus={activeFileFocus} showCode={showCode} /></React.Suspense> : null}>
         <Box
-          p="md"
-          style={{ flex: 1, minHeight: 0, overflow: "hidden" }}
-        >
-        <Box
+          ref={formScroll}
           style={{
             flex: 1,
             minWidth: 0,
@@ -3657,7 +3906,7 @@ export const PackageStudioWorkspace: React.FC<
           >
             {activeBuilder ? (
               <Stack gap="md">
-                <Group align="stretch" gap="md" wrap="wrap">
+                {!integrated && <Group align="stretch" gap="md" wrap="wrap">
                   <Box style={{ flex: "1 1 340px", minWidth: 0 }}>
                     <PackageBuilderHero builder={activeBuilder} />
                   </Box>
@@ -3673,16 +3922,17 @@ export const PackageStudioWorkspace: React.FC<
                       onFixDiagnostic={onFixDiagnostic}
                     />
                   </Box>
-                </Group>
+                </Group>}
                 {pendingEditReview && (
                   <PackageEditReviewPanel
                     review={pendingEditReview}
-                    onApply={onApplyPendingEditPlan}
+                    onApply={onApplyPendingEditPlan ? () => onApplyPendingEditPlan() : undefined}
                     onDismiss={onDismissPendingEditPlan}
                     onRevealSourceLine={onRevealSourceLine}
                   />
                 )}
 
+                <StudioContext.Provider value={integrated ? document : null}>
                 <ActiveBuilderSubscriptionContext.Provider
                   key={activeFilePath}
                   value={activeBuilderSubscription}
@@ -3690,7 +3940,7 @@ export const PackageStudioWorkspace: React.FC<
                   <BuilderSlot {...slotProps("geometry")}>
                     <GeometryBuilderPanel
                       activeFilePath={activeFilePath}
-                      activeFileContent={debouncedFileContent}
+                      activeFileContent={setupSource}
                       analysis={analysis}
                       onApplyBuilderConfiguration={onApplyBuilderConfiguration}
                     />
@@ -3698,25 +3948,25 @@ export const PackageStudioWorkspace: React.FC<
                   <BuilderSlot {...slotProps("code-highlighting")}>
                     <CodeHighlightingBuilderPanel
                       activeFilePath={activeFilePath}
-                      activeFileContent={debouncedFileContent}
+                      activeFileContent={setupSource}
                       analysis={analysis}
-                      onInsertCode={onInsertCode}
+                      onInsertCode={stageSnippet}
                       onApplyBuilderConfiguration={onApplyBuilderConfiguration}
                     />
                   </BuilderSlot>
                   <BuilderSlot {...slotProps("xcolor")}>
                     <XcolorBuilderPanel
                       activeFilePath={activeFilePath}
-                      activeFileContent={debouncedFileContent}
+                      activeFileContent={setupSource}
                       analysis={analysis}
-                      onInsertCode={onInsertCode}
+                      onInsertCode={stageSnippet}
                       onApplyBuilderConfiguration={onApplyBuilderConfiguration}
                     />
                   </BuilderSlot>
                   <BuilderSlot {...slotProps("fancyhdr")}>
                     <FancyhdrBuilderPanel
                       activeFilePath={activeFilePath}
-                      activeFileContent={debouncedFileContent}
+                      activeFileContent={setupSource}
                       analysis={analysis}
                       onApplyBuilderConfiguration={onApplyBuilderConfiguration}
                     />
@@ -3724,7 +3974,7 @@ export const PackageStudioWorkspace: React.FC<
                   <BuilderSlot {...slotProps("enumitem")}>
                     <EnumitemBuilderPanel
                       activeFilePath={activeFilePath}
-                      activeFileContent={debouncedFileContent}
+                      activeFileContent={setupSource}
                       analysis={analysis}
                       onApplyBuilderConfiguration={onApplyBuilderConfiguration}
                     />
@@ -3734,7 +3984,7 @@ export const PackageStudioWorkspace: React.FC<
                       activeFilePath={activeFilePath}
                       activeFileContent={debouncedFileContent}
                       analysis={analysis}
-                      onInsertCode={onInsertCode}
+                      onInsertCode={stageSnippet}
                       onApplyBuilderConfiguration={onApplyBuilderConfiguration}
                     />
                   </BuilderSlot>
@@ -3742,7 +3992,7 @@ export const PackageStudioWorkspace: React.FC<
                     <TableBuilderPanel
                       activeFilePath={activeFilePath}
                       analysis={analysis}
-                      onInsertCode={onInsertCode}
+                      onInsertCode={stageSnippet}
                       onApplyBuilderConfiguration={onApplyBuilderConfiguration}
                     />
                   </BuilderSlot>
@@ -3751,21 +4001,22 @@ export const PackageStudioWorkspace: React.FC<
                       activeFilePath={activeFilePath}
                       activeFileContent={debouncedFileContent}
                       analysis={analysis}
-                      onInsertCode={onInsertCode}
-                      onReviewEditPlan={onReviewEditPlan}
+                      onInsertCode={stageSnippet}
+                      onReviewEditPlan={stageMathReplacement}
                       onApplyBuilderConfiguration={onApplyBuilderConfiguration}
                     />
                   </BuilderSlot>
                   <BuilderSlot {...slotProps("siunitx")}>
                     <SiunitxBuilderPanel
                       activeFilePath={activeFilePath}
-                      activeFileContent={debouncedFileContent}
+                      activeFileContent={setupSource}
                       analysis={analysis}
-                      onInsertCode={onInsertCode}
+                      onInsertCode={stageSnippet}
                       onApplyBuilderConfiguration={onApplyBuilderConfiguration}
                     />
                   </BuilderSlot>
                 </ActiveBuilderSubscriptionContext.Provider>
+                </StudioContext.Provider>
                 {!NATIVE_BUILDER_IDS.has(activeBuilder.id) && (
                   <Alert variant="light" color="blue">
                     {t("packageStudio.nextStepNote", {
@@ -3786,7 +4037,7 @@ export const PackageStudioWorkspace: React.FC<
             )}
           </Box>
         </Box>
-        </Box>
+        </StudioSplit>
       )}
     </Box>
   );
@@ -3850,6 +4101,7 @@ const BuilderActivationBar: React.FC<BuilderActivationBarProps> = React.memo(({
   onApply,
 }) => {
   const { t } = useTranslation();
+  const studio = React.useContext(StudioContext);
   const installed = managedPackageIds.filter((packageId) =>
     analysis?.packages.some((present) =>
       present.toLowerCase() === packageId.toLowerCase(),
@@ -3857,6 +4109,14 @@ const BuilderActivationBar: React.FC<BuilderActivationBarProps> = React.memo(({
   );
   const enabled = installed.length > 0;
   const canApply = Boolean(activeFilePath && output && !loading);
+  if (studio) {
+    return <Group justify="space-between" gap="xs">
+      <Switch size="sm" checked={Boolean(studio.session.drafts[builderId]?.included)}
+        onChange={event => studio.include(builderId, inputChecked(event))}
+        label={t("packageStudio.live.include", { defaultValue: "Include in changes" })} />
+      {installed.length > 0 && <Text size="xs" c="dimmed">Preamble · {installed.join(", ")}</Text>}
+    </Group>;
+  }
 
   const apply = (nextEnabled: boolean) => {
     if (!output || !activeFilePath) return;
@@ -4311,7 +4571,7 @@ const GeometryBuilderPanelBase: React.FC<{
   onApplyBuilderConfiguration,
 }) => {
   const { t } = useTranslation();
-  const [request, setRequest] = useDraftState(
+  const [request, setRequest, importRequest] = useDraftState(
     "request", DEFAULT_GEOMETRY_REQUEST,
   );
   const { options: geometryOptions } = useBuilderOptions("geometry");
@@ -4330,7 +4590,7 @@ const GeometryBuilderPanelBase: React.FC<{
       return importGeometry(activeFileContent)
         .then((imported) => {
           if (!isStillCurrent()) return;
-          setRequest((current) => ({
+          importRequest((current) => ({
             ...current,
             ...imported,
           }));
@@ -4350,7 +4610,7 @@ const GeometryBuilderPanelBase: React.FC<{
         item.name.toLowerCase() === "geometry",
     );
     if (!declaration) return;
-    setRequest((current) =>
+    importRequest((current) =>
       hydrateGeometryFromOptions(current, declaration.options),
     );
   }, [activeFilePath, activeFileContent, analysis]);
@@ -4405,7 +4665,7 @@ const GeometryBuilderPanelBase: React.FC<{
             <Text size="xs" c="dimmed" mt={4}>
               {t("packageStudio.geometry.description", {
                 defaultValue:
-                  "Configure margins and page layout. The Rust geometry builder generates the output.",
+                  "Configure page size and margins in the preamble.",
               })}
             </Text>
           </Box>
@@ -4437,6 +4697,8 @@ const GeometryBuilderPanelBase: React.FC<{
           onApply={onApplyBuilderConfiguration}
         />
 
+        <details className="studio-presets">
+          <summary>{t("packageStudio.presets.title", { defaultValue: "Presets" })}</summary>
         <BuilderPresetPanel
           builderId="geometry"
           builderName="Geometry"
@@ -4445,6 +4707,7 @@ const GeometryBuilderPanelBase: React.FC<{
           requiredPackages={requiredPackagesFromOutput(output, ["geometry"])}
           onLoadPreset={setRequest}
         />
+        </details>
 
         <Group align="stretch" gap="md" style={{ minHeight: 0 }}>
           <Box style={{ flex: 1.15, minWidth: 360 }}>
@@ -4747,7 +5010,7 @@ const GeometryBuilderPanelBase: React.FC<{
           <Box style={{ width: 360, minWidth: 320 }}>
             <Stack gap="md" h="100%">
               <GeometryPagePreview request={request} />
-              <Paper withBorder p="sm" radius="md">
+              <Paper className="studio-local-output" withBorder p="sm" radius="md">
                 <Stack gap="xs">
                   <Group justify="space-between">
                     <Text size="sm" fw={600}>
@@ -4908,7 +5171,7 @@ const GraphicxBuilderPanelBase: React.FC<{
   onApplyBuilderConfiguration,
 }) => {
   const { t } = useTranslation();
-  const [request, setRequest] = useDraftState(
+  const [request, setRequest, importRequest] = useDraftState(
     "request", DEFAULT_GRAPHICX_REQUEST,
   );
   const [importError, setImportError] = useState<string | null>(null);
@@ -4936,7 +5199,7 @@ const GraphicxBuilderPanelBase: React.FC<{
       return importGraphicx(activeFileContent)
         .then((imported) => {
           if (!isStillCurrent()) return;
-          setRequest((current) => ({
+          importRequest((current) => ({
             ...current,
             ...imported,
           }));
@@ -5299,6 +5562,7 @@ const GraphicxBuilderPanelBase: React.FC<{
                     </Badge>
                   </Group>
                   <Textarea
+                    className="studio-local-output"
                     readOnly
                     autosize
                     minRows={8}
@@ -5334,8 +5598,8 @@ const GraphicxBuilderPanelBase: React.FC<{
                       disabled={!output?.code.trim()}
                       onClick={() => output?.code && onInsertCode(output.code)}
                     >
-                      {t("packageStudio.insertAtCursor", {
-                        defaultValue: "Insert at cursor",
+                      {t("packageStudio.live.stage", {
+                        defaultValue: "Preview insertion",
                       })}
                     </Button>
                   </Group>
@@ -6709,6 +6973,7 @@ const TableBuilderPanelBase: React.FC<{
                     </Badge>
                   </Group>
                   <Textarea
+                    className="studio-local-output"
                     readOnly
                     autosize
                     minRows={12}
@@ -6779,8 +7044,8 @@ const TableBuilderPanelBase: React.FC<{
                         disabled={!output?.code.trim()}
                         onClick={() => output?.code && onInsertCode(output.code)}
                       >
-                        {t("packageStudio.insertAtCursor", {
-                          defaultValue: "Insert at cursor",
+                        {t("packageStudio.live.stage", {
+                          defaultValue: "Preview insertion",
                         })}
                       </Button>
                     </Group>
@@ -7000,7 +7265,7 @@ const MathBuilderPanelBase: React.FC<{
 }) => {
   const { t } = useTranslation();
   const draft = React.useContext(BuilderDraftContext);
-  const [request, setRequest] = useDraftState(
+  const [request, setRequest, importRequest] = useDraftState(
     "request", DEFAULT_MATH_REQUEST,
   );
   const [mathImports, setMathImports] = useDraftState<MathImportedSnippet[]>("imports", []);
@@ -7029,7 +7294,7 @@ const MathBuilderPanelBase: React.FC<{
           setMathImports(imports);
           const firstImport = imports[0];
           setSelectedMathImportId(firstImport?.id ?? null);
-          setRequest((current) =>
+          importRequest((current) =>
             firstImport
               ? {
                   ...current,
@@ -7809,6 +8074,7 @@ const MathBuilderPanelBase: React.FC<{
                     </Badge>
                   </Group>
                   <Textarea
+                    className="studio-local-output"
                     readOnly
                     autosize
                     minRows={6}
@@ -7865,8 +8131,8 @@ const MathBuilderPanelBase: React.FC<{
                         disabled={!output?.code.trim()}
                         onClick={() => output?.code && onInsertCode(output.code)}
                       >
-                        {t("packageStudio.insertAtCursor", {
-                          defaultValue: "Insert at cursor",
+                        {t("packageStudio.live.stage", {
+                          defaultValue: "Preview insertion",
                         })}
                       </Button>
                     </Group>
@@ -8250,7 +8516,7 @@ const SiunitxBuilderPanelBase: React.FC<{
   onApplyBuilderConfiguration,
 }) => {
   const { t } = useTranslation();
-  const [request, setRequest] = useDraftState(
+  const [request, setRequest, importRequest] = useDraftState(
     "request", DEFAULT_SIUNITX_REQUEST,
   );
 
@@ -8263,7 +8529,7 @@ const SiunitxBuilderPanelBase: React.FC<{
       return importSiunitx(activeFileContent)
         .then((imported) => {
           if (!isStillCurrent()) return;
-          setRequest((current) => ({
+          importRequest((current) => ({
             ...current,
             ...imported,
           }));
@@ -8716,6 +8982,7 @@ const SiunitxBuilderPanelBase: React.FC<{
                     </Badge>
                   </Group>
                   <Textarea
+                    className="studio-local-output"
                     readOnly
                     autosize
                     minRows={isSetup ? 7 : 3}
@@ -8749,7 +9016,7 @@ const SiunitxBuilderPanelBase: React.FC<{
                       disabled={isSetup || !output?.code.trim()}
                       onClick={() => output?.code && onInsertCode(output.code)}
                     >
-                      {isSetup ? "Use review switch" : "Insert at cursor"}
+                      {t("packageStudio.live.stage", { defaultValue: "Preview insertion" })}
                     </Button>
                   </Group>
                 </Stack>
@@ -9103,7 +9370,7 @@ const CodeHighlightingBuilderPanelBase: React.FC<{
   onApplyBuilderConfiguration,
 }) => {
   const { t } = useTranslation();
-  const [request, setRequest] = useDraftState(
+  const [request, setRequest, importRequest] = useDraftState(
     "request", DEFAULT_CODE_HIGHLIGHTING_REQUEST,
   );
   const [snippetSource, setSnippetSource] = useDraftState("snippetSource", CODE_SNIPPET_SAMPLE);
@@ -9131,7 +9398,7 @@ const CodeHighlightingBuilderPanelBase: React.FC<{
       return importCodeHighlighting(activeFileContent)
         .then((imported) => {
           if (!isStillCurrent() || imported.engine === "none") return;
-          setRequest((current) => ({
+          importRequest((current) => ({
             ...current,
             ...imported,
             language: ensureSupportedCodeLanguage(
@@ -9159,7 +9426,7 @@ const CodeHighlightingBuilderPanelBase: React.FC<{
         ? "listings"
         : null;
     if (!installedEngine) return;
-    setRequest((current) =>
+    importRequest((current) =>
       current.engine === installedEngine
         ? current
         : { ...current, engine: installedEngine },
@@ -9172,6 +9439,15 @@ const CodeHighlightingBuilderPanelBase: React.FC<{
     "Failed to generate code highlighting setup:",
   );
 
+  const codeDraft = React.useContext(BuilderDraftContext);
+  const refreshCode = React.useContext(StudioContext)?.refresh;
+  useLayoutEffect(() => {
+    if (codeDraft?.snippet !== undefined) {
+      codeDraft.snippetPending = true;
+      codeDraft.snippetError = undefined;
+      refreshCode?.();
+    }
+  }, [request, snippetSource, codeDraft, refreshCode]);
   useEffect(() => {
     let mounted = true;
 
@@ -9186,10 +9462,22 @@ const CodeHighlightingBuilderPanelBase: React.FC<{
           request,
           snippetSource,
         );
-        if (mounted) setSnippetOutput(generated);
+        if (mounted) {
+          if (codeDraft?.snippet !== undefined) {
+            codeDraft.snippet = generated;
+            codeDraft.snippetPending = false;
+            refreshCode?.();
+          }
+          setSnippetOutput(generated);
+        }
       } catch (caught) {
         if (!mounted) return;
         console.error("Failed to generate code highlighting snippet:", caught);
+        if (codeDraft?.snippet !== undefined) {
+          codeDraft.snippetPending = false;
+          codeDraft.snippetError = String(caught);
+          refreshCode?.();
+        }
         setSnippetError(String(caught));
       } finally {
         if (mounted) setSnippetLoading(false);
@@ -9302,6 +9590,8 @@ const CodeHighlightingBuilderPanelBase: React.FC<{
           onApply={onApplyBuilderConfiguration}
         />
 
+        <details className="studio-presets">
+          <summary>{t("packageStudio.presets.title", { defaultValue: "Presets" })}</summary>
         <BuilderPresetPanel
           builderId="code-highlighting"
           builderName="Code Highlighting"
@@ -9320,6 +9610,7 @@ const CodeHighlightingBuilderPanelBase: React.FC<{
             })
           }
         />
+        </details>
 
         <Group align="stretch" gap="md" style={{ minHeight: 0 }}>
           <Box style={{ flex: 1.1, minWidth: 360 }}>
@@ -9604,11 +9895,11 @@ const CodeHighlightingBuilderPanelBase: React.FC<{
                       <Button
                         size="xs"
                         leftSection={<FontAwesomeIcon icon={faPlus} />}
-                        disabled={!snippetOutput.trim()}
+                        disabled={snippetLoading || Boolean(snippetError) || !snippetOutput.trim()}
                         onClick={() => onInsertCode(snippetOutput)}
                       >
-                        {t("packageStudio.insertAtCursor", {
-                          defaultValue: "Insert at cursor",
+                        {t("packageStudio.live.stage", {
+                          defaultValue: "Preview insertion",
                         })}
                       </Button>
                     </Group>
@@ -9621,7 +9912,7 @@ const CodeHighlightingBuilderPanelBase: React.FC<{
           <Box style={{ width: 390, minWidth: 330 }}>
             <Stack gap="md" h="100%">
               <CodeHighlightingPreview request={request} />
-              <Paper withBorder p="sm" radius="md">
+              <Paper className="studio-local-output" withBorder p="sm" radius="md">
                 <Stack gap="xs">
                   <Group justify="space-between">
                     <Text size="sm" fw={600}>
@@ -10430,7 +10721,7 @@ const EnumitemBuilderPanelBase: React.FC<{
   onApplyBuilderConfiguration,
 }) => {
   const { t } = useTranslation();
-  const [request, setRequest] = useDraftState(
+  const [request, setRequest, importRequest] = useDraftState(
     "request", DEFAULT_ENUMITEM_REQUEST,
   );
   const [draft, setDraft] = useDraftState("listDraft", DEFAULT_ENUMITEM_DRAFT);
@@ -10446,7 +10737,7 @@ const EnumitemBuilderPanelBase: React.FC<{
       return importEnumitem(activeFileContent)
         .then((imported) => {
           if (!isStillCurrent()) return;
-          setRequest(imported);
+          importRequest(imported);
           setDraft(DEFAULT_ENUMITEM_DRAFT);
           setEditingListName(null);
           setFormError(null);
@@ -11128,7 +11419,7 @@ const EnumitemBuilderPanelBase: React.FC<{
                 </Stack>
               </Paper>
 
-              <Paper withBorder p="sm" radius="md">
+              <Paper className="studio-local-output" withBorder p="sm" radius="md">
                 <Stack gap="xs">
                   <Group justify="space-between">
                     <Text size="sm" fw={600}>
@@ -11178,7 +11469,7 @@ const FancyhdrBuilderPanelBase: React.FC<{
   onApplyBuilderConfiguration,
 }) => {
   const { t } = useTranslation();
-  const [request, setRequest] = useDraftState(
+  const [request, setRequest, importRequest] = useDraftState(
     "request", DEFAULT_FANCYHDR_REQUEST,
   );
   const [activeTextKey, setActiveTextKey] =
@@ -11197,7 +11488,7 @@ const FancyhdrBuilderPanelBase: React.FC<{
       return importFancyhdr(activeFileContent)
         .then((imported) => {
           if (!isStillCurrent()) return;
-          setRequest((current) => ({
+          importRequest((current) => ({
             ...current,
             ...imported,
             packageOptions:
@@ -12006,7 +12297,7 @@ const XcolorBuilderPanelBase: React.FC<{
   onApplyBuilderConfiguration,
 }) => {
   const { t } = useTranslation();
-  const [request, setRequest] = useDraftState(
+  const [request, setRequest, importRequest] = useDraftState(
     "request", DEFAULT_XCOLOR_REQUEST,
   );
   const [newColor, setNewColor] = useDraftState("newColor", {
@@ -12038,7 +12329,7 @@ const XcolorBuilderPanelBase: React.FC<{
           if (!isStillCurrent()) return;
           const hasImportedPalette =
             imported.colors.length > 0 || imported.aliases.length > 0;
-          setRequest((current) => ({
+          importRequest((current) => ({
             ...current,
             packageOptions:
               imported.packageOptions.length > 0
@@ -12233,6 +12524,7 @@ const XcolorBuilderPanelBase: React.FC<{
         return `\\textcolor{${snippetColor}}{${snippetText}}`;
     }
   }, [snippetColor, snippetFrameColor, snippetText, snippetType]);
+  useStagedSnippet(snippetCode);
 
   return (
     <BuilderForm>
@@ -12827,8 +13119,8 @@ const XcolorBuilderPanelBase: React.FC<{
                       onClick={() => onInsertCode(snippetCode)}
                       style={{ flexShrink: 0 }}
                     >
-                      {t("packageStudio.xcolor.insertAtCursor", {
-                        defaultValue: "Insert at cursor",
+                      {t("packageStudio.live.stage", {
+                        defaultValue: "Preview insertion",
                       })}
                     </Button>
                   </Group>
@@ -12908,7 +13200,7 @@ const XcolorBuilderPanelBase: React.FC<{
                 </Stack>
               </Paper>
 
-              <Paper withBorder p="sm" radius="md">
+              <Paper className="studio-local-output" withBorder p="sm" radius="md">
                 <Stack gap="xs">
                   <Group justify="space-between">
                     <Text size="sm" fw={600}>

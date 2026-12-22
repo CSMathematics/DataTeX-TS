@@ -3121,6 +3121,11 @@ fn parse_tikzpicture_marker(
     }))
 }
 
+pub(crate) fn document_bounds(source: &str) -> Result<Option<[usize; 3]>, String> {
+    Ok(find_latex_document_byte_range(source)?
+        .map(|doc| [doc.begin_start, doc.body_start, doc.body_end]))
+}
+
 fn find_latex_document_byte_range(source: &str) -> Result<Option<LatexDocumentByteRange>, String> {
     let mut open = None;
     let mut completed = None;
@@ -8021,6 +8026,41 @@ mod tests {
         let plan = plan_generated_block(request).expect("plan");
         assert_eq!(plan.edits.len(), 1);
         assert!(plan.edits[0].replacement.is_empty());
+    }
+
+    #[test]
+    fn studio_preamble_keeps_auto_guards_and_combines_geometry_with_table() {
+        let geometry = builders::geometry::generate_geometry(Default::default());
+        let table = builders::tables::generate_table(Default::default());
+        let source = crate::preambles::auto_fragment_preamble("pdflatex");
+        let plan = plan_apply_builder_configuration(ApplyBuilderConfigurationRequest {
+            source: source.clone(),
+            revision: 1,
+            builder_id: "studio".into(),
+            enabled: true,
+            managed_package_ids: vec!["geometry".into()],
+            requirements: [geometry.requirements, table.requirements].concat(),
+            generated_blocks: vec![],
+        }).expect("aggregate");
+        let next = apply_plan_to_source(&source, &plan.edits).expect("apply setup");
+        assert_eq!(next.matches("{geometry}").count(), 1);
+        assert!(next.contains("\\IfFileExists{geometry.sty}{\\usepackage["));
+        assert!(next.contains("\\usepackage{booktabs}"));
+        assert!(!next.contains("\\begin{tabular}"));
+        crate::preambles::validate_preamble(&next).expect("valid preamble");
+        assert!(table.code.contains("\\begin{tabular}"));
+        assert!(!table.code.contains("\\usepackage"));
+    }
+
+    #[test]
+    fn studio_document_bounds_are_bytes_and_ignore_commented_markers() {
+        let prefix = "% \\begin{document}\n\\documentclass{article}\n% Δοκιμή\n";
+        let body = "κείμενο";
+        let doc = format!("{prefix}\\begin{{document}}{body}\\end{{document}}");
+        let [before, start, end] = document_bounds(&doc).unwrap().unwrap();
+        assert_eq!(&doc[..before], prefix);
+        assert_eq!(&doc[start..end], body);
+        assert!(document_bounds(body).unwrap().is_none());
     }
 
     #[test]

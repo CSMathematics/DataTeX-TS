@@ -53,7 +53,7 @@
 }
 
 .solutionName:focus-visible {
-  outline: 2px solid var(--mantine-primary-color-filled);
+  outline: 2px solid var(--app-focus-ring);
 }
 
 .draft {
@@ -151,7 +151,7 @@
 .title:hover,
 .choice:hover { background: var(--mantine-color-default-hover); }
 .title:focus-visible,
-.choice:focus-visible { outline: 2px solid var(--mantine-primary-color-filled); }
+.choice:focus-visible { outline: 2px solid var(--app-focus-ring); }
 
 .dropdown {
   max-width: calc(100vw - 16px);

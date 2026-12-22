@@ -66,7 +66,7 @@
 }
 
 .themeCard:focus-visible {
-  outline: 2px solid var(--mantine-primary-color-filled);
+  outline: 2px solid var(--app-focus-ring);
   outline-offset: 2px;
 }
 

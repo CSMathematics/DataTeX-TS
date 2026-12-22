@@ -107,6 +107,9 @@ interface SettingsPanelProps {
     value: IGeneralSettings[K]
   ) => void;
   onUpdateUi: (theme: string) => void;
+  onSetColorMode: (mode: "system" | "light" | "dark") => void;
+  onSetLightThemeId: (themeId: string) => void;
+  onSetDarkThemeId: (themeId: string) => void;
   onUpdateCustomThemeOverride: (
     overrides: CustomThemeOverrides | undefined
   ) => void;
@@ -153,6 +156,9 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   onUpdateAccessibility,
   onUpdateGeneral,
   onUpdateUi,
+  onSetColorMode,
+  onSetLightThemeId,
+  onSetDarkThemeId,
   onUpdateCustomThemeOverride,
   onAddCustomTheme,
   onRemoveCustomTheme,
@@ -351,6 +357,9 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
           <ThemeSettings
             settings={settings}
             onUpdateUi={onUpdateUi}
+            onSetColorMode={onSetColorMode}
+            onSetLightThemeId={onSetLightThemeId}
+            onSetDarkThemeId={onSetDarkThemeId}
             onUpdateCustomThemeOverride={onUpdateCustomThemeOverride}
             onAddCustomTheme={onAddCustomTheme}
             onRemoveCustomTheme={onRemoveCustomTheme}

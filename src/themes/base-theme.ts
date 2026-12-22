@@ -4,6 +4,11 @@ export const baseTheme = createTheme({
   defaultRadius: "sm",
   fontFamily: "Inter, sans-serif",
   components: {
+    Tooltip: {
+      defaultProps: {
+        events: { hover: true, focus: true, touch: false },
+      },
+    },
     Switch: {
       defaultProps: {
         thumbIcon: null,

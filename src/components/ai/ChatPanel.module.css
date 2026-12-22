@@ -157,7 +157,7 @@
 .suggestionChip:focus-visible,
 .retryButton:focus-visible,
 .workLogToggle:focus-visible {
-  outline: 2px solid var(--ai-accent);
+  outline: 2px solid var(--app-focus-ring);
   outline-offset: 1px;
 }
 
@@ -569,7 +569,8 @@
 }
 
 .textarea:focus-visible {
-  outline: none;
+  outline: 2px solid var(--app-focus-ring);
+  outline-offset: 2px;
 }
 
 .composerToolbar {
@@ -687,7 +688,7 @@
 }
 
 .contextButton:focus-visible {
-  outline: 2px solid var(--ai-accent);
+  outline: 2px solid var(--app-focus-ring);
   outline-offset: 1px;
 }
 
@@ -817,7 +818,7 @@
 }
 
 .summaryToggle:focus-visible {
-  outline: 2px solid var(--ai-accent);
+  outline: 2px solid var(--app-focus-ring);
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -918,7 +919,7 @@
 }
 
 .modelPickerButton:focus-visible {
-  outline: 2px solid var(--ai-accent);
+  outline: 2px solid var(--app-focus-ring);
   outline-offset: 1px;
 }
 
@@ -992,7 +993,7 @@
 }
 
 .pickerRailButton:focus-visible {
-  outline: 2px solid var(--ai-accent);
+  outline: 2px solid var(--app-focus-ring);
   outline-offset: 1px;
 }
 
@@ -1063,7 +1064,7 @@
 }
 
 .pickerAddProvider:focus-visible {
-  outline: 2px solid var(--ai-accent);
+  outline: 2px solid var(--app-focus-ring);
   outline-offset: 1px;
   border-radius: 4px;
 }
@@ -1133,7 +1134,7 @@
 }
 
 .pickerGroupToggle:focus-visible {
-  outline: 2px solid var(--ai-accent);
+  outline: 2px solid var(--app-focus-ring);
   outline-offset: -2px;
 }
 
@@ -1198,7 +1199,7 @@
 }
 
 .pickerRefreshButton:focus-visible {
-  outline: 2px solid var(--ai-accent);
+  outline: 2px solid var(--app-focus-ring);
   outline-offset: 1px;
 }
 
@@ -1262,7 +1263,7 @@
 }
 
 .pickerModelMain:focus-visible {
-  outline: 2px solid var(--ai-accent);
+  outline: 2px solid var(--app-focus-ring);
   outline-offset: -2px;
 }
 
@@ -1320,7 +1321,7 @@
 }
 
 .pickerStarButton:focus-visible {
-  outline: 2px solid var(--ai-accent);
+  outline: 2px solid var(--app-focus-ring);
   outline-offset: 1px;
 }
 
@@ -1564,7 +1565,7 @@
 }
 
 .suggestionItem:focus-visible {
-  outline: 2px solid var(--ai-accent);
+  outline: 2px solid var(--app-focus-ring);
   outline-offset: -2px;
 }
 
@@ -1745,7 +1746,7 @@
 }
 
 .attachmentChipRemove:focus-visible {
-  outline: 2px solid var(--ai-accent);
+  outline: 2px solid var(--app-focus-ring);
   outline-offset: 1px;
 }
 

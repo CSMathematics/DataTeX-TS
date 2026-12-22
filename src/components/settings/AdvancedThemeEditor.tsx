@@ -16,7 +16,7 @@ import {
   CustomTheme,
   AppSettings,
 } from "../../hooks/useSettings";
-import { getTheme } from "../../themes/ui-themes";
+import { getTheme, mergeThemeOverrides } from "../../themes/ui-themes";
 
 const rgbToHex = (value: string): string => {
   const match = /^rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/i.exec(value.trim());
@@ -88,7 +88,7 @@ export const AdvancedThemeEditor: React.FC<AdvancedThemeEditorProps> = ({
       id: `custom-${Date.now()}`,
       label: themeName,
       baseThemeId: currentCustom ? currentCustom.baseThemeId : settings.uiTheme,
-      overrides: overrides,
+      overrides: mergeThemeOverrides(currentCustom?.overrides, overrides),
     };
 
     onSaveTheme(newTheme);

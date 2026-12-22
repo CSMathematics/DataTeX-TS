@@ -9,6 +9,7 @@ import {
 } from "./documentBridge";
 import { getScopedPortalTarget } from "./scopedPortal";
 import { StoicheiaPackageStudioAdapter } from "./StoicheiaPackageStudioAdapter";
+import { getTheme } from "../../../themes/ui-themes";
 import {
   executeAppCommand,
   hasAppCommand,
@@ -140,6 +141,32 @@ describe("Stoicheia Package Studio adapter", () => {
     expect(hasAppCommand("stoicheia:get-state")).toBe(false);
   });
 
+  it("publishes a read-only preview only for source changes in the bound drawing session", () => {
+    const hostDocument: StoicheiaHostDocument = {
+      sessionId: "preview", id: "a.tex", path: "a.tex", source: "host",
+      workingSource: "scratch", target: { kind: "newDrawing" },
+    };
+    const preview = vi.fn();
+    const apply = vi.fn();
+    const view = render(<StoicheiaPackageStudioAdapter {...baseProps} hostDocument={hostDocument}
+      onPreviewChange={preview} onRequestApply={apply} />);
+    expect(preview).toHaveBeenCalledTimes(1);
+    const [initial, lifecycle] = preview.mock.calls[0];
+    expect(initial).toMatchObject({ baselineSource: "host", nextSource: "scratch" });
+    expect(lifecycle.validate()).toBe(true);
+    useEditorStore.setState({ zoomLevel: 2 });
+    expect(preview).toHaveBeenCalledTimes(1);
+    useEditorStore.setState({ source: "revised" });
+    expect(lifecycle.validate()).toBe(false);
+    expect(preview.mock.calls[1][0].nextSource).toBe("revised");
+    view.rerender(<StoicheiaPackageStudioAdapter {...baseProps} hostDocument={hostDocument} />);
+    useEditorStore.setState({ source: "later" });
+    expect(preview).toHaveBeenCalledTimes(2);
+    expect(apply).not.toHaveBeenCalled();
+    expect(baseProps.onRequestSave).not.toHaveBeenCalled();
+    view.unmount();
+  });
+
   it("owns a themed scoped portal for exactly the mounted lifetime", () => {
     const view = render(<StoicheiaPackageStudioAdapter {...baseProps} />);
     const embeddedRoot = view.container.querySelector<HTMLElement>(
@@ -192,6 +219,28 @@ describe("Stoicheia Package Studio adapter", () => {
     view.unmount();
     expect(document.querySelector(".stoicheia-portal-root")).toBeNull();
     expect(getScopedPortalTarget()).toBe(document.body);
+  });
+
+  it("applies and updates the host palette to the embedded root and portal without changing canvas colors", () => {
+    const first = getTheme("dark-dracula").tokens;
+    const second = getTheme("light-github").tokens;
+    const view = render(<StoicheiaPackageStudioAdapter {...baseProps} palette={first} />);
+    const embedded = view.container.querySelector<HTMLElement>(".stoicheia-embed-root")!;
+    const portal = document.querySelector<HTMLElement>(".stoicheia-portal-root")!;
+    for (const root of [embedded, portal]) {
+      expect(root.style.getPropertyValue("--surface")).toBe(first.surfaces.surface);
+      expect(root.style.getPropertyValue("--text-muted")).toBe(first.text.textMuted);
+      expect(root.style.getPropertyValue("--focus-ring")).toBe(first.borders.focusRing);
+      expect(root.style.getPropertyValue("--canvas-bg")).toBe("");
+    }
+    view.rerender(<StoicheiaPackageStudioAdapter {...baseProps} theme="light" palette={second} />);
+    for (const root of [embedded, portal]) {
+      expect(root.style.getPropertyValue("--surface")).toBe(second.surfaces.surface);
+      expect(root.style.getPropertyValue("--accent")).toBe(second.accent.accent);
+    }
+    view.rerender(<StoicheiaPackageStudioAdapter {...baseProps} />);
+    expect(portal.style.getPropertyValue("--surface")).toBe("");
+    view.unmount();
   });
 
   it("hydrates the active document and isolates state when the file changes", () => {
