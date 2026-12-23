@@ -5,6 +5,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
@@ -420,9 +421,11 @@ const ResourceInspectorComponent = ({
     basketItemCount,
   ]);
 
-  // The database bottom bar asks for the basket tab.
+  // Only an explicit preview request should take focus from other inspector tabs.
+  const lastBasketRequest = useRef(0);
   useEffect(() => {
-    if (basketPreviewRequest && basketItemCount > 0) {
+    if (basketPreviewRequest && lastBasketRequest.current !== basketPreviewRequest && basketItemCount > 0) {
+      lastBasketRequest.current = basketPreviewRequest;
       setActiveInspectorTab("basket");
     }
   }, [basketPreviewRequest, basketItemCount]);

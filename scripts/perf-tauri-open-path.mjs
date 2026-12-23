@@ -83,6 +83,8 @@ const secondOpen = Boolean(args["second-open"]);
 const secondPanel = Boolean(args["second-panel"]);
 // --third-panel: close the sidebar and reopen it on the database panel.
 const thirdPanel = Boolean(args["third-panel"]);
+const panelTransitions = Boolean(args["panel-transitions"]);
+const panelResizeDrag = Boolean(args["panel-resize-drag"]);
 const secondFile = args["second-file"] ?? null;
 // One build can answer "is the panel's 300 ms width transition what delays the
 // panel?" by alternating runs with the transition disabled (probe-side CSS).
@@ -1016,6 +1018,8 @@ async function main() {
         secondFile,
         secondPanel,
         thirdPanel,
+        panelTransitions,
+        panelResizeDrag,
         stepTimeoutMs: Number(args.timeout ?? 15000),
         killPanelAnim: alternateAnim
           ? index % 2 === 1
@@ -1122,6 +1126,26 @@ async function main() {
           log(`  PDF refresh: ${JSON.stringify(refresh.data)}`);
         }
       }
+      if (args["panel-transitions"] && payload.ok) {
+        const transitions = payload.marks.find((entry) => entry.name === "panel:transitions");
+        if (!transitions) {
+          payload.ok = false;
+          payload.error = "Missing panel transition probe; rebuild without --skip-build";
+        } else {
+          for (const [panel, samples] of Object.entries(transitions.data ?? {})) {
+            log(`  panel ${panel}: ${JSON.stringify(samples)}`);
+          }
+        }
+      }
+      if (args["panel-resize-drag"] && payload.ok) {
+        const drag = payload.marks.find((entry) => entry.name === "panel:drag");
+        if (!drag) {
+          payload.ok = false;
+          payload.error = "Missing panel drag probe; rebuild without --skip-build";
+        } else {
+          log(`  panel drag: ${JSON.stringify(drag.data)}`);
+        }
+      }
       if (!payload.ok) {
         failures.push({ runLabel, error: payload.error, logPath });
         log(`  ✗ ${payload.error ?? "probe failed"}`);
@@ -1148,7 +1172,7 @@ async function main() {
     JSON.stringify(
       {
         createdAt: new Date().toISOString(),
-        config: { runs, pauseMs, collection, file, secondOpen, secondFile, secondPanel, thirdPanel, coldCache: Boolean(args["cold-cache"]), wayland: Boolean(args.wayland), alternateAnim, alternateDmabuf },
+        config: { runs, pauseMs, collection, file, secondOpen, secondFile, secondPanel, thirdPanel, panelTransitions, panelResizeDrag, coldCache: Boolean(args["cold-cache"]), wayland: Boolean(args.wayland), alternateAnim, alternateDmabuf },
         failures,
         runs: samples,
       },

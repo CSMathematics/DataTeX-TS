@@ -104,6 +104,7 @@ interface DatabaseState {
     collection: string,
     content: string,
     metadata?: LatexFileMetadata,
+    createNew?: boolean,
   ) => Promise<void>;
   createFolder: (path: string, collection: string) => Promise<void>;
   importFile: (path: string, collection: string) => Promise<void>;
@@ -130,6 +131,7 @@ interface DatabaseState {
   compileResource: (
     id: string,
     preambleOverride?: string,
+    shellEscape?: boolean,
   ) => Promise<string>; // Returns PDF path
   getResourceById: (id: string) => Promise<Resource | null>;
 
@@ -512,6 +514,7 @@ export const useDatabaseStore = create<DatabaseState>((set, get) => ({
     collection: string,
     content: string,
     metadata?: LatexFileMetadata,
+    createNew = false,
   ) => {
     invalidateResourcesCache();
     set({ isLoading: true, error: null });
@@ -521,12 +524,14 @@ export const useDatabaseStore = create<DatabaseState>((set, get) => ({
         collectionName: collection,
         content,
         metadata,
+        createNew,
       });
       // Refresh to show new file
       await get().fetchResourcesForLoadedCollections();
       set({ isLoading: false });
     } catch (err: any) {
       set({ error: err.toString(), isLoading: false });
+      if (createNew) throw err;
     }
   },
 
@@ -703,7 +708,7 @@ export const useDatabaseStore = create<DatabaseState>((set, get) => ({
     }
   },
 
-  compileResource: async (id: string, preambleOverride?: string) => {
+  compileResource: async (id: string, preambleOverride?: string, shellEscape?: boolean) => {
     try {
       return await invoke("compile_resource_cmd", {
         id,
@@ -711,8 +716,7 @@ export const useDatabaseStore = create<DatabaseState>((set, get) => ({
         defaultPreamble:
           useSettingsStore.getState().settings.compilation
             .defaultFilePreamble || "auto",
-        shellEscape:
-          useSettingsStore.getState().settings.texEngine.shellEscape,
+        shellEscape: shellEscape ?? useSettingsStore.getState().settings.texEngine.shellEscape,
       });
     } catch (err: any) {
       console.error("Failed to compile resource", err);

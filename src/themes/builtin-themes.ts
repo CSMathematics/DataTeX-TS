@@ -55,9 +55,9 @@ function createDarkTokens(accent: string, bg: string, surface: string, panel: st
       textOnAccent: "#000000",
     },
     borders: {
-      border: "#343a40",
-      borderStrong: "#495057",
-      hover: "#212529",
+      border: "#1f2326",
+      borderStrong: "#33383d",
+      hover: "#17191c",
       selection: `color-mix(in srgb, ${accent} 30%, transparent)`,
       focusRing: accent,
     },
@@ -287,7 +287,7 @@ export const legacyLightBlue: ThemeDefinition = {
 
 // Legacy Light Gray (renamed from light-gray)
 const legacyLightGrayTokens = createLightTokens(
-  "#495057", // accent (gray)
+  "#1e2124", // accent (gray)
   "#ffffff", // background
   "#ffffff"
 );

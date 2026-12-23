@@ -6,6 +6,7 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
 import { useDatabaseStore, type Resource } from "../../stores/databaseStore";
 import { useInsertBasketStore } from "../../stores/insertBasketStore";
+import type { BasketReview } from "../../services/quickInsert";
 import {
   stringIndexToUtf8ByteOffset as byte, utf8ByteOffsetToStringIndex as index,
   type LatexPackageAnalysis, type PackageStudioSourceFocus,
@@ -67,6 +68,7 @@ export function StudioChanges({ studio, activeId, analysis, analysisError, focus
   const current = useRef(plan);
   current.current = plan;
   const included = graphics ? [] : Object.keys(drafts).filter(id => drafts[id].included);
+  const basket = included.includes("basket") ? drafts.basket.fields.get("request") as BasketReview : undefined;
   const name = path?.split(/[\\/]/).pop();
   const whole = Boolean(plan?.wholeDocument);
   const range = context && source !== undefined ? whole ? [0, source.length] : bodyRange(context, source) : null;
@@ -103,15 +105,23 @@ export function StudioChanges({ studio, activeId, analysis, analysisError, focus
     setBusy(true);
     setError("");
     try {
+      const check = () => {
+        if (basket && (!plan.bodyEdit || drafts.basket?.fields.get("request") !== basket || !basket.current(focus))) {
+          throw new Error(t("database.basket.targetChanged"));
+        }
+        if (current.current !== plan || (graphics && !graphics.validate()) ||
+            !host.check(path, source, context.preamblePath)) throw new Error(stale);
+      };
+      check();
       const newPath = plan.external && !shared ? await save({
         defaultPath: path.replace(/(\.tex)?$/i, "-preamble.tex"),
         filters: [{ name: "LaTeX", extensions: ["tex"] }],
       }) : null;
       if (plan.external && !shared && !newPath) return;
-      const check = () => current.current === plan && (!graphics || graphics.validate()) &&
-        host.check(path, source, context.preamblePath);
+      if (basket) await basket.verify();
       const fresh = await resolveDocument(host, path, source);
-      if (!check() || JSON.stringify(context) !== JSON.stringify(fresh)) throw new Error(stale);
+      check();
+      if (JSON.stringify(context) !== JSON.stringify(fresh)) throw new Error(stale);
       let revert: (() => Promise<void>) | undefined;
       let updatedId = "";
       if (plan.external) {
@@ -147,7 +157,8 @@ export function StudioChanges({ studio, activeId, analysis, analysisError, focus
         } else throw new Error(stale);
       }
       try {
-        if (!check() || !(graphics ? graphics.apply() :
+        check();
+        if (!(graphics ? graphics.apply() :
           host.apply(path, source, plan.edits, plan.bodyEdit ? focus : null))) throw new Error(stale);
       } catch (cause) {
         if (revert) {
@@ -165,10 +176,8 @@ export function StudioChanges({ studio, activeId, analysis, analysisError, focus
         void syncPreamble(updatedId);
       }
       if (revert) session.restore = revert;
-      if (included.includes("basket")) {
-        const basket = useInsertBasketStore.getState();
-        const request = drafts.basket.fields.get("request") as { items: string[] };
-        request.items.forEach(id => basket.remove(id));
+      if (basket) {
+        useInsertBasketStore.getState().consume(basket.items);
         delete drafts.basket;
       }
       for (const id of included) studio.include(id, false);
@@ -246,7 +255,7 @@ export function StudioChanges({ studio, activeId, analysis, analysisError, focus
       lineOffset={preamble ? 0 : position(text, start).line - 1}
       selection={whole && plan?.bodyEdit ? undefined : preamble ? preambleSelection : inBody
         ? [from, plan?.bodyEdit && mode === "Live" ? from + plan.bodyEdit.replacement.length : to] : undefined}
-      onSelect={(graphics && !graphics.select) || preamble || !path ? undefined : (a, b) => {
+      onSelect={basket || (graphics && !graphics.select) || preamble || !path ? undefined : (a, b) => {
         const next = { documentId: path, source: text, cursorByte: byte(text, start + b),
           selectionStartByte: byte(text, start + a), selectionEndByte: byte(text, start + b) };
         if (graphics) return graphics.select?.(next);

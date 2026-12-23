@@ -33,6 +33,7 @@ interface SidebarBounds extends HorizontalBounds {
 }
 
 interface RightPanelBounds extends HorizontalBounds {
+  layout: HTMLElement | null;
   panel: HTMLElement | null;
   currentSize: number;
 }
@@ -99,6 +100,7 @@ export function useAppPanelResize({
     min: 300,
     max: 1200,
     multiplier: -1,
+    layout: null,
     panel: null,
     currentSize: initialRightPanelWidth,
   });
@@ -240,12 +242,17 @@ export function useAppPanelResize({
           Math.min(1200, Math.max(300, startSize + centerWidth - 250)),
         ),
         multiplier: -1,
+        layout: parent,
         panel,
         currentSize: startSize,
       };
 
-      // Keep the expensive inspector/PDF subtree at its current layout size
-      // while only the lightweight outer viewport follows the pointer.
+      // Keep the expensive inspector/PDF subtree AND the center editor at their
+      // current layout sizes while only the lightweight outer viewport follows
+      // the pointer. Without freezing the center, Monaco/tables relayout every
+      // frame as the right panel takes width from the center.
+      parent.style.setProperty("--app-center-frozen-width", `${centerWidth}px`);
+      parent.setAttribute("data-right-resizing", "");
       panel.style.setProperty("--right-panel-frozen-width", `${startSize}px`);
       panel.setAttribute("data-resizing", "");
       return true;
@@ -263,18 +270,23 @@ export function useAppPanelResize({
     },
     onEnd: () => {
       const bounds = rightPanelBoundsRef.current;
-      const { panel } = bounds;
+      const { layout, panel } = bounds;
 
       // Persist once after the drag. This single root write avoids global
       // per-frame invalidation and keeps the width when the panel is hidden
       // and later mounted again.
       setPanelSize("--right-panel-width", bounds.currentSize);
 
+      if (layout) {
+        layout.removeAttribute("data-right-resizing");
+        layout.style.removeProperty("--app-center-frozen-width");
+      }
       if (panel) {
         panel.style.removeProperty("width");
         panel.removeAttribute("data-resizing");
         panel.style.removeProperty("--right-panel-frozen-width");
       }
+      bounds.layout = null;
       bounds.panel = null;
     },
   });

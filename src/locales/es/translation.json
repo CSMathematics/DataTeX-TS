@@ -1,4 +1,5 @@
 {
+  "creatorDrafts": { "title": "Borradores" },
   "pdfViewer": {
     "errors": {
       "missingLocalPath": "Este PDF no tiene una ruta local.",
@@ -948,6 +949,10 @@
       "addToDocument": "Añadir al documento",
       "target": "Añadir a: {{title}}",
       "noTarget": "Abra un documento .tex para añadir archivos.",
+      "insertionReport": "No se ha insertado nada",
+      "failedFiles": "Archivos con errores: {{n}}. Permanecerán en la cesta.",
+      "insertReady": "Insertar solo los archivos listos ({{n}})",
+      "reviewReady": "Revisar solo los archivos listos ({{n}}) en Package Studio",
       "preview": "Vista previa",
       "newDoc": {
         "menu": "Nuevo documento a partir de la selección…",
@@ -964,6 +969,13 @@
         "failed": "Error al crear"
       },
       "tab": "Cesta ({{count}})",
+      "quick": "Vista rápida",
+      "cards": "Tarjetas",
+      "reading": "Lectura",
+      "hidden": "{{count}} ocultos",
+      "organize": "Organizar",
+      "undo": "Deshacer",
+      "storageError": "No se puede leer o guardar la selección.",
       "order": "Orden de inserción",
       "empty": "La cesta está vacía.",
       "code": "Código",
@@ -990,7 +1002,15 @@
         "count": "{{count}} archivos",
         "load": "Cargar",
         "delete": "Eliminar"
-      }
+      },
+      "column": "Cesta",
+      "allToggle": "Todo",
+      "buttonAdd": "Cesta",
+      "inBasket": "En la cesta",
+      "addAtOrder": "Añadir como #{{order}}",
+      "addRow": "Añadir a la cesta: {{title}}",
+      "removeRow": "Quitar de la cesta: {{title}} (posición #{{order}})",
+      "onlyTex": "Solo .tex"
     },
     "dialogs": {
       "texDocument": "Documento TeX",
@@ -1119,6 +1139,14 @@
       "mode": "Modo de filtro",
       "add": "Añadir",
       "clear": "Limpiar",
+      "addFilter": "Añadir filtro",
+      "searchTags": "Buscar etiquetas",
+      "noMatches": "No se encontraron etiquetas",
+      "rule": "Regla",
+      "mustHave": "Debe tener",
+      "atLeastOne": "Al menos una",
+      "mustNotHave": "No debe tener",
+      "remove": "Quitar",
       "hiddenByTable_one": "{{count}} recurso etiquetado está oculto por el filtro de archivo/tipo de la tabla",
       "hiddenByTable_other": "{{count}} recursos etiquetados están ocultos por el filtro de archivo/tipo de la tabla",
       "showAllTypes": "Mostrar todos los tipos"

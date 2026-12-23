@@ -1,4 +1,5 @@
 {
+  "creatorDrafts": { "title": "Entwürfe" },
   "pdfViewer": {
     "errors": {
       "missingLocalPath": "Dieses PDF hat keinen lokalen Dateipfad.",
@@ -899,6 +900,10 @@
       "addToDocument": "Zum Dokument hinzufügen",
       "target": "Hinzufügen zu: {{title}}",
       "noTarget": "Öffnen Sie ein .tex-Dokument, um Dateien hinzuzufügen.",
+      "insertionReport": "Nichts eingefügt",
+      "failedFiles": "Dateien mit Fehlern: {{n}}. Sie bleiben im Korb.",
+      "insertReady": "Nur bereite Dateien einfügen ({{n}})",
+      "reviewReady": "Nur bereite Dateien in Package Studio prüfen ({{n}})",
       "preview": "Vorschau",
       "newDoc": {
         "menu": "Neues Dokument aus Auswahl…",
@@ -915,6 +920,13 @@
         "failed": "Erstellung fehlgeschlagen"
       },
       "tab": "Korb ({{count}})",
+      "quick": "Schnellansicht",
+      "cards": "Karten",
+      "reading": "Leseansicht",
+      "hidden": "{{count}} ausgeblendet",
+      "organize": "Organisieren",
+      "undo": "Rückgängig",
+      "storageError": "Auswahl konnte nicht geladen oder gespeichert werden.",
       "order": "Einfügereihenfolge",
       "empty": "Der Korb ist leer.",
       "code": "Code",
@@ -941,7 +953,15 @@
         "count": "{{count}} Dateien",
         "load": "Laden",
         "delete": "Löschen"
-      }
+      },
+      "column": "Korb",
+      "allToggle": "Alle",
+      "buttonAdd": "Korb",
+      "inBasket": "Im Korb",
+      "addAtOrder": "Als #{{order}} hinzufügen",
+      "addRow": "In den Korb legen: {{title}}",
+      "removeRow": "Aus dem Korb entfernen: {{title}} (Position #{{order}})",
+      "onlyTex": "Nur .tex"
     },
     "dialogs": {
       "texDocument": "TeX-Dokument",
@@ -1174,6 +1194,14 @@
       "mode": "Filtermodus",
       "add": "Hinzufügen",
       "clear": "Leeren",
+      "addFilter": "Filter hinzufügen",
+      "searchTags": "Tags suchen",
+      "noMatches": "Keine Tags gefunden",
+      "rule": "Regel",
+      "mustHave": "Muss enthalten",
+      "atLeastOne": "Mindestens eins",
+      "mustNotHave": "Darf nicht enthalten",
+      "remove": "Entfernen",
       "hiddenByTable_one": "{{count}} markierte Ressource wird durch den Datei-/Typfilter der Tabelle ausgeblendet",
       "hiddenByTable_other": "{{count}} markierte Ressourcen werden durch den Datei-/Typfilter der Tabelle ausgeblendet",
       "showAllTypes": "Alle Typen anzeigen"

@@ -116,8 +116,9 @@ vi.mock("../../stores/settingsStore", () => ({
 }));
 
 const basketState = {
-  items: [],
+  items: [] as Array<{ id: string; path: string; title?: string; kind: string; collection: string }>,
   addMany: vi.fn(),
+  replace: vi.fn(),
   remove: vi.fn(),
   toggle: vi.fn(),
   clear: vi.fn(),
@@ -183,7 +184,84 @@ beforeEach(async () => {
 afterEach(() => {
   cleanup();
   dbState.allLoadedResources = resources;
+  basketState.items = [];
   localStorage.clear();
+});
+
+it("keeps Enter on a nested control native and toggles only the focused TeX row", () => {
+  const onOpenFile = vi.fn();
+  render(<MantineProvider><DatabaseView onOpenFile={onOpenFile}/></MantineProvider>);
+  const row = rowFor("Alpha");
+  fireEvent.keyDown(within(row).getByRole("button", { name: "Add to basket: alpha.tex" }), { key: "Enter" });
+  expect(basketState.toggle).not.toHaveBeenCalled();
+  fireEvent.keyDown(row, { key: "Enter" });
+  expect(basketState.toggle).toHaveBeenCalledWith(expect.objectContaining({ id: resources[0].id }));
+  expect(onOpenFile).not.toHaveBeenCalled();
+  expect(dbState.selectResource).not.toHaveBeenCalled();
+});
+
+it("reports each failure before offering partial insertion and lets the user cancel", async () => {
+  basketState.items = ["one", "two"].map(id => ({ id, path: `${id}.tex`, kind: "file", collection: "col" }));
+  const proceed = vi.fn(async () => {});
+  const report = { target: "/math/sheet.tex", failed: [{ path: "one.tex", reason: "File missing" }],
+    ready: 1, review: false, proceed };
+  const insert = vi.fn(async () => report);
+  render(<MantineProvider env="test"><DatabaseView canInsert onAddToDocument={insert}/></MantineProvider>);
+  const start = () => fireEvent.click(screen.getByRole("button", { name: "Add to document" }));
+  start();
+  const modal = within(await screen.findByRole("dialog"));
+  expect(modal.getByText("one.tex")).toBeVisible();
+  expect(modal.getByText("File missing")).toBeVisible();
+  expect(modal.getByText("Add to: /math/sheet.tex")).toBeVisible();
+  fireEvent.click(modal.getByText("Cancel"));
+  expect(proceed).not.toHaveBeenCalled();
+  start();
+  fireEvent.click(await screen.findByText("Insert only ready files (1)"));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(proceed).toHaveBeenCalledOnce();
+  expect(insert).toHaveBeenCalledTimes(2);
+});
+
+it("renders Hybrid B+C basket buttons, insertion order, header toggle, and .tex only label", () => {
+  const bib: Resource = {
+    id: "r4",
+    path: "/col/refs.bib",
+    title: "Refs",
+    kind: "bibliography",
+    collection: "col",
+    metadata: {},
+  };
+  dbState.allLoadedResources = [...resources, bib];
+  basketState.items = [
+    { id: "r2", path: "/col/beta.tex", title: "Beta", kind: "file", collection: "col" },
+    { id: "r1", path: "/col/alpha.tex", title: "Alpha", kind: "file", collection: "col" },
+  ];
+  const onOpenFile = vi.fn();
+  render(<MantineProvider><DatabaseView onOpenFile={onOpenFile} /></MantineProvider>);
+
+  const headerBtn = screen.getByRole("button", { name: "Select all visible .tex files" });
+  expect(headerBtn).toHaveAttribute("aria-pressed", "mixed");
+
+  const alphaBtn = within(rowFor("Alpha")).getByRole("button", {
+    name: "Remove from basket: alpha.tex (position #2)",
+  });
+  expect(alphaBtn).toHaveAttribute("aria-pressed", "true");
+  expect(alphaBtn).toHaveTextContent("#2");
+
+  const gammaBtn = within(rowFor("Gamma")).getByRole("button", {
+    name: "Add to basket: gamma.tex",
+  });
+  expect(gammaBtn).toHaveAttribute("aria-pressed", "false");
+  expect(gammaBtn).toHaveTextContent("");
+
+  fireEvent.click(gammaBtn);
+  expect(basketState.toggle).toHaveBeenCalledWith(expect.objectContaining({ id: "r3" }));
+  expect(onOpenFile).not.toHaveBeenCalled();
+  expect(dbState.selectResource).not.toHaveBeenCalled();
+
+  const bibRow = rowFor("Refs");
+  expect(within(bibRow).getByText(".tex only")).toBeInTheDocument();
+  expect(within(bibRow).queryByRole("button", { name: /basket/i })).toBeNull();
 });
 
 it("opens the preferred answer from the count and an exact answer from its own row", async () => {

@@ -1,598 +1,296 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import {
-  ActionIcon,
-  Box,
-  Button,
-  Group,
-  ScrollArea,
-  SegmentedControl,
-  Stack,
-  Text,
-  Tooltip,
-} from "@mantine/core";
-import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import {
-  faArrowDown,
-  faArrowUp,
-  faBookmark,
-  faFilePdf,
-  faSyncAlt,
-  faTimes,
-  faTriangleExclamation,
-} from "@fortawesome/free-solid-svg-icons";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Button, Checkbox, Group, Modal, Text } from "@mantine/core";
+import { useMediaQuery } from "@mantine/hooks";
 import { useTranslation } from "react-i18next";
-import { invoke } from "@tauri-apps/api/core";
-import { readTextFile, stat } from "@tauri-apps/plugin-fs";
-import {
-  useInsertBasketStore,
-  type InsertBasketItem,
-} from "../../stores/insertBasketStore";
-import { useDatabaseStore } from "../../stores/databaseStore";
-import { useSettingsStore } from "../../stores/settingsStore";
-import { PdfViewerContainer } from "./PdfViewerContainer";
-import { localPdfUrl } from "../../hooks/usePdfState";
-import { EmptyState, LoadingState } from "../ui";
-import { loadLocalMonaco } from "../../services/monacoLoader";
-import { configureLatexMonaco } from "../../services/latexMonaco";
-import {
-  packageLabel,
-  requiredLatexFiles,
-} from "../../services/latexRequirements";
+import { ask } from "@tauri-apps/plugin-dialog";
+import { readerEnabled } from "../../features/creator/availability";
+import { useInsertBasketStore, type InsertBasketItem } from "../../stores/insertBasketStore";
+import { useDatabaseStore, type Resource } from "../../stores/databaseStore";
 import { BasketSetsModal } from "./BasketSetsModal";
+import { buildPreview, CodePreview, compileError, ExercisePreview, itemTitle } from "./ExercisePreview";
+import { solutionInfo } from "./solutionLinks";
+import styles from "./Basket.module.css";
 
-const CodeEditor = lazy(() =>
-  loadLocalMonaco().then(({ reactMonaco }) => ({
-    default: reactMonaco.default,
-  })),
-);
-
-const pdfPathFor = (path: string) => path.replace(/\.tex$/i, ".pdf");
-
-/** Keeps the first real LaTeX error instead of the whole compiler output. */
-const formatCompileError = (raw: unknown): string => {
-  const lines = String(raw)
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean);
-  const start = lines.findIndex((line) => line.startsWith("!"));
-  const picked =
-    start >= 0 ? lines.slice(start, start + 3) : lines.slice(0, 3);
-  const text = picked.join(" ");
-  return text.length > 400 ? `${text.slice(0, 400)}…` : text;
+type ReaderProps = {
+  rows?: Resource[];
+  initialId?: string;
+  onClose?: () => void;
 };
 
-/**
- * PDF pane of the basket. A sibling PDF is shown only when it is not older
- * than the .tex file, so an old build can never pass as a preview. Otherwise
- * the pane asks for a build. A fragment without `\documentclass` is compiled
- * inside a small default preamble.
- */
-function PdfPreview({ item }: { item: InsertBasketItem }) {
+export function BasketWorkspace({ onClose, ...props }: ReaderProps & { onClose: () => void }) {
   const { t } = useTranslation();
-  const compileResource = useDatabaseStore((state) => state.compileResource);
-  const pdfPath = pdfPathFor(item.path);
-
-  const [refresh, setRefresh] = useState(0);
-  const [checking, setChecking] = useState(true);
-  const [pdf, setPdf] = useState<{ path: string; url: string } | null>(null);
-  const [pdfTime, setPdfTime] = useState<Date | null>(null);
-  const [stale, setStale] = useState(false);
-  const [building, setBuilding] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const urlRef = useRef<string | null>(null);
-
-  const replacePdf = (next: { path: string; url: string } | null) => {
-    if (urlRef.current?.startsWith("blob:")) {
-      URL.revokeObjectURL(urlRef.current);
-    }
-    urlRef.current = next?.url ?? null;
-    setPdf(next);
-  };
-
-  useEffect(() => {
-    return () => {
-      if (urlRef.current?.startsWith("blob:")) {
-        URL.revokeObjectURL(urlRef.current);
-      }
-      urlRef.current = null;
-    };
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    setChecking(true);
-    setError(null);
-    setStale(false);
-    replacePdf(null);
-
-    const load = async () => {
-      let sourceTime: Date | null = null;
-      let builtTime: Date | null = null;
-      try {
-        sourceTime = (await stat(item.path)).mtime ?? null;
-      } catch {
-        sourceTime = null;
-      }
-      try {
-        builtTime = (await stat(pdfPath)).mtime ?? null;
-      } catch {
-        builtTime = null;
-      }
-      if (cancelled) return;
-
-      // No timestamps means we cannot prove the PDF matches the source.
-      const fresh = Boolean(
-        sourceTime &&
-          builtTime &&
-          builtTime.getTime() >= sourceTime.getTime(),
-      );
-      setPdfTime(builtTime);
-      if (!fresh) {
-        setStale(Boolean(builtTime));
-        setChecking(false);
-        return;
-      }
-
-      try {
-        const info = await stat(pdfPath);
-        if (cancelled) return;
-        if (!info.isFile || info.size <= 0) throw new Error("empty");
-        replacePdf({ path: pdfPath, url: localPdfUrl(pdfPath) });
-      } catch {
-        if (!cancelled) setStale(true);
-      } finally {
-        if (!cancelled) setChecking(false);
-      }
-    };
-
-    void load();
-    return () => {
-      cancelled = true;
-    };
-  }, [item.path, pdfPath, refresh]);
-
-  const handleBuild = async () => {
-    setBuilding(true);
-    setError(null);
-    try {
-      // The backend resolves the resource preamble and falls back to the
-      // automatic fragment preamble with the resource's build engine.
-      await compileResource(item.id);
-      setRefresh((key) => key + 1);
-    } catch (err) {
-      setError(formatCompileError(err));
-    } finally {
-      setBuilding(false);
-    }
-  };
-
-  if (checking) return <LoadingState message={t("common.loading")} />;
-
-  if (!pdf) {
-    return (
-      <ScrollArea h="100%">
-        <Stack align="center" justify="center" gap="xs" p="md">
-          <Text size="xs" c="dimmed" ta="center">
-            {stale
-              ? t("database.basket.pdfStale")
-              : t("database.basket.pdfMissing")}
-          </Text>
-          <Button
-            size="compact-xs"
-            variant="light"
-            leftSection={<FontAwesomeIcon icon={faFilePdf} />}
-            loading={building}
-            onClick={handleBuild}
-          >
-            {t("database.basket.compile")}
-          </Button>
-          {error && (
-            <Text
-              size="xs"
-              c="red"
-              ta="center"
-              style={{ userSelect: "text" }}
-            >
-              {t("database.basket.buildFailed")} {error}
-            </Text>
-          )}
-        </Stack>
-      </ScrollArea>
-    );
-  }
-
-  return (
-    <Box style={{ height: "100%", display: "flex", flexDirection: "column" }}>
-      <Group justify="space-between" gap="xs" px="xs" py={2}>
-        <Text size="xs" c="dimmed" truncate>
-          {t("database.basket.pdfBuiltAt", {
-            date: pdfTime ? pdfTime.toLocaleString() : "—",
-          })}
-        </Text>
-        <Tooltip label={t("database.basket.rebuild")}>
-          <ActionIcon
-            size="sm"
-            variant="subtle"
-            color="gray"
-            aria-label={t("database.basket.rebuild")}
-            loading={building}
-            onClick={handleBuild}
-          >
-            <FontAwesomeIcon icon={faSyncAlt} style={{ height: 12 }} />
-          </ActionIcon>
-        </Tooltip>
-      </Group>
-      {error && (
-        <Text size="xs" c="red" px="xs" pb={4} style={{ userSelect: "text" }}>
-          {t("database.basket.buildFailed")} {error}
-        </Text>
-      )}
-      <Box style={{ flex: 1, position: "relative", minHeight: 0 }}>
-        <PdfViewerContainer
-          pdfPath={pdf.path}
-          pdfUrl={pdf.url}
-          isVisible
-        />
-      </Box>
-    </Box>
-  );
+  return <Modal opened fullScreen onClose={onClose} title={t(props.rows ? "database.basket.quick" : "database.basket.organize")}
+    transitionProps={{ duration: 0 }} classNames={{ content: styles.modal, body: styles.body }}>
+    <InsertBasketPanel {...props} onClose={onClose}/>
+  </Modal>;
 }
 
-/**
- * Right-panel basket: ordered list of the files picked in the table, with a
- * read-only code view and a PDF preview of the selected file.
- */
-export const InsertBasketPanel = () => {
+function BatchCompile({ items, onBuilt }: { items: InsertBasketItem[]; onBuilt: (path: string) => void }) {
   const { t } = useTranslation();
-  const items = useInsertBasketStore((state) => state.items);
-  const removeItem = useInsertBasketStore((state) => state.remove);
-  const moveItem = useInsertBasketStore((state) => state.move);
-  const editorTheme = useSettingsStore((state) => state.settings.editor.theme);
+  const cancelled = useRef(false);
+  const [progress, setProgress] = useState("");
+  const [errors, setErrors] = useState<string[]>([]);
+  useEffect(() => () => { cancelled.current = true; }, []);
+  const run = async () => {
+    cancelled.current = false;
+    setErrors([]);
+    try {
+      if (!await ask(t("database.basket.trust", { files: t("database.basket.tab", { count: items.length }) }),
+        { kind: "warning" })) return;
+    } catch (cause) {
+      setErrors([String(cause)]);
+      return;
+    }
+    for (const [index, item] of items.entries()) {
+      if (cancelled.current) break;
+      setProgress(`${index + 1}/${items.length}`);
+      try {
+        await buildPreview(item, t("database.basket.sourceChanged"));
+        onBuilt(item.path);
+      } catch (cause) {
+        if (!cancelled.current) setErrors(prev => [...prev, `${itemTitle(item)}: ${compileError(cause)}`]);
+      }
+    }
+    setProgress("");
+  };
+  return <>
+    {progress ? <Button size="compact-sm" variant="light" onClick={() => { cancelled.current = true; }}>
+      {t("database.basket.stop")} · {progress}
+    </Button> : <Button size="compact-sm" variant="default" disabled={!items.length} onClick={run}>
+      {t("database.basket.batch", { count: items.length })}
+    </Button>}
+    {errors.length > 0 && <details><summary>{t("database.basket.buildFailed")} {errors.length}</summary>
+      {errors.map((error, index) => <Text key={index} size="sm">{error}</Text>)}</details>}
+  </>;
+}
 
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [mode, setMode] = useState<"code" | "pdf" | "merged">("code");
-  const [codeContent, setCodeContent] = useState<string | null>(null);
-  const [codeError, setCodeError] = useState<string | null>(null);
-  const [sources, setSources] = useState<Record<string, string>>({});
-  const [missingFiles, setMissingFiles] = useState<string[]>([]);
+const OrderRow = memo(function OrderRow({ item, index, active, pinned, editable, last, choose }: {
+  item: InsertBasketItem;
+  index: number;
+  active: boolean;
+  pinned: boolean;
+  editable: boolean;
+  last: boolean;
+  choose: (item: InsertBasketItem) => void;
+}) {
+  const { t } = useTranslation();
+  const move = useInsertBasketStore(state => state.move);
+  const remove = useInsertBasketStore(state => state.remove);
+  const dragType = "application/x-datatex-basket";
+  return <div className={styles.row} draggable={editable}
+    onDragStart={e => { if (editable) e.dataTransfer.setData(dragType, item.id); }}
+    onDragOver={e => { if (editable && e.dataTransfer.types.includes(dragType)) e.preventDefault(); }}
+    onDrop={e => {
+      if (!editable) return;
+      e.preventDefault();
+      const id = e.dataTransfer.getData(dragType);
+      const from = useInsertBasketStore.getState().items.findIndex(row => row.id === id);
+      if (from >= 0) move(id, index - from);
+    }}>
+    <button type="button" className={styles.pick} title={item.path} aria-current={active} disabled={pinned}
+      onClick={() => choose(item)}><span>{index + 1}</span><span>{itemTitle(item)}</span></button>
+    {editable && <div className={styles.actions}>
+      <button type="button" disabled={!index} aria-label={t("database.basket.moveUp")} title={t("database.basket.moveUp")} onClick={() => move(item.id, -1)}>↑</button>
+      <button type="button" disabled={last} aria-label={t("database.basket.moveDown")} title={t("database.basket.moveDown")} onClick={() => move(item.id, 1)}>↓</button>
+      <button type="button" aria-label={t("database.basket.remove")} title={t("database.basket.remove")} onClick={() => remove(item.id)}>×</button>
+    </div>}
+  </div>;
+});
+
+export function InsertBasketPanel({ rows, initialId, onClose }: ReaderProps) {
+  const { t } = useTranslation();
+  const basket = useInsertBasketStore();
+  const resources = useDatabaseStore(state => state.allLoadedResources);
+  const byId = useMemo(() => new Map(resources?.map(row => [row.id, row])), [resources]);
+  const items = rows ?? basket.items;
+  const [selectedId, setSelectedId] = useState(initialId ?? items[0]?.id);
+  const [pinId, setPinId] = useState<string>();
+  const pin = items.length > 1 ? items.find(item => item.id === pinId) : undefined;
+  const selectedIndex = items.findIndex(item => item.id === selectedId);
+  const index = selectedIndex >= 0 && selectedId !== pin?.id ? selectedIndex
+    : Math.max(0, items.findIndex(item => item.id !== pin?.id));
+  const selected = items[index];
+  const [mode, setMode] = useState<"pdf" | "code" | "merged" | "solution">("pdf");
   const [setsOpen, setSetsOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [showList, setShowList] = useState(!rows && !!onClose);
+  const [sync, setSync] = useState(false);
+  const [side, setSide] = useState<"a" | "b">("b");
+  const [versions, setVersions] = useState<Record<string, number>>({});
+  const [solutionId, setSolutionId] = useState("");
+  const links = useMemo(() => {
+    const a = {}, b = {};
+    return [{ self: a, peer: b }, { self: b, peer: a }];
+  }, []);
+  const narrow = useMediaQuery("(max-width: 860px)");
+  const listRef = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const compact = !onClose;
+  const visible = pin && narrow && side === "a" ? pin : selected;
+  const inBasket = basket.items.some(item => item.id === visible?.id);
+  const canAdd = visible && /\.tex$/i.test(visible.path);
+  const resource = byId.get(selected?.id);
+  const answers = resource ? solutionInfo(resource).active : [];
+  const solution = answers.find(s => s.id === solutionId) ?? answers.find(s => s.preferred && s.finalized) ?? answers[0];
+  const comparing = !!pin;
+  const pinnedIndex = basket.items.findIndex(item => item.id === pin?.id);
 
-  const selectedItem: InsertBasketItem | undefined = useMemo(() => {
-    if (items.length === 0) return undefined;
-    return items.find((item) => item.id === selectedId) ?? items[0];
-  }, [items, selectedId]);
-
-  // Keep the selection valid when the list changes.
   useEffect(() => {
-    if (!selectedItem) {
-      if (selectedId !== null) setSelectedId(null);
+    listRef.current?.querySelector('[aria-current="true"]')?.scrollIntoView?.({ block: "nearest" });
+  }, [selected?.id, showList]);
+  useEffect(() => {
+    if (!compact) panel.current?.focus();
+  }, [compact]);
+  const choose = useCallback((item: InsertBasketItem, focusPanel = true) => {
+    setSelectedId(item.id);
+    setSolutionId("");
+    setMode(current => current === "code" ? current : "pdf");
+    if (compact || narrow) setShowList(false);
+    setSide("b");
+    if (focusPanel) panel.current?.focus();
+  }, [compact, narrow]);
+  const neighbor = (offset: number) =>
+    items[index + offset]?.id === pin?.id ? items[index + offset * 2] : items[index + offset];
+  const navigate = (offset: number) => {
+    const next = neighbor(offset);
+    if (next) choose(next);
+  };
+  const compare = () => {
+    if (pin) {
+      if (narrow && side === "a") {
+        setSelectedId(pin.id);
+        setMode("pdf");
+        setSolutionId("");
+      }
+      setPinId(undefined);
       return;
     }
-    if (selectedItem.id !== selectedId) setSelectedId(selectedItem.id);
-  }, [selectedItem, selectedId]);
+    setPinId(selected.id);
+    setMode("pdf");
+    choose(items[index + 1] ?? items[index - 1]);
+    setShowList(false);
+  };
 
-  // Read every basket file once: the merged preview and the package check
-  // both need the sources.
-  useEffect(() => {
-    let cancelled = false;
-    const load = async () => {
-      const next: Record<string, string> = {};
-      await Promise.all(
-        items.map(async (item) => {
-          try {
-            next[item.id] = await readTextFile(item.path);
-          } catch {
-            // Mark the file as read so the preview can finish. Its block
-            // stays empty.
-            next[item.id] = "";
-          }
-        }),
-      );
-      if (!cancelled) setSources(next);
-    };
-    void load();
-    return () => {
-      cancelled = true;
-    };
-  }, [items]);
+  const comparisonPicker = (slot: "a" | "b", item: InsertBasketItem, other: InsertBasketItem) => {
+    const label = slot.toUpperCase();
+    return <div className={styles.picker}>
+      {narrow ? <Button size="compact-sm" variant={side === slot ? "filled" : "default"}
+        aria-pressed={side === slot} onClick={() => setSide(slot)}>{label}</Button> : <strong>{label}</strong>}
+      <select className={styles.select} value={item.id} title={itemTitle(item)}
+        aria-label={t(slot === "a" ? "database.basket.exerciseA" : "database.basket.exerciseB")}
+        onChange={event => {
+          const next = items.find(candidate => candidate.id === event.currentTarget.value);
+          if (!next || next.id === other.id) return;
+          if (slot === "b") choose(next, false);
+          else { setPinId(next.id); setSide("a"); }
+        }}>
+        {items.map((candidate, i) => <option key={candidate.id} value={candidate.id}
+          disabled={candidate.id === other.id}>{i + 1} · {itemTitle(candidate)}</option>)}
+      </select>
+    </div>;
+  };
 
-  // Warn about LaTeX files that are not installed.
-  useEffect(() => {
-    let cancelled = false;
-    const files = requiredLatexFiles(Object.values(sources));
-    if (files.length === 0) {
-      setMissingFiles([]);
-      return;
-    }
-    invoke<string[]>("missing_latex_files_cmd", { files })
-      .then((missing) => {
-        if (!cancelled) setMissingFiles(missing);
-      })
-      .catch(() => {
-        if (!cancelled) setMissingFiles([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [sources]);
+  const preview = (item: InsertBasketItem, first: boolean) => {
+    const row = byId.get(item.id);
+    const metadata = row?.metadata;
+    const count = row ? solutionInfo(row).active.length : 0;
+    const source = !first && mode === "solution" && solution ? solution : item;
+    const goals = metadata?.learningObjectives ?? metadata?.goals;
+    return <section className={styles.pane} key={first ? "a" : "b"}>
+      <div className={styles.info}>
+        <Text fw={600} size="sm" title={item.path}>{comparing && (first ? "A · " : "B · ")}{itemTitle(item)}</Text>
+        <Text size="xs" c="dimmed">{[item.collection, metadata?.difficulty && `${t("database.basket.level")}: ${metadata.difficulty}/5`,
+          metadata?.estimatedMinutes && `${metadata.estimatedMinutes}′`, `${t("database.basket.solutions")}: ${count}`,
+          goals && `${t("database.basket.goals")}: ${Array.isArray(goals) ? goals.join(", ") : goals}`].filter(Boolean).join(" · ")}</Text>
+      </div>
+      {!first && mode === "solution" && solution && <select className={styles.select}
+        aria-label={t("database.basket.solutions")} value={solution.id} onChange={e => setSolutionId(e.target.value)}>
+        {answers.map(answer => <option key={answer.id} value={answer.id}>
+          {answer.title || answer.number} · {t(answer.finalized ? "solution.final" : "solution.draft")}
+        </option>)}
+      </select>}
+      <ExercisePreview key={`${source.path}:${versions[source.path] ?? 0}`} item={source}
+        mode={!first && mode === "code" ? "code" : "pdf"}
+        comparison={comparing && sync && !narrow ? links[first ? 0 : 1] : undefined}/>
+    </section>;
+  };
 
-  const mergedContent = useMemo(
-    () =>
-      items
-        .map(
-          (item) =>
-            `% Inserted from: ${item.title || item.path}\n${(
-              sources[item.id] ?? ""
-            ).replace(/\s+$/, "")}`,
-        )
-        .join("\n\n"),
-    [items, sources],
-  );
-  const sourcesReady = items.every((item) => sources[item.id] !== undefined);
-
-  // Load the source of the selected file.
-  useEffect(() => {
-    setCodeContent(null);
-    setCodeError(null);
-    if (!selectedItem) return;
-    let cancelled = false;
-    const path = selectedItem.path;
-
-    readTextFile(path)
-      .then((text) => {
-        if (!cancelled) setCodeContent(text);
-      })
-      .catch((err) => {
-        if (!cancelled) setCodeError(String(err));
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedItem?.path]);
-
-  if (items.length === 0) {
-    return <EmptyState message={t("database.basket.empty")} />;
-  }
-
-  return (
-    <Box style={{ height: "100%", display: "flex", minHeight: 0 }}>
-      {/* Ordered list */}
-      <Box
-        style={{
-          width: 185,
-          minWidth: 155,
-          borderRight: "1px solid var(--mantine-color-default-border)",
-          display: "flex",
-          flexDirection: "column",
-          minHeight: 0,
-        }}
-      >
-        <Group justify="space-between" gap="xs" px="xs" py={4} wrap="nowrap">
-          <Text size="xs" fw={700} c="dimmed">
-            {t("database.basket.order")}
-          </Text>
-          <Tooltip label={t("database.basket.sets.open")}>
-            <ActionIcon
-              size="sm"
-              variant="subtle"
-              color="gray"
-              aria-label={t("database.basket.sets.open")}
-              onClick={() => setSetsOpen(true)}
-            >
-              <FontAwesomeIcon icon={faBookmark} style={{ height: 12 }} />
-            </ActionIcon>
-          </Tooltip>
-        </Group>
-        <ScrollArea style={{ flex: 1 }}>
-          <Stack gap={2} p={4}>
-            {items.map((item, index) => {
-              const isSelected = selectedItem?.id === item.id;
-              return (
-                <Box
-                  key={item.id}
-                  role="button"
-                  tabIndex={0}
-                  aria-pressed={isSelected}
-                  onClick={() => setSelectedId(item.id)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" || event.key === " ") {
-                      event.preventDefault();
-                      setSelectedId(item.id);
-                    }
-                  }}
-                  p={4}
-                  style={{
-                    cursor: "pointer",
-                    borderRadius: 4,
-                    backgroundColor: isSelected
-                      ? "var(--mantine-color-default-hover)"
-                      : undefined,
-                    boxShadow: isSelected
-                      ? "inset 2px 0 0 var(--app-accent-color)"
-                      : undefined,
-                  }}
-                >
-                  <Group gap={4} wrap="nowrap">
-                    <Text size="xs" c="dimmed" w={14} ta="right">
-                      {index + 1}
-                    </Text>
-                    <Text
-                      size="xs"
-                      truncate
-                      style={{ flex: 1 }}
-                      title={item.path}
-                    >
-                      {item.title || item.path.split(/[/\\]/).pop() || item.id}
-                    </Text>
-                    <Tooltip label={t("database.basket.moveUp")}>
-                      <ActionIcon
-                        size={18}
-                        variant="subtle"
-                        color="gray"
-                        disabled={index === 0}
-                        aria-label={t("database.basket.moveUp")}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          moveItem(item.id, -1);
-                        }}
-                      >
-                        <FontAwesomeIcon
-                          icon={faArrowUp}
-                          style={{ height: 10 }}
-                        />
-                      </ActionIcon>
-                    </Tooltip>
-                    <Tooltip label={t("database.basket.moveDown")}>
-                      <ActionIcon
-                        size={18}
-                        variant="subtle"
-                        color="gray"
-                        disabled={index === items.length - 1}
-                        aria-label={t("database.basket.moveDown")}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          moveItem(item.id, 1);
-                        }}
-                      >
-                        <FontAwesomeIcon
-                          icon={faArrowDown}
-                          style={{ height: 10 }}
-                        />
-                      </ActionIcon>
-                    </Tooltip>
-                    <Tooltip label={t("database.basket.remove")}>
-                      <ActionIcon
-                        size={18}
-                        variant="subtle"
-                        color="gray"
-                        aria-label={t("database.basket.remove")}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          removeItem(item.id);
-                        }}
-                      >
-                        <FontAwesomeIcon
-                          icon={faTimes}
-                          style={{ height: 10 }}
-                        />
-                      </ActionIcon>
-                    </Tooltip>
-                  </Group>
-                </Box>
-              );
-            })}
-          </Stack>
-        </ScrollArea>
-      </Box>
-
-      {/* Preview of the selected file */}
-      <Box
-        style={{
-          flex: 1,
-          minWidth: 0,
-          display: "flex",
-          flexDirection: "column",
-        }}
-      >
-        <Group
-          justify="space-between"
-          gap="xs"
-          p={4}
-          style={{
-            borderBottom: "1px solid var(--mantine-color-default-border)",
-          }}
-        >
-          <SegmentedControl
-            size="xs"
-            value={mode}
-            onChange={(value) => setMode(value as "code" | "pdf")}
-            data={[
-              { value: "code", label: t("database.basket.code") },
-              { value: "pdf", label: t("database.basket.pdf") },
-              { value: "merged", label: t("database.basket.merged") },
-            ]}
-          />
-        </Group>
-
-        {missingFiles.length > 0 && (
-          <Group gap={4} px="xs" py={2} wrap="nowrap">
-            <FontAwesomeIcon
-              icon={faTriangleExclamation}
-              style={{ height: 10, color: "var(--mantine-color-yellow-5)" }}
-            />
-            <Text
-              size="xs"
-              c="yellow.5"
-              truncate
-              title={missingFiles.join(", ")}
-            >
-              {t("database.basket.missingFiles", {
-                list: missingFiles.map(packageLabel).join(", "),
-              })}
-            </Text>
-          </Group>
-        )}
-
-        <Box style={{ flex: 1, position: "relative", minHeight: 0 }}>
-          {mode === "merged" ? (
-            sourcesReady ? (
-              <Suspense
-                fallback={<LoadingState message={t("common.loading")} />}
-              >
-                <CodeEditor
-                  value={mergedContent}
-                  language="my-latex"
-                  beforeMount={configureLatexMonaco}
-                  theme={editorTheme}
-                  options={{
-                    readOnly: true,
-                    minimap: { enabled: false },
-                    lineNumbers: "on",
-                    scrollBeyondLastLine: false,
-                    wordWrap: "on",
-                    fontSize: 11,
-                  }}
-                />
-              </Suspense>
-            ) : (
-              <LoadingState message={t("common.loading")} />
-            )
-          ) : selectedItem && mode === "code" ? (
-            codeError ? (
-              <EmptyState message={codeError} />
-            ) : codeContent === null ? (
-              <LoadingState message={t("common.loading")} />
-            ) : (
-              <Suspense
-                fallback={<LoadingState message={t("common.loading")} />}
-              >
-                <CodeEditor
-                  value={codeContent}
-                  language="my-latex"
-                  beforeMount={configureLatexMonaco}
-                  theme={editorTheme}
-                  options={{
-                    readOnly: true,
-                    minimap: { enabled: false },
-                    lineNumbers: "on",
-                    scrollBeyondLastLine: false,
-                    wordWrap: "on",
-                    fontSize: 11,
-                  }}
-                />
-              </Suspense>
-            )
-          ) : selectedItem && mode === "pdf" ? (
-            <PdfPreview item={selectedItem} />
-          ) : null}
-        </Box>
-      </Box>
-
-      <BasketSetsModal
-        opened={setsOpen}
-        onClose={() => setSetsOpen(false)}
-      />
-    </Box>
-  );
-};
+  const listOnly = (compact || narrow) && showList;
+  return <div ref={panel} tabIndex={-1} data-autofocus className={styles.panel}
+    onKeyDown={e => {
+      if (e.target !== e.currentTarget || e.ctrlKey || e.metaKey || e.altKey || !selected) return;
+      switch (e.key.toLowerCase()) {
+        case "arrowup": navigate(-1); break;
+        case "arrowdown": navigate(1); break;
+        case "enter": if (canAdd && !e.repeat) basket.toggle(visible); break;
+        case "s": if (solution) { setSide("b"); setMode(mode === "solution" ? "pdf" : "solution"); } break;
+        case "c": setSide("b"); setMode(mode === "code" ? "pdf" : "code"); break;
+        default: return;
+      }
+      e.preventDefault();
+    }}>
+    <div className={styles.tools}>
+      <Button size="compact-sm" variant="default" onClick={() => setShowList(!showList)} aria-pressed={showList}>
+        {listOnly ? t("database.basket.preview") : t(rows ? "database.basket.results" : "database.basket.order")}
+      </Button>
+      {compact && readerEnabled && <Button size="compact-sm" variant="light" onClick={() => setExpanded(true)}>{t("database.basket.organize")}</Button>}
+      {!rows && <Button size="compact-sm" variant="subtle" onClick={() => setSetsOpen(true)}>{t("database.basket.sets.open")}</Button>}
+      {!compact && !rows && <BatchCompile items={items} onBuilt={path => setVersions(prev => ({ ...prev, [path]: (prev[path] ?? 0) + 1 }))}/>}
+      {basket.previous && <Button size="compact-sm" variant="subtle" onClick={basket.undo}>{t("database.basket.undo")}</Button>}
+      {selected && !listOnly && <>
+        <Button size="compact-sm" variant="default" disabled={!neighbor(-1)} onClick={() => navigate(-1)}>{t("database.basket.prev")}</Button>
+        <Text size="sm" aria-live="polite">{comparing && "B · "}{index + 1} / {items.length}</Text>
+        <Button size="compact-sm" variant="default" disabled={!neighbor(1)} onClick={() => navigate(1)}>{t("database.basket.next")}</Button>
+      </>}
+    </div>
+    {!selected ? <Text p="md">{t("database.basket.empty")}</Text> :
+    <div className={styles.main}>
+      {showList && <div ref={listRef} data-basket-list className={listOnly ? styles.only : styles.list}>
+        {items.map((item, i) => <OrderRow key={item.id} item={item} index={i} choose={choose}
+          active={index === i} pinned={item.id === pin?.id} editable={!rows} last={i === items.length - 1}/>)}
+      </div>}
+      {!listOnly && <div className={styles.reader}>
+        <div className={styles.tools}>
+          {(["pdf", "code", "solution", "merged"] as const).map(value =>
+            (value === "merged" && (rows || pin)) || (value === "solution" && !solution) ? null :
+            <Button size="compact-sm" variant={mode === value ? "light" : "subtle"}
+              aria-pressed={mode === value} key={value} onClick={() => { setSide("b"); setMode(value); }}>
+              {t(`database.basket.${value === "solution" ? "solutions" : value}`)}
+            </Button>)}
+          {!compact && <Button size="compact-sm" variant="default" disabled={items.length < 2 && !pin} onClick={compare}>
+            {t(pin ? "database.basket.unpin" : "database.basket.compare")}</Button>}
+          {rows && <Button size="compact-sm" disabled={!canAdd} title={!canAdd ? t("database.basket.notTex") : undefined}
+            onClick={() => basket.toggle(visible)}>{t(inBasket ? "database.basket.remove" : "database.basket.append")}</Button>}
+          {!rows && visible === selected && <label className={styles.position}>{t("database.basket.position")}
+            <input type="number" key={`${selected.id}-${index}`} defaultValue={index + 1} min={1} max={items.length}
+              onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); }}
+              onBlur={e => {
+                if (e.currentTarget.validity.valid) basket.move(selected.id, e.currentTarget.valueAsNumber - index - 1);
+                e.currentTarget.value = String(index + 1);
+              }}/>
+          </label>}
+        </div>
+        {pin && <Group gap="xs" p={6}>
+          <div className={styles.pair}>
+            {comparisonPicker("a", pin, selected)}
+            {comparisonPicker("b", selected, pin)}
+          </div>
+          {!narrow && <Checkbox size="xs" checked={sync} onChange={e => setSync(e.currentTarget.checked)} label={t("database.basket.sync")}/>}
+          {pinnedIndex >= 0 && visible === selected && !inBasket && canAdd &&
+            <Button size="compact-sm" variant="light" onClick={() => {
+              const next = [...basket.items];
+              next[pinnedIndex] = selected;
+              basket.replace(next);
+            }}>{t("database.basket.replaceAt", { index: pinnedIndex + 1 })}</Button>}
+        </Group>}
+        {mode === "merged" ? <><Text size="xs" p="xs">{t("database.basket.raw")}</Text><CodePreview items={items}/></> :
+          <div className={styles.main}>
+            {pin && (!narrow || side === "a") && preview(pin, true)}
+            {(!comparing || !narrow || side === "b") && preview(selected, false)}
+          </div>}
+      </div>}
+    </div>}
+    {setsOpen && <BasketSetsModal opened onClose={() => setSetsOpen(false)}/>}
+    {expanded && <BasketWorkspace initialId={selectedId} onClose={() => setExpanded(false)}/>}
+  </div>;
+}

@@ -18,6 +18,7 @@ import {
 } from "@mantine/core";
 import { Notifications, notifications } from "@mantine/notifications";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { readTextFile } from "@tauri-apps/plugin-fs";
 import { debounce, throttle } from "lodash";
 import { ScrollArea, Code, Button } from "@mantine/core";
@@ -67,7 +68,6 @@ import { useSolutionNavigation } from "./components/workspace/useSolutionNavigat
 import type { SolutionSession } from "./components/workspace/SolutionEditor";
 import { PackageStudioWorkspace } from "./components/packages/PackageStudioEntries";
 import type { StudioHost, StudioSession } from "./components/packages/studioDocument";
-import { portableSetup } from "./services/fragmentRequirements";
 import { executeStudioEdits } from "./services/studioEditor";
 import { markPerf } from "./services/perfMarks";
 import { registerAppCommands } from "./services/appCommandRegistry";
@@ -114,6 +114,7 @@ import { useBibliographyWorkspaceStore } from "./stores/bibliographyWorkspaceSto
 import { resetKindFilterPreference } from "./config/columnConfig";
 import { getShortcutFromEvent } from "./utils/ShortcutUtils";
 import i18n from "./i18n";
+import { basketDestination, draftDestination } from "./services/basketEditor";
 
 import { TexlabLspClient } from "./services/lspClient";
 import {
@@ -482,6 +483,12 @@ export default function App() {
       if (!tabs.some(tab => tab.id === id)) studioSessions.current.delete(id);
     }
   }, [tabs]);
+  useEffect(() => {
+    // A pending insertion belongs to this visit to Studio.
+    for (const [id, session] of studioSessions.current) {
+      if (activeView !== "package-studio" || activeTabId !== id) delete session.drafts.basket;
+    }
+  }, [activeTabId, activeView]);
   const setActiveTab = useTabsStore((state) => state.setActiveTab);
   const openTab = useTabsStore((state) => state.openTab);
   const closeTabStore = useTabsStore((state) => state.closeTab);
@@ -538,14 +545,19 @@ export default function App() {
 
   // --- Database Panel State ---
   const [showDatabasePanel, setShowDatabasePanel] = useState(false);
+  const [databasePanelMounted, setDatabasePanelMounted] = useState(false);
   const [databasePanelPosition, setDatabasePanelPosition] = useState<
     "bottom" | "left"
   >("bottom");
+  useEffect(() => {
+    if (showDatabasePanel) setDatabasePanelMounted(true);
+  }, [showDatabasePanel]);
 
   // --- Right Sidebar (ResourceInspector) State ---
   const [showRightSidebar, setShowRightSidebar] = useState(() =>
     useSettingsStore.getState().settings.pdfViewer.showByDefault,
   );
+  const rightPanelContentMountedRef = useRef(false);
   const [basketPreviewRequest, setBasketPreviewRequest] = useState(0);
   const [inspectorPdfSlot, setInspectorPdfSlot] = useState<HTMLDivElement | null>(null);
   const [workspacePdfSlot, setWorkspacePdfSlot] = useState<HTMLDivElement | null>(null);
@@ -704,6 +716,8 @@ export default function App() {
     ? draftSession : null;
   const draftActive = draft && workspace.visible.includes("solution") &&
     (!sourceFocused || !workspace.visible.includes("source")) ? draft : null;
+  const insertionBlocked = useRef(false);
+  insertionBlocked.current = Boolean(draftActive || sourceLocked);
   useEffect(() => {
     setSourceFocused(false);
     if (!draft) return;
@@ -1627,6 +1641,8 @@ export default function App() {
   const parkedPreambleInspector =
     activeView === "preambles" && Boolean(preambleRequest?.resourceId) && inspectorOpen &&
     (preambleOrigin.current?.view === "editor" || preambleOrigin.current?.view === "database");
+  const rightPanelVisible = showRightPanel || parkedPreambleInspector;
+  if (rightPanelVisible) rightPanelContentMountedRef.current = true;
 
   // --- Sync projectData to projectStore for DatabaseSidebar ---
   const setProjectDataToStore = useProjectStore(
@@ -2470,107 +2486,57 @@ export default function App() {
     }
   }, [commandEditor]);
 
-  /**
-   * Reads every basket file and inserts all of them with one `executeEdits`
-   * call, so the user can undo the whole batch with one Ctrl+Z.
-   */
+  const insertionEditor = useCallback((view: "editor" | "package-studio") => {
+    const visible = view === "editor" ? editorSurfaceActiveRef.current : activeViewRef.current === view;
+    return visible && !insertionBlocked.current ? editorRef.current : null;
+  }, []);
+
   const handleAddBasketToDocument = useCallback(
     async (items: InsertBasketItem[]) => {
-      if (!editorRef.current || items.length === 0) return;
-      const target = useTabsStore.getState().activeTabId;
-      const source = editorRef.current.getValue();
-      const parts: string[] = [];
-      const { resolveDocument, bodyRange } = await import("./components/packages/studioDocument");
-      const { analyzeLatexPackages } = await import("./services/packageStudioService");
-      const requirements: ReturnType<typeof portableSetup>["requirements"] = [];
-      const dependencies: ReturnType<typeof portableSetup>["blocks"] = [];
-      const inserted: string[] = [];
-      const failed: string[] = [];
-      for (const item of items) {
-        try {
-          const text = await readTextFile(item.path);
-          // A full document would bring its own preamble and \end{document}.
-          // Insert only its body so the target document stays valid.
-          const context = await resolveDocument({
-            defaultEngine: resolveLatexEngine(settings.texEngine).command,
-            defaultPreamble: settings.compilation.defaultFilePreamble || "auto",
-          }, item.path, text, false);
-          const range = bodyRange(context, text);
-          if (!range) throw new Error("Missing document body");
-          const body = text.slice(...range).trim();
-          if (!body || /^\s*\\(?:usepackage|RequirePackage|documentclass|usetikzlibrary)\b/m.test(body)) {
-            throw new Error("Expected a reusable LaTeX body");
-          }
-          const row = useDatabaseStore.getState().allLoadedResources.find(r => r.id === item.id);
-          const kind = item.kind ?? row?.kind;
-          const typed = kind === "table" || kind === "figure"
-            ? await invoke<{ requiredPackages?: string[] } | null>("load_typed_metadata_cmd",
-              { resourceId: item.id, resourceType: kind }).catch(() => null) : null;
-          const setup = portableSetup(body, context.preamble, await analyzeLatexPackages(context.preamble, 1),
-            [...(typed?.requiredPackages ?? []), ...(Array.isArray(row?.metadata?.requiredPackages) ? row.metadata.requiredPackages : [])]);
-          requirements.push(...setup.requirements);
-          dependencies.push(...setup.blocks);
-          inserted.push(item.id);
-          parts.push(`% Inserted from: ${(item.title || item.path).replace(/[\r\n]/g, " ")}\n${body}`);
-        } catch (error) {
-          console.error("Failed to read file for insert:", item.path, error);
-          failed.push(item.title || item.path);
-        }
-      }
-
-      if (parts.length === 0) {
-        notifications.show({
-          title: "Insert failed",
-          message: "Could not read the selected files from the disk.",
-          color: "red",
-        });
-        return;
-      }
-
-      if (!target || target !== useTabsStore.getState().activeTabId || source !== editorRef.current?.getValue()) {
-        notifications.show({ color: "yellow", message: "The target changed. Insert the basket again." });
-        return;
-      }
-      const code = `${parts.join("\n\n")}\n`;
-      if (requirements.length && !draftActive && !sourceLocked) {
-        const session = studioSessions.current.get(target) ?? { drafts: {} } as StudioSession;
-        const request = { items: inserted };
-        session.drafts.basket = {
-          fields: new Map([["request", request]]), included: true, dependencies,
-          generated: { request, output: { code, requirements, warnings: [] } },
-        };
+      const editor = insertionEditor("editor");
+      const destination = editor && basketDestination(editor, items);
+      if (!destination || destination.target !== activeTabId) throw Error(i18n.t("database.basket.targetChanged"));
+      const { quickInsert } = await import("./services/quickInsert");
+      return quickInsert(destination, items, {
+        defaultEngine: resolveLatexEngine(settings.texEngine).command,
+        defaultPreamble: settings.compilation.defaultFilePreamble || "auto",
+      }, insertionEditor, (target, basket) => {
+        const session: StudioSession = studioSessions.current.get(target) ?? { drafts: {} };
+        session.drafts.basket = basket;
         studioSessions.current.set(target, session);
         handleOpenPackageStudioBuilder("tables");
-      } else {
-        handleInsertSnippet(code);
-        inserted.forEach(id => useInsertBasketStore.getState().remove(id));
-      }
-
-      if (failed.length > 0) {
-        notifications.show({
-          title: "Some files were not inserted",
-          message: failed.join(", "),
-          color: "yellow",
-        });
-      }
+      });
     },
-    [handleInsertSnippet, handleOpenPackageStudioBuilder, draftActive, sourceLocked, settings.texEngine, settings.compilation.defaultFilePreamble],
+    [activeTabId, handleOpenPackageStudioBuilder, insertionEditor, settings.texEngine, settings.compilation.defaultFilePreamble],
   );
+
+  const captureDraftTarget = useCallback(() => {
+    const editor = insertionEditor("editor");
+    if (!editor || !studioSelection.current) return;
+    return draftDestination(editor, studioSelection.current, () => insertionEditor("editor"));
+  }, [insertionEditor]);
 
   const handleOpenBasketPreview = useCallback(() => {
     setInspectorOpen(true);
     setBasketPreviewRequest((request) => request + 1);
   }, [setInspectorOpen]);
 
-  // The basket belongs to one target document. Drop it when the target
-  // changes, so files never go into the wrong document.
-  const previousInsertTargetRef = useRef<string | null>(null);
+  // Selections belong to the database. A changed destination requires confirmation at insert time.
   useEffect(() => {
-    const previousTarget = previousInsertTargetRef.current;
-    if (previousTarget === activeTabId) return;
-    if (previousTarget !== null) useInsertBasketStore.getState().clear();
-    previousInsertTargetRef.current = activeTabId;
-  }, [activeTabId]);
+    let active = true;
+    let revision = 0;
+    const restore = async () => {
+      const request = ++revision;
+      const path = await invoke<string>("get_db_path").catch(() => "");
+      if (active && request === revision) useInsertBasketStore.getState().restore(path);
+    };
+    const subscription = listen("datatex:database-changed", restore).catch(() => undefined);
+    void subscription.then(() => { if (active) void restore(); });
+    return () => {
+      active = false;
+      void subscription.then(unlisten => unlisten?.());
+    };
+  }, []);
 
   const checkStudioSource = useCallback<StudioHost["check"]>((path, source, external) => {
     const state = useTabsStore.getState();
@@ -4358,15 +4324,17 @@ export default function App() {
                   <EditorDatabaseLayout
                     parked={editorParked}
                     position={databasePanelPosition}
+                    open={showDatabasePanel}
                     onResizeWidth={startResizeDatabase}
                     onResizeHeight={startResizeDatabaseHeight}
-                    database={showDatabasePanel && (
+                    database={databasePanelMounted && (
                       <Suspense fallback={<ViewLoadingFallback />}>
                         <DatabaseView
                           onOpenFile={handleOpenFileFromTable}
                           onOpenSolution={openSolution}
-                          insertTargetTitle={activeTab?.title}
+                          insertTargetTitle={activeTab?.type === "editor" ? activeTab.title : undefined}
                           onAddToDocument={handleAddBasketToDocument}
+                          captureDraftTarget={captureDraftTarget}
                           onPreviewBasket={handleOpenBasketPreview}
                           onOpenBibliography={(tagName) => {
                             useBibliographyWorkspaceStore
@@ -4375,7 +4343,7 @@ export default function App() {
                             setActiveActivity("bibliography");
                             applyActiveView("bibliography-workspace");
                           }}
-                          canInsert={Boolean(activeTab && (
+                          canInsert={Boolean(activeTab?.type === "editor" && !draftActive && !sourceLocked && (
                             useDatabaseStore.getState().allLoadedResources.find(
                               (r) => r.path === activeTab.id || r.id === activeTab.id,
                             )?.kind === "document" ||
@@ -4471,9 +4439,9 @@ export default function App() {
               </Box>
 
               {/* 3. RIGHT PANEL (PDF / Inspectors / Gallery) */}
-              {(showRightPanel || parkedPreambleInspector) && activeView !== "bibliography-workspace" && (
+              {activeView !== "bibliography-workspace" && (
                 <>
-                  {!parkedPreambleInspector && (
+                  {showRightPanel && !parkedPreambleInspector && (
                     <ResizerHandle
                       orientation={splitViewVertical ? "horizontal" : "vertical"}
                       onPointerDown={
@@ -4485,22 +4453,35 @@ export default function App() {
                   )}
                   <Box
                     className="right-panel"
+                    data-open={
+                      showRightPanel || parkedPreambleInspector
+                        ? "true"
+                        : "false"
+                    }
+                    aria-hidden={!showRightPanel && !parkedPreambleInspector}
+                    inert={!showRightPanel && !parkedPreambleInspector}
                     style={{
-                      height: splitViewVertical
-                        ? "var(--right-panel-height)"
-                        : "100%",
-                      borderLeft: splitViewVertical
-                        ? undefined
-                        : "1px solid var(--mantine-color-default-border)",
-                      borderTop: splitViewVertical
-                        ? "1px solid var(--mantine-color-default-border)"
-                        : undefined,
+                      height:
+                        showRightPanel || parkedPreambleInspector
+                          ? splitViewVertical
+                            ? "var(--right-panel-height)"
+                            : "100%"
+                          : undefined,
+                      borderLeft:
+                        showRightPanel && !parkedPreambleInspector && !splitViewVertical
+                          ? "1px solid var(--mantine-color-default-border)"
+                          : undefined,
+                      borderTop:
+                        showRightPanel && !parkedPreambleInspector && splitViewVertical
+                          ? "1px solid var(--mantine-color-default-border)"
+                          : undefined,
                       backgroundColor: "var(--app-panel-bg)",
                       display: parkedPreambleInspector ? "none" : "flex",
                       flexDirection: "column",
                       overflow: "hidden",
                     }}
                   >
+                    {rightPanelContentMountedRef.current && (
                     <Box className="right-panel__content">
                       <Suspense fallback={<ViewLoadingFallback />}>
                       {activeView === "wizard-table" ||
@@ -4632,6 +4613,7 @@ export default function App() {
                       )}
                       </Suspense>
                     </Box>
+                    )}
                   </Box>
                 </>
               )}

@@ -1,0 +1,961 @@
+//! Read-only preparation of a specific draft revision. No TeX execution or writes.
+pub(crate) mod output;
+#[cfg(test)]
+mod tests;
+mod tex;
+
+use super::{identifier, load, message, project, validate_nodes, INVALID};
+use crate::{
+    bibliography::parser::parse_bibliography,
+    history::hash_content,
+    is_tex_path,
+    package_studio::{analyze_latex_packages, document_bounds, PackageDeclarationKind},
+    preambles, AppState,
+};
+use serde::Serialize;
+use serde_json::{json, Value};
+use sqlx::SqlitePool;
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    fs,
+    io::Read,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+use tauri::State;
+
+#[derive(Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Composition {
+    blocked: bool,
+    fingerprint: String,
+    #[serde(skip)]
+    files: BTreeMap<PathBuf, Arc<str>>,
+    #[serde(skip)]
+    required: BTreeMap<String, Vec<String>>,
+    #[serde(skip)]
+    preamble_owner: String,
+    revision: i64,
+    engine: String,
+    preamble: String,
+    preamble_path: Option<PathBuf>,
+    parts: Vec<Part>,
+    packages: BTreeMap<String, Vec<String>>,
+    definitions: BTreeMap<String, String>,
+    dependencies: Vec<Dependency>,
+    labels: BTreeMap<String, Origin>,
+    references: Vec<Use>,
+    citations: Vec<Use>,
+    diagnostics: Vec<Issue>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Part {
+    node_id: String,
+    path: Option<PathBuf>,
+    body: String,
+    body_line: usize,
+    preamble: String,
+    preamble_path: Option<PathBuf>,
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct Origin {
+    node_id: String,
+    path: Option<PathBuf>,
+    line: usize,
+}
+
+impl Origin {
+    fn at(&self, line: usize) -> Self {
+        Self {
+            line: self.line + line.saturating_sub(1),
+            ..self.clone()
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct Use {
+    origin: Origin,
+    name: String,
+}
+
+#[derive(Serialize)]
+struct Dependency {
+    origin: Origin,
+    kind: &'static str,
+    argument: String,
+    path: PathBuf,
+}
+
+#[derive(Serialize)]
+struct Issue {
+    origin: Origin,
+    code: &'static str,
+    detail: String,
+}
+
+#[derive(sqlx::FromRow)]
+struct Resource {
+    id: String,
+    path: String,
+    kind: String,
+    folder: Option<String>,
+    preamble: Option<String>,
+    engine: Option<String>,
+    packages: Value,
+    metadata: Option<Value>,
+}
+
+impl Resource {
+    fn package_names(&self) -> impl Iterator<Item = &str> {
+        [
+            Some(&self.packages),
+            self.metadata
+                .as_ref()
+                .and_then(|m| m.get("requiredPackages")),
+        ]
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_array)
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(|name| name.trim_end_matches(".sty"))
+    }
+}
+
+async fn resources(
+    pool: &SqlitePool,
+    ids: &HashSet<String>,
+) -> Result<HashMap<String, Resource>, String> {
+    let rows = sqlx::query_as::<_, Resource>(
+        "SELECT r.id, r.path, r.type AS kind, c.path AS folder, r.metadata,
+         COALESCE(NULLIF(TRIM(json_extract(r.metadata,'$.preambleId')), ''),
+                  NULLIF(TRIM(json_extract(r.metadata,'$.preamble')), ''),
+                  f.preamble_id, d.preamble_id, g.preamble_id) AS preamble,
+         COALESCE(json_extract(r.metadata,'$.buildCommand'), f.build_command, d.build_command, g.build_command) AS engine,
+         (SELECT json_group_array(package_id) FROM (
+            SELECT package_id FROM resource_file_packages WHERE resource_id=r.id
+            UNION SELECT package_id FROM resource_table_packages WHERE resource_id=r.id
+            UNION SELECT package_id FROM resource_figure_packages WHERE resource_id=r.id
+         )) AS packages
+         FROM resources r LEFT JOIN collections c ON c.name=r.collection
+         LEFT JOIN resource_files f ON r.id=f.resource_id
+         LEFT JOIN resource_documents d ON r.id=d.resource_id
+         LEFT JOIN resource_figures g ON r.id=g.resource_id
+         WHERE r.id IN (SELECT value FROM json_each(?))",
+    )
+    .bind(json!(ids))
+    .fetch_all(pool)
+    .await
+    .map_err(message)?;
+    Ok(rows.into_iter().map(|row| (row.id.clone(), row)).collect())
+}
+
+#[tauri::command]
+pub(crate) async fn compose_draft_cmd(
+    state: State<'_, AppState>,
+    scope: String,
+    id: String,
+    revision: i64,
+    default_engine: String,
+    default_preamble: String,
+) -> Result<Composition, String> {
+    checked_plan(
+        &state,
+        &scope,
+        &id,
+        revision,
+        &default_engine,
+        &default_preamble,
+    )
+    .await
+}
+
+async fn checked_plan(
+    state: &AppState,
+    scope: &str,
+    id: &str,
+    revision: i64,
+    default_engine: &str,
+    default_preamble: &str,
+) -> Result<Composition, String> {
+    let pool = project(state, scope).await?;
+    let payload = load(&pool, id, None).await?;
+    let mut draft: Value = serde_json::from_str(&payload).map_err(|_| INVALID)?;
+    if draft["revision"] != revision || draft["id"] != id {
+        return Err("draft_conflict".into());
+    }
+    let mut refs = vec![];
+    validate_nodes(&mut draft["root"], scope, &mut HashSet::new(), &mut refs)?;
+    let plan = prepare(&pool, draft, default_engine, default_preamble).await?;
+    project(state, scope).await?;
+    if load(&pool, id, None).await? != payload {
+        return Err("draft_conflict".into());
+    }
+    Ok(plan)
+}
+
+fn visible<'a>(nodes: &'a Value, result: &mut Vec<&'a Value>) {
+    for node in nodes.as_array().into_iter().flatten() {
+        if node["visible"] == true {
+            result.push(node);
+            visible(&node["children"], result);
+        }
+    }
+}
+
+async fn prepare(
+    pool: &SqlitePool,
+    draft: Value,
+    default_engine: &str,
+    default_preamble: &str,
+) -> Result<Composition, String> {
+    if draft["schemaVersion"] != 1 {
+        return Err(INVALID.into());
+    }
+    let mut nodes = Vec::new();
+    visible(&draft["root"], &mut nodes);
+    let ids = nodes
+        .iter()
+        .filter_map(|n| n["resource"]["id"].as_str().map(str::to_owned))
+        .collect();
+    let mut library = resources(pool, &ids).await?;
+    let selected = identifier(&draft["preamble"])?;
+    let mut preambles: HashSet<_> = library
+        .values()
+        .filter_map(|row| row.preamble.clone())
+        .collect();
+    preambles.extend([selected.to_owned(), default_preamble.to_owned()]);
+    preambles.retain(|id| id != "auto" && !id.starts_with("builtin:"));
+    if !preambles.is_empty() {
+        library.extend(resources(pool, &preambles).await?);
+    }
+    let defaults = (default_engine.to_owned(), default_preamble.to_owned());
+    tokio::task::spawn_blocking(move || analyze(&draft, &library, &defaults.0, &defaults.1))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[derive(Default)]
+struct Analyzer {
+    plan: Composition,
+    stack: Vec<PathBuf>,
+    images: Vec<PathBuf>,
+    bibliography: HashSet<String>,
+    bib_files: HashSet<PathBuf>,
+    class: Option<String>,
+    class_count: usize,
+    engine_hint: Option<(String, Origin)>,
+    native: Option<Origin>,
+    bytes: usize,
+    visits: usize,
+}
+
+fn engine_name(value: &str) -> Option<&str> {
+    let file = value.rsplit(['/', '\\']).next()?.trim_end_matches(".exe");
+    matches!(file, "xelatex" | "lualatex" | "pdflatex").then_some(file)
+}
+
+fn analyze(
+    draft: &Value,
+    library: &HashMap<String, Resource>,
+    default_engine: &str,
+    default_pre: &str,
+) -> Result<Composition, String> {
+    let mut a = Analyzer::default();
+    a.plan.revision = super::counter(&draft["revision"])?;
+    let mut nodes = vec![];
+    visible(&draft["root"], &mut nodes);
+    let document = Origin {
+        node_id: String::new(),
+        path: None,
+        line: 1,
+    };
+    let selected = identifier(&draft["preamble"])?;
+    let mut builtins = vec![];
+    if selected != "auto" {
+        if selected.starts_with("builtin:") {
+            if let Some(template) = preambles::get(selected) {
+                a.scan(&document, template, None, true);
+            } else {
+                a.issue(&document, "missing", selected);
+            }
+        } else if let Some((text, path)) = a.external(selected, library, &document) {
+            a.plan.preamble = text;
+            a.plan.preamble_path = Some(path);
+        }
+    }
+    let document_images = a.images.clone();
+    for node in nodes {
+        let row = node["resource"]["id"]
+            .as_str()
+            .and_then(|id| library.get(id));
+        let mut origin = Origin {
+            node_id: identifier(&node["nodeId"])?.into(),
+            path: None,
+            line: 1,
+        };
+        let local = node["latex"].as_str();
+        let mut root = None;
+        if let Some(row) = row {
+            origin.path = Some(PathBuf::from(&row.path));
+            root = allowed_root(row);
+            if let Some(engine) = row.engine.as_deref().and_then(engine_name) {
+                a.hint(&origin, engine);
+            }
+            for name in row.package_names() {
+                a.package(&origin, name, &[]);
+            }
+        }
+        let text: Arc<str> = if let Some(text) = local {
+            Arc::from(text)
+        } else if let Some(row) = row.filter(|r| is_tex_path(&r.path)) {
+            let Some(source) = a.read(&origin, Path::new(&row.path)) else {
+                continue;
+            };
+            if node["resource"]["snapshotId"]
+                .as_str()
+                .is_some_and(|hash| hash_content(&source) != hash)
+            {
+                a.issue(&origin, "changed", &row.path);
+            }
+            source
+        } else if let Some(reference) = node.get("resource") {
+            a.issue(
+                &origin,
+                "missing",
+                reference["path"].as_str().unwrap_or_default(),
+            );
+            continue;
+        } else {
+            match node["kind"].as_str() {
+                Some("pageBreak") => Arc::from("\\newpage"),
+                Some("section" | "subsection") => Arc::from(format!(
+                    "\\{}{}{{{}}}",
+                    identifier(&node["kind"])?,
+                    if node["numbered"] == true { "" } else { "*" },
+                    node["title"].as_str().unwrap_or_default()
+                )),
+                _ => {
+                    a.issue(&origin, "empty", "");
+                    continue;
+                }
+            }
+        };
+        if let Some(engine) = tex::program(&text) {
+            a.hint(&origin, engine);
+        }
+        let masked = tex::masked(&text);
+        let bounds = match document_bounds(&masked) {
+            Ok(range) => range,
+            Err(error) => {
+                let offset = error
+                    .split("byte ")
+                    .nth(1)
+                    .and_then(|s| s.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok())
+                    .unwrap_or(0);
+                a.issue(&origin.at(line_at(&text, offset)), "malformed", error);
+                continue;
+            }
+        };
+        let (before, start, end) =
+            bounds.map_or((0, 0, text.len()), |[pre, from, to]| (pre, from, to));
+        let mut preamble = text[..before].to_owned();
+        let mut preamble_path = if bounds.is_some() {
+            origin.path.clone()
+        } else {
+            None
+        };
+        a.images.clone_from(&document_images);
+        if bounds.is_none() && (row.is_some() || local.is_some()) {
+            let assigned = preambles::external_selection(
+                row.and_then(|r| r.preamble.clone()),
+                (selected == "auto").then(|| default_pre.into()),
+                row.map_or("file", |r| &r.kind),
+                false,
+            );
+            if let Some(id) = assigned {
+                if id.starts_with("builtin:") {
+                    builtins.push((a.plan.parts.len(), id, origin.clone()));
+                } else if let Some((content, path)) = a.external(&id, library, &origin) {
+                    preamble = content;
+                    preamble_path = Some(path);
+                }
+            }
+        }
+        if let Some(path) = origin.path.as_ref().and_then(|p| p.canonicalize().ok()) {
+            a.stack.push(path);
+        }
+        if bounds.is_some() {
+            let previous = a.class_count;
+            a.scan(&origin, &text[..before], root.as_deref(), true);
+            if a.class_count != previous + 1 {
+                a.issue(&origin, "malformed", "\\documentclass");
+            }
+        }
+        if selected == "auto"
+            && builtins.is_empty()
+            && a.plan.preamble.is_empty()
+            && !preamble.trim().is_empty()
+        {
+            a.plan.preamble.clone_from(&preamble);
+            a.plan.preamble_path.clone_from(&preamble_path);
+            a.plan.preamble_owner.clone_from(&origin.node_id);
+        }
+        let body_line = line_at(&text, start);
+        let body = &text[start..end];
+        if body.trim().is_empty() {
+            a.issue(&origin.at(body_line), "empty", "");
+        }
+        a.scan(&origin.at(body_line), body, root.as_deref(), false);
+        a.stack.clear();
+        a.plan.parts.push(Part {
+            node_id: origin.node_id,
+            path: origin.path,
+            body: body.to_owned(),
+            body_line,
+            preamble,
+            preamble_path,
+        });
+    }
+    let engine = identifier(&draft["engine"])?;
+    let mut chosen = a
+        .engine_hint
+        .as_ref()
+        .map_or(default_engine, |(name, _)| name.as_str());
+    if engine != "auto" {
+        chosen = engine;
+    } else if a.native.is_some() && chosen == "pdflatex" {
+        chosen = "xelatex";
+    }
+    a.plan.engine = engine_name(chosen).ok_or(INVALID)?.to_string();
+    if let Some((hint, origin)) = a.engine_hint.take() {
+        if hint != a.plan.engine {
+            a.issue(&origin, "engine", format!("{hint} / {}", a.plan.engine));
+        }
+    }
+    if let Some(template) = preambles::get(selected) {
+        a.plan.preamble = preambles::with_engine(template, &a.plan.engine);
+        a.scan(
+            &document,
+            preambles::engine_block(&a.plan.engine),
+            None,
+            true,
+        );
+    }
+    for (index, id, owner) in builtins {
+        let Some(template) = preambles::get(&id) else {
+            a.issue(&owner, "missing", id);
+            continue;
+        };
+        let content = preambles::with_engine(template, &a.plan.engine);
+        a.scan(
+            &Origin {
+                path: None,
+                ..owner
+            },
+            &content,
+            None,
+            true,
+        );
+        a.plan.parts[index].preamble.clone_from(&content);
+        if a.plan.preamble.is_empty() && selected == "auto" {
+            a.plan.preamble = content;
+        }
+    }
+    if a.plan.engine == "pdflatex" {
+        if let Some(origin) = a.native.take() {
+            a.issue(&origin, "engine", "fontspec / pdflatex");
+        }
+    }
+    // Optional packages in the automatic fallback must not leak into an existing editor.
+    a.plan.required.clone_from(&a.plan.packages);
+    if a.plan.preamble.is_empty() {
+        let content = preambles::auto_fragment_preamble(&a.plan.engine);
+        a.scan(&document, &content, None, true);
+        a.plan.preamble = content;
+    }
+    for reference in a
+        .plan
+        .references
+        .iter()
+        .filter(|r| !a.plan.labels.contains_key(&r.name))
+    {
+        a.plan.diagnostics.push(Issue {
+            origin: reference.origin.clone(),
+            code: "reference",
+            detail: reference.name.clone(),
+        });
+    }
+    for cite in a
+        .plan
+        .citations
+        .iter()
+        .filter(|c| !a.bibliography.contains(&c.name))
+    {
+        a.plan.diagnostics.push(Issue {
+            origin: cite.origin.clone(),
+            code: "citation",
+            detail: cite.name.clone(),
+        });
+    }
+    use sha2::{Digest, Sha256};
+    a.plan.blocked = a.plan.parts.is_empty()
+        || a.plan.diagnostics.iter().any(|d| {
+            !matches!(
+                d.code,
+                "changed" | "class" | "label" | "reference" | "citation" | "bibKey"
+            )
+        });
+    let mut digest = Sha256::new();
+    serde_json::to_writer(&mut digest, &a.plan).map_err(|e| e.to_string())?;
+    for text in a.plan.files.values() {
+        digest.update(hash_content(text));
+    }
+    // Images aren't parsed as text. Track changes without loading large binaries.
+    for image in a.plan.dependencies.iter().filter(|d| d.kind == "image") {
+        let metadata = image.path.metadata().map_err(|_| "draft_sources_changed")?;
+        digest.update(metadata.len().to_le_bytes());
+        if let Ok(time) = metadata.modified() {
+            serde_json::to_writer(&mut digest, &time).map_err(|e| e.to_string())?;
+        }
+    }
+    a.plan.fingerprint = format!("{:x}", digest.finalize());
+    Ok(a.plan)
+}
+
+fn line_at(text: &str, offset: usize) -> usize {
+    1 + text.bytes().take(offset).filter(|b| *b == b'\n').count()
+}
+
+fn allowed_root(row: &Resource) -> Option<PathBuf> {
+    let parent = Path::new(&row.path).parent()?.canonicalize().ok()?;
+    let root = row
+        .folder
+        .as_ref()
+        .and_then(|f| fs::canonicalize(f).ok())
+        .filter(|root| root.parent().is_some() && parent.starts_with(root))
+        .unwrap_or(parent);
+    root.parent().is_some().then_some(root)
+}
+
+impl Analyzer {
+    fn issue(&mut self, origin: &Origin, code: &'static str, detail: impl Into<String>) {
+        self.plan.diagnostics.push(Issue {
+            origin: origin.clone(),
+            code,
+            detail: detail.into(),
+        });
+    }
+
+    fn hint(&mut self, origin: &Origin, engine: &str) {
+        if let Some((prior, _)) = &self.engine_hint {
+            if prior != engine {
+                self.issue(origin, "engine", format!("{prior} / {engine}"));
+            }
+        } else {
+            self.engine_hint = Some((engine.to_owned(), origin.clone()));
+        }
+    }
+
+    fn package(&mut self, origin: &Origin, name: &str, options: &[String]) {
+        if name.is_empty() {
+            return;
+        }
+        if matches!(name, "fontspec" | "unicode-math" | "polyglossia") {
+            self.native.get_or_insert_with(|| origin.clone());
+        }
+        for (one, two) in [
+            ("color", "xcolor"),
+            ("subfigure", "subcaption"),
+            ("natbib", "biblatex"),
+            ("babel", "polyglossia"),
+        ] {
+            if (name == one && self.plan.packages.contains_key(two))
+                || (name == two && self.plan.packages.contains_key(one))
+            {
+                self.issue(origin, "packages", format!("{one} / {two}"));
+            }
+        }
+        let current = self.plan.packages.entry(name.to_string()).or_default();
+        for option in options {
+            if current.contains(option) {
+                continue;
+            }
+            if let Some(old) = current.iter().find(|old| {
+                old.split('=').next() == option.split('=').next()
+                    || matches!(
+                        (old.as_str(), option.as_str()),
+                        ("draft", "final")
+                            | ("final", "draft")
+                            | ("inline", "display")
+                            | ("display", "inline")
+                    )
+            }) {
+                let detail = format!("{name}: {old} / {option}");
+                self.issue(origin, "packages", detail);
+                return;
+            }
+            current.push(option.clone());
+        }
+    }
+
+    fn read(&mut self, origin: &Origin, path: &Path) -> Option<Arc<str>> {
+        // Account for repeated inputs too: a small include graph can expand exponentially.
+        const LIMIT: usize = 32 * 1024 * 1024;
+        const MAX_FILE: u64 = 4 * 1024 * 1024;
+        if self.bytes > LIMIT {
+            return None;
+        }
+        let text = if let Some(text) = self.plan.files.get(path) {
+            text.clone()
+        } else {
+            let mut text = String::new();
+            if !path.is_file()
+                || fs::File::open(path)
+                    .and_then(|f| f.take(MAX_FILE + 1).read_to_string(&mut text))
+                    .is_err()
+            {
+                self.issue(origin, "missing", path.display().to_string());
+                return None;
+            }
+            if text.len() > MAX_FILE as usize {
+                self.issue(origin, "limit", path.display().to_string());
+                return None;
+            }
+            Arc::<str>::from(text)
+        };
+        self.bytes += text.len();
+        if self.bytes > LIMIT {
+            self.issue(origin, "limit", path.display().to_string());
+            return None;
+        }
+        self.plan.files.insert(path.to_owned(), text.clone());
+        Some(text)
+    }
+
+    fn external(
+        &mut self,
+        id: &str,
+        library: &HashMap<String, Resource>,
+        owner: &Origin,
+    ) -> Option<(String, PathBuf)> {
+        let Some(row) = library
+            .get(id)
+            .filter(|r| r.kind == "preamble" && is_tex_path(&r.path))
+        else {
+            self.issue(owner, "missing", id);
+            return None;
+        };
+        let path = PathBuf::from(&row.path);
+        let origin = Origin {
+            path: Some(path.clone()),
+            line: 1,
+            ..owner.clone()
+        };
+        let text = self.read(&origin, &path)?;
+        let masked = tex::masked(&text);
+        if !matches!(document_bounds(&masked), Ok(None)) || masked.trim().is_empty() {
+            self.issue(&origin, "malformed", id);
+        }
+        self.plan.dependencies.push(Dependency {
+            origin: owner.clone(),
+            kind: "preamble",
+            argument: id.into(),
+            path: path.clone(),
+        });
+        if let Ok(actual) = path.canonicalize() {
+            self.stack.push(actual);
+        }
+        let previous = self.class_count;
+        self.scan(&origin, &text, allowed_root(row).as_deref(), true);
+        if self.class_count != previous + 1 {
+            self.issue(&origin, "malformed", "\\documentclass");
+        }
+        self.stack.clear();
+        Some((text.to_string(), path))
+    }
+
+    fn scan(&mut self, origin: &Origin, text: &str, root: Option<&Path>, preamble: bool) {
+        let masked = tex::masked(text);
+        let analysis = analyze_latex_packages(&masked, 0);
+        for d in analysis.declarations {
+            let loc = origin.at(d.range.start.line);
+            match d.kind {
+                PackageDeclarationKind::DocumentClass => {
+                    if !preamble {
+                        self.issue(&loc, "malformed", d.raw);
+                        continue;
+                    }
+                    self.class_count += 1;
+                    self.local_module(&loc, root, "class", &d.name);
+                    let mut options = d.options;
+                    options.sort();
+                    let class = format!("{}[{}]", d.name, options.join(","));
+                    if self
+                        .class
+                        .as_ref()
+                        .is_some_and(|previous| previous != &class)
+                    {
+                        self.issue(
+                            &loc,
+                            "class",
+                            format!("{} / {class}", self.class.as_deref().unwrap_or_default()),
+                        );
+                    } else {
+                        self.class = Some(class);
+                    }
+                }
+                PackageDeclarationKind::RequirePackage | PackageDeclarationKind::UsePackage => {
+                    if !preamble {
+                        self.issue(&loc, "malformed", &d.raw);
+                    }
+                    self.package(&loc, &d.name, &d.options);
+                    self.local_module(&loc, root, "package", &d.name);
+                }
+                PackageDeclarationKind::TikzLibrary => {
+                    self.package(&loc, "tikz", &[]);
+                    self.plan
+                        .definitions
+                        .insert(format!("tikz:{}", d.name), d.raw);
+                }
+                _ => {}
+            }
+        }
+        for command in tex::commands(&masked, text) {
+            let loc = origin.at(command.line);
+            let value = command.value.trim();
+            let name = command.name;
+            if tex::definition(name) || name == "setmainfont" {
+                let key = if name == "setmainfont" {
+                    self.native.get_or_insert_with(|| loc.clone());
+                    name.into()
+                } else if matches!(name, "definecolor" | "colorlet") {
+                    format!("color:{value}")
+                } else {
+                    value.to_string()
+                };
+                if self
+                    .plan
+                    .definitions
+                    .get(&key)
+                    .is_some_and(|existing| existing != command.code)
+                {
+                    self.issue(&loc, "definition", key);
+                } else {
+                    self.plan.definitions.insert(key, command.code.into());
+                }
+                continue;
+            }
+            match name {
+                "begin" => match value {
+                    "document" => self.issue(&loc, "malformed", command.code),
+                    "tikzpicture" => self.package(&loc, "tikz", &[]),
+                    "align" | "align*" | "cases" | "matrix" | "gather" | "gather*" | "split"
+                    | "pmatrix" => self.package(&loc, "amsmath", &[]),
+                    "tblr" | "longtblr" => self.package(&loc, "tabularray", &[]),
+                    "longtable" | "tabularx" => self.package(&loc, value, &[]),
+                    _ => {}
+                },
+                "graphicspath" => {
+                    if let Some(dir) = origin.path.as_deref().and_then(Path::parent) {
+                        self.images = value
+                            .split('}')
+                            .filter_map(|s| s.trim().strip_prefix('{'))
+                            .map(|s| dir.join(s))
+                            .collect();
+                    }
+                }
+                "input" | "include" | "includegraphics" | "addbibresource" | "bibliography" => {
+                    if name == "includegraphics" {
+                        self.package(&loc, "graphicx", &[]);
+                    }
+                    if name == "bibliography" {
+                        for item in value.split(',') {
+                            self.dependency(&loc, root, name, item.trim(), preamble);
+                        }
+                    } else {
+                        self.dependency(&loc, root, name, value, preamble);
+                    }
+                }
+                "label" => {
+                    if self.plan.labels.contains_key(value) {
+                        self.issue(&loc, "label", value);
+                    } else {
+                        self.plan.labels.insert(value.into(), loc);
+                    }
+                }
+                "bibitem" => self.bib_key(&loc, value),
+                _ => {
+                    let uses = if name.contains("cite") {
+                        &mut self.plan.citations
+                    } else {
+                        &mut self.plan.references
+                    };
+                    for part in value.split(',').map(str::trim).filter(|v| *v != "*") {
+                        uses.push(Use {
+                            origin: loc.clone(),
+                            name: part.into(),
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    fn bib_key(&mut self, origin: &Origin, key: &str) {
+        if !self.bibliography.insert(key.into()) {
+            self.issue(origin, "bibKey", key);
+        }
+    }
+
+    // A bare module name can refer to an installed TeX package. Follow it
+    // only when there is a local file; explicit paths must always resolve.
+    fn local_module(&mut self, origin: &Origin, root: Option<&Path>, kind: &str, name: &str) {
+        let ext = if kind == "class" { "cls" } else { "sty" };
+        let local = self
+            .stack
+            .first()
+            .and_then(|path| path.parent())
+            .is_some_and(|dir| {
+                !name.contains(['/', '\\', ':']) && dir.join(format!("{name}.{ext}")).is_file()
+            });
+        if local || name.contains(['/', '\\']) || name.ends_with(&format!(".{ext}")) {
+            self.dependency(origin, root, kind, name, true);
+        }
+    }
+
+    fn dependency(
+        &mut self,
+        origin: &Origin,
+        root: Option<&Path>,
+        name: &str,
+        raw: &str,
+        preamble: bool,
+    ) {
+        self.visits += 1;
+        if self.visits > 4096 || self.stack.len() >= 32 {
+            if self.visits <= 4097 {
+                self.issue(origin, "limit", raw);
+            }
+            return;
+        }
+        let (kind, extensions): (_, &[&str]) = match name {
+            "includegraphics" => ("image", &["pdf", "png", "jpg", "jpeg", "eps", "svg"]),
+            "bibliography" | "addbibresource" => ("bibliography", &["bib"]),
+            "include" => ("include", &["tex"]),
+            "class" => ("class", &["cls"]),
+            "package" => ("package", &["sty"]),
+            _ => ("input", &["tex"]),
+        };
+        let arg = raw.trim_matches('"');
+        let Some((dir, root)) = origin.path.as_deref().and_then(Path::parent).zip(root) else {
+            self.issue(origin, "missing", raw);
+            return;
+        };
+        if arg.starts_with("//") {
+            self.issue(origin, "outside", raw);
+            return;
+        }
+        if arg.is_empty() || arg.contains(['\\', '#', '{', '}', '$']) {
+            self.issue(origin, "dynamic", raw);
+            return;
+        }
+        let mut path = None;
+        let extra = if kind == "image" {
+            self.images.as_slice()
+        } else {
+            &[]
+        };
+        // TeX normally resolves nested paths relative to the main input file.
+        let main = self
+            .stack
+            .first()
+            .and_then(|path| path.parent())
+            .filter(|p| *p != dir);
+        for base in main
+            .into_iter()
+            .chain(std::iter::once(dir))
+            .chain(extra.iter().map(PathBuf::as_path))
+        {
+            for ext in extensions {
+                let file = base.join(arg);
+                let candidate = match file.extension() {
+                    None => file.with_extension(ext),
+                    Some(e) if e.eq_ignore_ascii_case(ext) => file,
+                    _ => continue,
+                };
+                if let Ok(actual) = fs::canonicalize(candidate) {
+                    if !actual.starts_with(root)
+                        || !actual
+                            .extension()
+                            .is_some_and(|e| e.eq_ignore_ascii_case(ext))
+                    {
+                        self.issue(origin, "outside", raw);
+                        return;
+                    }
+                    if actual.is_file() {
+                        path = Some(actual);
+                        break;
+                    }
+                }
+            }
+            if path.is_some() {
+                break;
+            }
+        }
+        let Some(path) = path else {
+            self.issue(origin, "missing", raw);
+            return;
+        };
+        self.plan.dependencies.push(Dependency {
+            origin: origin.clone(),
+            kind,
+            argument: raw.into(),
+            path: path.clone(),
+        });
+        if kind == "image" || (kind == "bibliography" && !self.bib_files.insert(path.clone())) {
+            return;
+        }
+        if self.stack.contains(&path) {
+            self.issue(origin, "cycle", raw);
+            return;
+        }
+        let nested = Origin {
+            node_id: origin.node_id.clone(),
+            path: Some(path.clone()),
+            line: 1,
+        };
+        let Some(text) = self.read(&nested, &path) else {
+            return;
+        };
+        if kind == "bibliography" {
+            let bib = parse_bibliography(&text);
+            let mut last = 0;
+            let mut line = 1;
+            for entry in bib.entries {
+                line += text[last..entry.byte_start]
+                    .bytes()
+                    .filter(|b| *b == b'\n')
+                    .count();
+                last = entry.byte_start;
+                self.bib_key(&nested.at(line), &entry.citation_key);
+            }
+            for error in bib.diagnostics {
+                self.issue(
+                    &nested.at(line_at(&text, error.byte_start)),
+                    "bib",
+                    error.message,
+                );
+            }
+        } else {
+            self.stack.push(path);
+            self.scan(&nested, &text, Some(root), preamble);
+            self.stack.pop();
+        }
+    }
+}

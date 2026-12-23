@@ -778,6 +778,7 @@ export const HeaderContent: React.FC<HeaderProps> = ({
               size="sm"
               color={showLeftSidebar ? "blue" : "gray.5"}
               onClick={onToggleLeftSidebar}
+              data-perf-target="left-sidebar-toggle"
             >
               <IconLayoutSidebarFilled size={16} />
             </ActionIcon>
@@ -798,6 +799,7 @@ export const HeaderContent: React.FC<HeaderProps> = ({
               size="sm"
               color={showDatabasePanel ? "blue" : "gray.5"}
               onClick={onToggleDatabasePanel}
+              data-perf-target="database-panel-toggle"
             >
               <IconDatabase size={16} />
             </ActionIcon>

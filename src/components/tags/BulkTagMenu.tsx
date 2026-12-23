@@ -1,5 +1,7 @@
 import React, { useMemo } from "react";
-import { Button, Group, Menu, Text } from "@mantine/core";
+import { ActionIcon, Group, Menu, Text, Tooltip } from "@mantine/core";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faTag, faXmark } from "@fortawesome/free-solid-svg-icons";
 import { useTranslation } from "react-i18next";
 import { useTagStore } from "../../stores/tagStore";
 
@@ -19,13 +21,22 @@ export const BulkTagMenu: React.FC<BulkTagMenuProps> = ({ selectedIds }) => {
   );
   if (selectedIds.length === 0) return null;
 
+  const addLabel = `${t("tags.bulk.add", { defaultValue: "Add tag" })} (${selectedIds.length})`;
+  const removeLabel = t("tags.bulk.remove", { defaultValue: "Remove tag" });
+
   return (
     <Group gap={4} wrap="nowrap">
       <Menu shadow="md" width={220}>
         <Menu.Target>
-          <Button size="compact-xs" variant="light">
-            {t("tags.bulk.add", { defaultValue: "Add tag" })} ({selectedIds.length})
-          </Button>
+          <Tooltip label={addLabel}>
+            <ActionIcon
+              size="md"
+              variant="light"
+              aria-label={addLabel}
+            >
+              <FontAwesomeIcon icon={faTag} style={{ width: 13 }} />
+            </ActionIcon>
+          </Tooltip>
         </Menu.Target>
         <Menu.Dropdown>
           {activeTags.length === 0 && (
@@ -52,9 +63,16 @@ export const BulkTagMenu: React.FC<BulkTagMenuProps> = ({ selectedIds }) => {
       </Menu>
       <Menu shadow="md" width={220}>
         <Menu.Target>
-          <Button size="compact-xs" variant="subtle" color="gray">
-            {t("tags.bulk.remove", { defaultValue: "Remove tag" })}
-          </Button>
+          <Tooltip label={removeLabel}>
+            <ActionIcon
+              size="md"
+              variant="subtle"
+              color="gray"
+              aria-label={removeLabel}
+            >
+              <FontAwesomeIcon icon={faXmark} style={{ width: 13 }} />
+            </ActionIcon>
+          </Tooltip>
         </Menu.Target>
         <Menu.Dropdown>
           {activeTags.map((tag) => (

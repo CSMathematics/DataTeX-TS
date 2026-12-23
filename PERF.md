@@ -3,6 +3,76 @@
 Measurements, kept and reverted attempts, so a discarded idea stays discarded.
 Every entry names the exact command that produced the numbers.
 
+## 2026-12-23 — Panel splitters and open/close transitions — KEPT
+
+The right-hand inspector splitter was the last top-level splitter that did not
+freeze the center editor: dragging it resized `.app-center-panel`, so Monaco
+relaid out on every frame while only the right panel's own content was pinned.
+`useAppPanelResize` now also pins `.app-center-panel__content` with
+`data-right-resizing` and removes the attribute/variable at pointer-up.
+`ResizerHandle` no longer reads layout or writes ARIA attributes on hover and
+coalesces drag ARIA updates to one animation frame; the editor/database layout
+keeps its left class while closed and its database content stays mounted (inert,
+clipped) after first open. Right-panel content is likewise mounted after first
+open, its horizontal panel height no longer animates from 0, and both right and
+database content are laid out at their final panel size so the width/height
+transition does not relayout tables, trees, Monaco or PDF pages on every frame.
+
+Production WebKitGTK, 2 runs per variant, 4 open/close cycles per panel, React
+production build, same fixtures. Values are per-cycle medians across all
+samples; `first frame` is the gap from click to the first painted transition
+frame, `over25` counts frames with a gap >25 ms, `transition` is click to
+`transitionend` of width/height.
+
+| Panel / direction | first frame (ms) | over25 frames | transition (ms) |
+|---|---:|---:|---:|
+| Database open/remount: before → after | 122 → 98 | 3 → 1.5 | 365 → 324 |
+| Database close: before → after | 76 → 96 | 1 → 1 | 313.5 → 313.5 |
+| Right inspector close: before → after | 135 → 100 | 2.5 → 1 | 379.5 → 326 |
+| Right inspector open: before → after | 182.5 → 98 | 6 → 5 | 431.5 → 335 |
+
+`over25` includes the first commit frame; the right-open first-frame reduction
+is the mount/unmount removal (max gap 182.5 → 98 ms). Sidebar transitions
+were unchanged (first frame 100–123 ms, over25 ~5), as expected; they already
+froze on drag. The database close first frame is ~20 ms higher while staying
+at one long frame total; that is the cost of keeping the hidden table mounted
+and is outweighed by the open/remount path. Hidden closed content uses
+`visibility:hidden` so it is not painted while closed. RSS (process tree,
+transition runs) was 975/960 MB before and 951/947 MB after; total CPU time
+was 11 520/11 120 ms before and 10 420/10 430 ms after.
+
+Right splitter drag, dev WebKitGTK (React dev, no state renders in the drag
+path), baseline source vs final source, 2 runs: p95 frame gap **225 → 27–30
+ms**, max gap **225 → 53–54 ms**, frames >25 ms **10 → 4**, and
+`.monaco-editor` width change during the drag **102 px → 0 px**. Production
+final drag runs confirmed **0 px** editor width/height change for all three
+splitters (sidebar, database, right); production right-drag p95 was 44 ms
+across 2 runs. Sidebar and database drag already had 0 px editor change.
+
+Rejected and reverted:
+- Freezing the center from a `transitionrun` listener: WebKit delivers the
+  event partway through the animation (observed panel width 155/300 px and
+  232/600 px at handler entry), and in production the right-close p95 regressed
+  26 → 34–40 ms and >25 ms frames 2 → 3–4. Removed with `will-change:transform`.
+- Pinning sidebar content width during its width transition: production sidebar
+  open p95 regressed ~33 → ~45 ms; reverted.
+
+Verification:
+
+```sh
+pnpm exec tsc --noEmit --pretty false
+pnpm exec vitest run src/components/layout/EditorDatabaseLayout.test.tsx src/components/workspace/WorkspaceLayout.test.tsx src/components/database/PdfViewerRendering.test.tsx
+pnpm run perf:tauri -- --panel-transitions --panel-resize-drag --runs=2 --pause=500 --timeout=60000
+# paired binary runs
+node scripts/perf-tauri-open-path.mjs --skip-build --panel-transitions --runs=2 --pause=500 --timeout=60000 --binary=.perf/bin/transition-baseline
+node scripts/perf-tauri-open-path.mjs --skip-build --panel-transitions --runs=2 --pause=500 --timeout=60000 --binary=.perf/bin/transition-final
+```
+
+Guards: `EditorDatabaseLayout.test.tsx` now asserts closed database content
+stays mounted, inert and in the left layout without a handle; the probe's
+`--panel-transitions` and `--panel-resize-drag` flags report frame gaps and
+editor reflow for future regression checks.
+
 ## 2026-12-21 — AI sidebar, model picker and provider requests — KEPT
 
 Three alternating before/after runs in React development mode with jsdom.

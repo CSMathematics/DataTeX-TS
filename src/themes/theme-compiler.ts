@@ -68,9 +68,9 @@ function generateNeutralScale(appearance: ThemeAppearance): MantineColorsTuple {
       "#e9ecef", // 1
       "#dee2e6", // 2
       "#ced4da", // 3
-      "#adb5bd", // 4
-      "#868e96", // 5
-      "#495057", // 6
+      "#25282b", // 4
+      "#2e3236", // 5
+      "#25282b", // 6
       "#343a40", // 7
       "#212529", // 8
       "#1a1b1e", // 9

@@ -1,4 +1,5 @@
 {
+  "creatorDrafts": { "title": "下書き" },
   "pdfViewer": {
     "errors": {
       "missingLocalPath": "この PDF にはローカルパスがありません。",
@@ -973,6 +974,10 @@
       "addToDocument": "文書に追加",
       "target": "追加先: {{title}}",
       "noTarget": "ファイルを追加するには .tex 文書を開いてください。",
+      "insertionReport": "まだ挿入されていません",
+      "failedFiles": "エラーのあるファイルは {{n}} 件です。これらはバスケットに残ります。",
+      "insertReady": "準備済みの {{n}} 件のみ挿入",
+      "reviewReady": "準備済みの {{n}} 件のみ Package Studio で確認",
       "preview": "プレビュー",
       "newDoc": {
         "menu": "選択範囲から新しい文書…",
@@ -989,6 +994,13 @@
         "failed": "作成に失敗しました"
       },
       "tab": "バスケット ({{count}})",
+      "quick": "クイックプレビュー",
+      "cards": "カード",
+      "reading": "閲覧",
+      "hidden": "{{count}} 件非表示",
+      "organize": "整理",
+      "undo": "元に戻す",
+      "storageError": "選択の読み込みまたは保存に失敗しました。",
       "order": "挿入順",
       "empty": "バスケットは空です。",
       "code": "コード",
@@ -1015,7 +1027,15 @@
         "count": "{{count}} 件のファイル",
         "load": "読み込む",
         "delete": "削除"
-      }
+      },
+      "column": "バスケット",
+      "allToggle": "すべて",
+      "buttonAdd": "バスケット",
+      "inBasket": "追加済み",
+      "addAtOrder": "#{{order}} として追加",
+      "addRow": "バスケットに追加: {{title}}",
+      "removeRow": "バスケットから削除: {{title}} (順序 #{{order}})",
+      "onlyTex": ".tex のみ"
     },
     "dialogs": {
       "texDocument": "TeX 文書",
@@ -1119,6 +1139,14 @@
       "mode": "絞り込みモード",
       "add": "追加",
       "clear": "クリア",
+      "addFilter": "フィルターを追加",
+      "searchTags": "タグを検索",
+      "noMatches": "タグが見つかりません",
+      "rule": "ルール",
+      "mustHave": "含む必要がある",
+      "atLeastOne": "少なくとも1つ",
+      "mustNotHave": "含んではいけない",
+      "remove": "削除",
       "hiddenByTable_one": "{{count}} 件のタグ付きリソースがテーブルのファイル/種類フィルターで非表示になっています",
       "hiddenByTable_other": "{{count}} 件のタグ付きリソースがテーブルのファイル/種類フィルターで非表示になっています",
       "showAllTypes": "すべての種類を表示"

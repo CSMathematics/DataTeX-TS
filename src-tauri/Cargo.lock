@@ -14,6 +14,7 @@ dependencies = [
  "jpeg-encoder",
  "keyring",
  "notify",
+ "pathdiff",
  "pdfium-render",
  "rayon",
  "regex",

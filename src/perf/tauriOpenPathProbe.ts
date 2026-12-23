@@ -35,6 +35,10 @@ type ProbeConfig = {
   secondPanel?: boolean;
   /** Close the sidebar and reopen it on the database panel, measuring that. */
   thirdPanel?: boolean;
+  /** Frame-gap samples while opening/closing sidebar, database and right panels. */
+  panelTransitions?: boolean;
+  /** Frame-gap samples and editor reflow while dragging panel splitters. */
+  panelResizeDrag?: boolean;
 };
 
 type ProbeMark = {
@@ -332,6 +336,267 @@ export const runTauriOpenPathProbe = async (): Promise<void> => {
     }
     await afterPaint();
     mark("db2:rows-painted", { rows: rows.length });
+  };
+
+  /**
+   * Measure main-thread frame gaps while a panel open/close CSS transition
+   * runs. The sampler starts before the synthetic click, includes the commit
+   * frame and the transition frames, and records transitionend time when the
+   * panel width/height transition completes.
+   */
+  const runPanelTransitions = async (stepTimeout: number) => {
+    if (config?.killPanelAnim) {
+      const style = document.createElement("style");
+      style.textContent =
+        ".sidebar-content-panel,.right-panel,.database-left-panel,.database-bottom-panel{transition:none !important}";
+      document.head.appendChild(style);
+    }
+    const measureToggle = async (
+      button: HTMLElement,
+      panelSelector: string,
+      cycles: number,
+    ) => {
+      const samples: Array<Record<string, number>> = [];
+      for (let cycle = 0; cycle < cycles; cycle += 1) {
+        const panel = document.querySelector<HTMLElement>(panelSelector);
+        if (!panel) throw new Error(`missing transition panel ${panelSelector}`);
+        const beforeOpen = panel.getAttribute("data-open");
+        const transitions = new Map<string, number>();
+        const onEnd = (event: Event) => {
+          const transitionEvent = event as TransitionEvent;
+          if (transitionEvent.target !== panel) return;
+          if (transitionEvent.propertyName !== "width" && transitionEvent.propertyName !== "height") return;
+          transitions.set(transitionEvent.propertyName, performance.now() - clickedAt);
+        };
+        let clickedAt = 0;
+        panel.addEventListener("transitionend", onEnd);
+        const frameTimes: number[] = [];
+        let resolveDone: () => void = () => {};
+        const done = new Promise<void>((resolve) => { resolveDone = resolve; });
+        clickedAt = performance.now();
+        const started = clickedAt;
+        clickElement(button);
+        const tick = (now: number) => {
+          frameTimes.push(now);
+          if (now - started >= 560) {
+            resolveDone();
+            return;
+          }
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+        await Promise.race([
+          done,
+          sleep(stepTimeout).then(() => { throw new Error("panel transition sample timeout"); }),
+        ]);
+        panel.removeEventListener("transitionend", onEnd);
+        const gaps = frameTimes.map((at, index) =>
+          index === 0 ? at - started : at - frameTimes[index - 1],
+        );
+        const sorted = [...gaps].sort((a, b) => a - b);
+        const p95 = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] ?? 0;
+        samples.push({
+          cycle: cycle + 1,
+          opened: beforeOpen === "true" ? 0 : 1,
+          frames: gaps.length,
+          firstFrameMs: Math.round((gaps[0] ?? 0) * 10) / 10,
+          medianGapMs: Math.round((sorted[Math.floor(sorted.length / 2)] ?? 0) * 10) / 10,
+          p95GapMs: Math.round(p95 * 10) / 10,
+          maxGapMs: Math.round((sorted[sorted.length - 1] ?? 0) * 10) / 10,
+          over25Ms: gaps.filter((gap) => gap > 25).length,
+          transitionMs: Math.round((Math.max(0, ...transitions.values())) * 10) / 10,
+        });
+        await sleep(700);
+      }
+      return samples;
+    };
+
+    const sidebarButton = document.querySelector<HTMLElement>(
+      '[data-perf-target="left-sidebar-toggle"]',
+    );
+    const databaseButton = document.querySelector<HTMLElement>(
+      '[data-perf-target="database-panel-toggle"]',
+    );
+    const inspectorButton = document.querySelector<HTMLElement>(
+      '[data-perf-target="inspector-toggle"]',
+    );
+    if (!sidebarButton || !databaseButton || !inspectorButton) {
+      mark("panel:transitions-unavailable");
+      return;
+    }
+
+    const result: Record<string, unknown> = {};
+    // Start every panel in a known state, then toggle several times.
+    result.sidebar = await measureToggle(sidebarButton, ".sidebar-content-panel", 4);
+    result.database = await measureToggle(databaseButton, ".database-bottom-panel", 4);
+    result.right = await measureToggle(inspectorButton, ".right-panel", 4);
+    mark("panel:transitions", result);
+  };
+
+  const runPanelResizeDrag = async (stepTimeout: number) => {
+    const readEditor = () => {
+      const rect = document.querySelector(".monaco-editor")?.getBoundingClientRect();
+      return rect ? { width: Math.round(rect.width), height: Math.round(rect.height) } : null;
+    };
+    const dragHandle = async (
+      handle: HTMLElement,
+      axis: "x" | "y",
+      stepDelta: number,
+      target: HTMLElement | null,
+    ) => {
+      const rect = handle.getBoundingClientRect();
+      const origin = axis === "x"
+        ? rect.left + rect.width / 2
+        : rect.top + rect.height / 2;
+      const sizeOf = (element: HTMLElement | null) => {
+        if (!element) return 0;
+        const bounds = element.getBoundingClientRect();
+        return Math.round(axis === "x" ? bounds.width : bounds.height);
+      };
+      const panelStart = sizeOf(target);
+      const pointerId = 11;
+      const dispatch = (type: string, delta: number) => handle.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          isPrimary: true,
+          pointerId,
+          pointerType: "mouse",
+          button: 0,
+          buttons: type === "pointerup" ? 0 : 1,
+          clientX: axis === "x" ? origin + delta : origin,
+          clientY: axis === "y" ? origin + delta : origin,
+        }),
+      );
+      const editorStart = readEditor();
+      const frameTimes: number[] = [];
+      const editorDuring: Array<{ width: number; height: number }> = [];
+      let resolveDone: () => void = () => {};
+      const done = new Promise<void>((resolve) => { resolveDone = resolve; });
+      const started = performance.now();
+      let running = true;
+      const tick = (now: number) => {
+        frameTimes.push(now);
+        if (!running) {
+          resolveDone();
+          return;
+        }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+      dispatch("pointerdown", 0);
+      for (let step = 1; step <= 18; step += 1) {
+        dispatch("pointermove", step * stepDelta);
+        await nextFrame();
+        if (step % 3 === 0) {
+          const sample = readEditor();
+          if (sample) editorDuring.push(sample);
+        }
+      }
+      dispatch("pointerup", 18 * stepDelta);
+      await sleep(120);
+      running = false;
+      await Promise.race([
+        done,
+        sleep(stepTimeout).then(() => { throw new Error("resize drag sample timeout"); }),
+      ]);
+      const editorEnd = readEditor();
+      const gaps = frameTimes.map((at, index) =>
+        index === 0 ? at - started : at - frameTimes[index - 1],
+      );
+      const sorted = [...gaps].sort((a, b) => a - b);
+      const widthDeltaDuring = editorStart && editorDuring.length
+        ? Math.max(...editorDuring.map((s) => Math.abs(s.width - editorStart.width)))
+        : 0;
+      const heightDeltaDuring = editorStart && editorDuring.length
+        ? Math.max(...editorDuring.map((s) => Math.abs(s.height - editorStart.height)))
+        : 0;
+      return {
+        frames: gaps.length,
+        medianGapMs: Math.round((sorted[Math.floor(sorted.length / 2)] ?? 0) * 10) / 10,
+        p95GapMs: Math.round((sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] ?? 0) * 10) / 10,
+        maxGapMs: Math.round((sorted[sorted.length - 1] ?? 0) * 10) / 10,
+        over25Ms: gaps.filter((gap) => gap > 25).length,
+        panelStart,
+        panelDuring: sizeOf(target),
+        panelEnd: sizeOf(target),
+        editorWidthDelta: widthDeltaDuring,
+        editorHeightDelta: heightDeltaDuring,
+        editorEndDelta: editorStart && editorEnd
+          ? Math.max(
+              Math.abs(editorEnd.width - editorStart.width),
+              Math.abs(editorEnd.height - editorStart.height),
+            )
+          : 0,
+      };
+    };
+
+    const result: Record<string, unknown> = {};
+    const sidebarPanel = document.querySelector<HTMLElement>(".sidebar-content-panel");
+    const sidebarHandle = sidebarPanel?.nextElementSibling;
+    if (sidebarHandle instanceof HTMLElement) {
+      result.sidebar = await dragHandle(
+        sidebarHandle,
+        "x",
+        6,
+        sidebarPanel,
+      );
+      await sleep(200);
+    }
+
+    const databaseToggle = document.querySelector<HTMLElement>(
+      '[data-perf-target="database-panel-toggle"]',
+    );
+    const panelSize = (selector: string) => {
+      const panel = document.querySelector<HTMLElement>(selector);
+      if (!panel) return 0;
+      const bounds = panel.getBoundingClientRect();
+      return Math.max(bounds.width, bounds.height);
+    };
+    const databaseWasOpen = panelSize(".database-bottom-panel, .database-left-panel") > 1;
+    if (databaseToggle && !databaseWasOpen) {
+      clickElement(databaseToggle);
+      await sleep(700);
+    }
+    {
+      const databasePanel = document.querySelector<HTMLElement>(
+        ".database-bottom-panel, .database-left-panel",
+      );
+      const databaseHandle = databasePanel?.previousElementSibling;
+      if (databaseHandle instanceof HTMLElement) {
+        const left = databasePanel?.classList.contains("database-left-panel");
+        result.database = await dragHandle(
+          databaseHandle,
+          left ? "x" : "y",
+          left ? -6 : -6,
+          databasePanel ?? null,
+        );
+        await sleep(200);
+      }
+      if (databaseToggle && !databaseWasOpen) {
+        clickElement(databaseToggle);
+        await sleep(700);
+      }
+    }
+
+    const sidebarToggle = document.querySelector<HTMLElement>(
+      '[data-perf-target="left-sidebar-toggle"]',
+    );
+    const sidebarWasOpen = panelSize(".sidebar-content-panel") > 1;
+    if (sidebarToggle && sidebarWasOpen) {
+      clickElement(sidebarToggle);
+      await sleep(700);
+    }
+    const rightPanel = document.querySelector<HTMLElement>(".right-panel");
+    const rightHandle = rightPanel?.previousElementSibling;
+    if (rightHandle instanceof HTMLElement && rightHandle.classList.contains("resize-handle")) {
+      result.right = await dragHandle(rightHandle, "x", -6, rightPanel);
+    }
+    if (sidebarToggle && sidebarWasOpen) {
+      clickElement(sidebarToggle);
+      await sleep(700);
+    }
+    mark("panel:drag", result);
   };
 
   /**
@@ -820,6 +1085,14 @@ export const runTauriOpenPathProbe = async (): Promise<void> => {
 
     if (config.thirdPanel) {
       await runTogglePanel(timeout);
+    }
+
+    if (config.panelTransitions) {
+      await runPanelTransitions(timeout);
+    }
+
+    if (config.panelResizeDrag) {
+      await runPanelResizeDrag(timeout);
     }
   } catch (caught) {
     if (pdfStart >= 0 && !pdfEvents.length) pdfEvents = firstOpenPdfEvents();

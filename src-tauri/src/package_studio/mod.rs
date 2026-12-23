@@ -4971,7 +4971,7 @@ pub fn plan_apply_builder_configuration(
     })
 }
 
-fn apply_plan_to_source(source: &str, edits: &[TextEdit]) -> Result<String, String> {
+pub(crate) fn apply_plan_to_source(source: &str, edits: &[TextEdit]) -> Result<String, String> {
     let mut next = source.to_string();
     let mut ordered = edits.to_vec();
     ordered.sort_by_key(|edit| std::cmp::Reverse(edit.range.start.byte));
@@ -4992,7 +4992,7 @@ fn apply_plan_to_source(source: &str, edits: &[TextEdit]) -> Result<String, Stri
     Ok(next)
 }
 
-fn minimal_source_edit(current: &str, next: &str) -> Option<TextEdit> {
+pub(crate) fn minimal_source_edit(current: &str, next: &str) -> Option<TextEdit> {
     if current == next {
         return None;
     }
@@ -5280,7 +5280,7 @@ fn skip_horizontal_whitespace(source: &str, mut index: usize) -> usize {
     index
 }
 
-fn parse_balanced_group(
+pub(crate) fn parse_balanced_group(
     source: &str,
     start: usize,
     open: u8,

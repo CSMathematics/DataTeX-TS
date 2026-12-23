@@ -420,6 +420,37 @@ describe("PDF viewer rendering", () => {
     expect(scales(1).slice(-1)).toEqual([1.25]);
   });
 
+  it("restores the basket scroll offset on remount and links only the two compared views", async () => {
+    pages = 9;
+    defaultZoom = 1;
+    const memory = {};
+    const a = {}, b = {};
+    const pair = (sync: boolean) => <MantineProvider env="test">
+      <PdfViewerContainer documentKey="left" pdfPath="/left.pdf" pdfUrl={localPdfUrl("/left.pdf")}
+        viewMemory={memory} comparison={sync ? { self: a, peer: b } : undefined}/>
+      <PdfViewerContainer documentKey="right" pdfPath="/right.pdf" pdfUrl={localPdfUrl("/right.pdf")}
+        comparison={sync ? { self: b, peer: a } : undefined}/>
+    </MantineProvider>;
+    const view = render(pair(true));
+    await settle();
+    const [left, right] = view.container.querySelectorAll<HTMLElement>(".pdf-viewer-scroll");
+    fireEvent.keyDown(left, { key: "+" });
+    await settle();
+    expect(requests.filter(r => r.docId === "doc-2").some(r => r.scale === 1.25)).toBe(true);
+    fireEvent.scroll(left, { target: { scrollTop: 1400 } });
+    await settle();
+    expect(right.scrollTop).toBeCloseTo(1400);
+    view.rerender(pair(false));
+    await settle();
+    fireEvent.scroll(left, { target: { scrollTop: 1700 } });
+    await settle();
+    expect(right.scrollTop).toBeCloseTo(1400);
+    view.unmount();
+    const next = render(pair(false));
+    await settle();
+    expect(next.container.querySelector(".pdf-viewer-scroll")!.scrollTop).toBeCloseTo(1700);
+  });
+
   it("keeps the active page and zoom across slot changes and closing the inspector", async () => {
     pages = 9;
     defaultZoom = 1.25;

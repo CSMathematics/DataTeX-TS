@@ -1,4 +1,5 @@
 {
+  "creatorDrafts": { "title": "Bozze" },
   "pdfViewer": {
     "errors": {
       "missingLocalPath": "Questo PDF non ha un percorso locale.",
@@ -948,6 +949,10 @@
       "addToDocument": "Aggiungi al documento",
       "target": "Aggiungi a: {{title}}",
       "noTarget": "Apri un documento .tex per aggiungere file.",
+      "insertionReport": "Nessun file inserito",
+      "failedFiles": "File con errori: {{n}}. Rimarranno nel carrello.",
+      "insertReady": "Inserisci solo i file pronti ({{n}})",
+      "reviewReady": "Verifica solo i file pronti ({{n}}) in Package Studio",
       "preview": "Anteprima",
       "newDoc": {
         "menu": "Nuovo documento dalla selezione…",
@@ -964,6 +969,13 @@
         "failed": "Creazione non riuscita"
       },
       "tab": "Cestino ({{count}})",
+      "quick": "Anteprima rapida",
+      "cards": "Schede",
+      "reading": "Lettura",
+      "hidden": "{{count}} nascosti",
+      "organize": "Organizza",
+      "undo": "Annulla",
+      "storageError": "Impossibile leggere o salvare la selezione.",
       "order": "Ordine di inserimento",
       "empty": "Il cestino è vuoto.",
       "code": "Codice",
@@ -990,7 +1002,15 @@
         "count": "{{count}} file",
         "load": "Carica",
         "delete": "Elimina"
-      }
+      },
+      "column": "Cestino",
+      "allToggle": "Tutto",
+      "buttonAdd": "Cestino",
+      "inBasket": "Nel cestino",
+      "addAtOrder": "Aggiungi come #{{order}}",
+      "addRow": "Aggiungi al cestino: {{title}}",
+      "removeRow": "Rimuovi dal cestino: {{title}} (posizione #{{order}})",
+      "onlyTex": "Solo .tex"
     },
     "dialogs": {
       "texDocument": "Documento TeX",
@@ -1119,6 +1139,14 @@
       "mode": "Modalità filtro",
       "add": "Aggiungi",
       "clear": "Cancella",
+      "addFilter": "Aggiungi filtro",
+      "searchTags": "Cerca etichette",
+      "noMatches": "Nessuna etichetta trovata",
+      "rule": "Regola",
+      "mustHave": "Deve avere",
+      "atLeastOne": "Almeno una",
+      "mustNotHave": "Non deve avere",
+      "remove": "Rimuovi",
       "hiddenByTable_one": "{{count}} risorsa etichettata è nascosta dal filtro file/tipo della tabella",
       "hiddenByTable_other": "{{count}} risorse etichettate sono nascoste dal filtro file/tipo della tabella",
       "showAllTypes": "Mostra tutti i tipi"

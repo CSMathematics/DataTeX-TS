@@ -1,4 +1,5 @@
 {
+  "creatorDrafts": { "title": "Brouillons" },
   "pdfViewer": {
     "errors": {
       "missingLocalPath": "Ce PDF n'a pas de chemin local.",
@@ -948,6 +949,10 @@
       "addToDocument": "Ajouter au document",
       "target": "Ajouter à : {{title}}",
       "noTarget": "Ouvrez un document .tex pour ajouter des fichiers.",
+      "insertionReport": "Aucune insertion",
+      "failedFiles": "Fichiers en erreur : {{n}}. Ils resteront dans le panier.",
+      "insertReady": "Insérer uniquement les fichiers prêts ({{n}})",
+      "reviewReady": "Vérifier uniquement les fichiers prêts ({{n}}) dans Package Studio",
       "preview": "Aperçu",
       "newDoc": {
         "menu": "Nouveau document à partir de la sélection…",
@@ -964,6 +969,13 @@
         "failed": "Échec de la création"
       },
       "tab": "Panier ({{count}})",
+      "quick": "Aperçu rapide",
+      "cards": "Cartes",
+      "reading": "Lecture",
+      "hidden": "{{count}} masqués",
+      "organize": "Organiser",
+      "undo": "Annuler",
+      "storageError": "Impossible de lire ou d’enregistrer la sélection.",
       "order": "Ordre d'insertion",
       "empty": "Le panier est vide.",
       "code": "Code",
@@ -990,7 +1002,15 @@
         "count": "{{count}} fichiers",
         "load": "Charger",
         "delete": "Supprimer"
-      }
+      },
+      "column": "Panier",
+      "allToggle": "Tout",
+      "buttonAdd": "Panier",
+      "inBasket": "Au panier",
+      "addAtOrder": "Ajouter en #{{order}}",
+      "addRow": "Ajouter au panier : {{title}}",
+      "removeRow": "Retirer du panier : {{title}} (position #{{order}})",
+      "onlyTex": ".tex uniquement"
     },
     "dialogs": {
       "texDocument": "Document TeX",
@@ -1119,6 +1139,14 @@
       "mode": "Mode de filtre",
       "add": "Ajouter",
       "clear": "Effacer",
+      "addFilter": "Ajouter un filtre",
+      "searchTags": "Rechercher des étiquettes",
+      "noMatches": "Aucune étiquette trouvée",
+      "rule": "Règle",
+      "mustHave": "Doit contenir",
+      "atLeastOne": "Au moins une",
+      "mustNotHave": "Ne doit pas contenir",
+      "remove": "Retirer",
       "hiddenByTable_one": "{{count}} ressource étiquetée est masquée par le filtre de fichier/type du tableau",
       "hiddenByTable_other": "{{count}} ressources étiquetées sont masquées par le filtre de fichier/type du tableau",
       "showAllTypes": "Afficher tous les types"

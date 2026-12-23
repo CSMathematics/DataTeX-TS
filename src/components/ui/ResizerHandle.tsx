@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import type React from "react";
 import { Box } from "@mantine/core";
 
@@ -42,13 +42,20 @@ export const ResizerHandle: React.FC<ResizerHandleProps> = ({
   onKeyboardResize,
 }) => {
   const handleRef = useRef<HTMLDivElement>(null);
+  const syncFrameRef = useRef<number | null>(null);
+  const syncTargetRef = useRef<HTMLElement | null>(null);
 
   const syncKeyboardRange = (element: HTMLElement) => {
     const range = getKeyboardRange?.(element);
     if (!range) return;
-    element.setAttribute("aria-valuenow", String(Math.round(range.value)));
-    element.setAttribute("aria-valuemin", String(Math.round(range.min)));
-    element.setAttribute("aria-valuemax", String(Math.round(range.max)));
+    const setAttributeIfChanged = (name: string, value: string) => {
+      if (element.getAttribute(name) !== value) {
+        element.setAttribute(name, value);
+      }
+    };
+    setAttributeIfChanged("aria-valuenow", String(Math.round(range.value)));
+    setAttributeIfChanged("aria-valuemin", String(Math.round(range.min)));
+    setAttributeIfChanged("aria-valuemax", String(Math.round(range.max)));
   };
 
   useLayoutEffect(() => {
@@ -57,21 +64,32 @@ export const ResizerHandle: React.FC<ResizerHandleProps> = ({
     }
   }, [getKeyboardRange, onKeyboardResize]);
 
+  useEffect(
+    () => () => {
+      if (syncFrameRef.current !== null) {
+        cancelAnimationFrame(syncFrameRef.current);
+      }
+      syncFrameRef.current = null;
+      syncTargetRef.current = null;
+    },
+    [],
+  );
+
+  const scheduleValueSync = (handle: HTMLElement) => {
+    syncTargetRef.current = handle;
+    if (syncFrameRef.current !== null) return;
+    syncFrameRef.current = requestAnimationFrame(() => {
+      syncFrameRef.current = null;
+      const target = syncTargetRef.current;
+      syncTargetRef.current = null;
+      if (target) syncKeyboardRange(target);
+    });
+  };
+
   const updateValueFromPointer = (event: React.PointerEvent<HTMLElement>) => {
-    const panel = event.currentTarget.previousElementSibling;
-    if (panel instanceof HTMLElement) {
-      event.currentTarget.setAttribute(
-        "aria-valuenow",
-        String(
-          Math.round(
-            orientation === "vertical"
-              ? panel.getBoundingClientRect().width
-              : panel.getBoundingClientRect().height,
-          ),
-        ),
-      );
-      syncKeyboardRange(event.currentTarget);
-    }
+    // Hover must not read layout or write ARIA attributes on every mouse move.
+    if (event.type === "pointermove" && event.buttons === 0) return;
+    scheduleValueSync(event.currentTarget);
   };
 
   return (

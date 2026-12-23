@@ -72,6 +72,7 @@ impl DatabaseManager {
             include_str!("../../migrations/026_solution_files.sql"), // 25
             include_str!("../../migrations/027_solution_details.sql"), // 26
             include_str!("../../migrations/028_tag_groups.sql"), // 27
+            include_str!("../../migrations/029_document_drafts.sql"), // 28
         ];
 
         // `user_version` is the number of successfully applied entries in `schemas`.
@@ -568,8 +569,10 @@ mod tests {
             .await
             .expect("fresh schema should initialize");
 
-        assert_eq!(user_version(&pool).await, 27);
+        assert_eq!(user_version(&pool).await, 28);
         for table in [
+            "creator_revisions",
+            "creator_snapshots",
             "solution_details",
             "solution_files",
             "resources",
@@ -664,7 +667,7 @@ mod tests {
             .await
             .expect("idempotent replay should succeed");
 
-        assert_eq!(user_version(&pool).await, 27);
+        assert_eq!(user_version(&pool).await, 28);
         let title: (String,) =
             sqlx::query_as("SELECT title FROM resources WHERE id = 'legacy-resource'")
                 .fetch_one(&pool)
@@ -688,7 +691,7 @@ mod tests {
             .await
             .expect("legacy sentinel should replay safely");
 
-        assert_eq!(user_version(&pool).await, 27);
+        assert_eq!(user_version(&pool).await, 28);
     }
 
     #[tokio::test]
@@ -697,7 +700,7 @@ mod tests {
         DatabaseManager::init_schema(&pool)
             .await
             .expect("initial schema");
-        sqlx::query("PRAGMA user_version = 28")
+        sqlx::query("PRAGMA user_version = 29")
             .execute(&pool)
             .await
             .expect("simulate newer application schema");
@@ -707,7 +710,7 @@ mod tests {
             .expect_err("newer schema must be rejected");
 
         assert!(error.to_string().contains("newer than supported"));
-        assert_eq!(user_version(&pool).await, 28);
+        assert_eq!(user_version(&pool).await, 29);
     }
 
     #[tokio::test]
@@ -900,7 +903,7 @@ mod tests {
             .await
             .expect("safe JSON backfill");
 
-        assert_eq!(user_version(&pool).await, 27);
+        assert_eq!(user_version(&pool).await, 28);
         let existing_description: (Option<String>,) = sqlx::query_as(
             "SELECT file_description FROM resource_files WHERE resource_id = 'existing-file'",
         )
@@ -1043,7 +1046,7 @@ mod tests {
         .await
         .expect("existing row after repeat");
         assert_eq!(existing_after_repeat.0.as_deref(), Some("keep typed data"));
-        assert_eq!(user_version(&pool).await, 27);
+        assert_eq!(user_version(&pool).await, 28);
     }
 
     #[tokio::test]
@@ -1178,7 +1181,7 @@ mod tests {
         DatabaseManager::init_schema(&pool)
             .await
             .expect("tag studio migration");
-        assert_eq!(user_version(&pool).await, 27);
+        assert_eq!(user_version(&pool).await, 28);
 
         let assert_state = |pool: Pool<Sqlite>| async move {
             let tags: Vec<(String, String, Option<String>)> =
@@ -1254,7 +1257,7 @@ mod tests {
         DatabaseManager::init_schema(&pool)
             .await
             .expect("replay migrations");
-        assert_eq!(user_version(&pool).await, 27);
+        assert_eq!(user_version(&pool).await, 28);
         assert_state(pool.clone()).await;
 
         // Replay 025 a second time directly.

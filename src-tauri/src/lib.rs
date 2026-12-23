@@ -1,7 +1,7 @@
 use directories::ProjectDirs;
 use sqlx::Row;
 use std::fs;
-use tauri::{Manager, State};
+use tauri::{Emitter, Manager, State};
 use tokio::sync::Mutex;
 use uuid::Uuid;
 use walkdir::WalkDir; // For typed metadata queries
@@ -11,6 +11,7 @@ mod ai;
 mod ai_assets;
 mod bibliography;
 mod compiler;
+mod creator;
 mod database;
 mod diagnostics;
 mod git;
@@ -77,6 +78,7 @@ async fn open_project(
             let mut db_guard = state.db_manager.lock().await;
             *db_guard = Some(new_manager);
             drop(db_guard);
+            let _ = app_handle.emit("datatex:database-changed", ());
             backfill_and_watch_bibliography(
                 pool,
                 app_handle,
@@ -94,11 +96,14 @@ async fn open_project(
 }
 
 #[tauri::command]
-fn get_db_path() -> Result<String, String> {
+async fn get_db_path(state: State<'_, AppState>) -> Result<String, String> {
+    if let Some(manager) = state.db_manager.lock().await.as_ref() {
+        return Ok(manager.path.clone());
+    }
+    // The global database opens asynchronously during startup.
     let proj_dirs = ProjectDirs::from("", "", "datatex");
     if let Some(proj_dirs) = proj_dirs {
-        let db_path = proj_dirs.data_dir().join("project.db");
-        Ok(db_path.to_string_lossy().to_string())
+        Ok(format!("{}/project.db", proj_dirs.data_dir().display()))
     } else {
         Err("Could not determine project directories".to_string())
     }
@@ -1888,19 +1893,52 @@ async fn delete_resource_cmd(id: String, state: State<'_, AppState>) -> Result<(
     db.delete_resource(&id).await
 }
 
+fn write_new_resource(path: &std::path::Path, content: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    let parent = path.parent().ok_or(std::io::ErrorKind::InvalidInput)?;
+    let mut file = tempfile::NamedTempFile::new_in(parent)?;
+    file.write_all(content.as_bytes())?;
+    file.as_file().sync_all()?;
+    file.persist_noclobber(path).map_err(|error| error.error)?;
+    Ok(())
+}
+
+#[test]
+fn new_resource_preserves_existing_files_even_through_an_alias() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Άσκηση.tex");
+    write_new_resource(&path, "original").unwrap();
+    let alias = dir.path().join("sheet.tex");
+    fs::hard_link(&path, &alias).unwrap();
+    assert_eq!(
+        write_new_resource(&alias, "replacement").unwrap_err().kind(),
+        std::io::ErrorKind::AlreadyExists
+    );
+    assert_eq!(fs::read_to_string(path).unwrap(), "original");
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
+}
+
 #[tauri::command]
 async fn create_resource_cmd(
     path: String,
     collection_name: String,
     content: String,
     metadata: Option<serde_json::Value>,
+    create_new: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let db_guard = state.db_manager.lock().await;
     let db = db_guard.as_ref().ok_or("Database not initialized")?;
 
     // 1. Write file to disk
-    fs::write(&path, &content).map_err(|e| e.to_string())?;
+    if create_new == Some(true) {
+        write_new_resource(path.as_ref(), &content).map_err(|error| match error.kind() {
+            std::io::ErrorKind::AlreadyExists => "RESOURCE_EXISTS".to_owned(),
+            _ => error.to_string(),
+        })?;
+    } else {
+        fs::write(&path, &content).map_err(|e| e.to_string())?;
+    }
 
     // 2. Add to database
     let file_name = std::path::Path::new(&path)
@@ -7911,6 +7949,16 @@ pub fn run() {
             git_write_gitignore_cmd,
             open_project,
             get_db_path,
+            creator::save_draft_cmd,
+            creator::list_drafts_cmd,
+            creator::load_draft_cmd,
+            creator::draft_sources_cmd,
+            creator::draft_snapshot_cmd,
+            creator::composition::compose_draft_cmd,
+            creator::composition::output::draft_output_cmd,
+            creator::composition::output::basket_input_cmd,
+            creator::composition::output::basket_body_cmd,
+            creator::composition::output::basket_sources_cmd,
             compile_tex,
             solution_preview::compile_solution_cmd,
             solutions::list_solutions_cmd,

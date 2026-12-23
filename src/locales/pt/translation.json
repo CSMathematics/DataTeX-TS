@@ -1,4 +1,5 @@
 {
+  "creatorDrafts": { "title": "Rascunhos" },
   "pdfViewer": {
     "errors": {
       "missingLocalPath": "Este PDF não tem um caminho local.",
@@ -973,6 +974,10 @@
       "addToDocument": "Adicionar ao documento",
       "target": "Adicionar a: {{title}}",
       "noTarget": "Abra um documento .tex para adicionar arquivos.",
+      "insertionReport": "Nada foi inserido",
+      "failedFiles": "Arquivos com erros: {{n}}. Permanecerão na cesta.",
+      "insertReady": "Inserir apenas os arquivos prontos ({{n}})",
+      "reviewReady": "Revisar apenas os arquivos prontos ({{n}}) no Package Studio",
       "preview": "Pré-visualizar",
       "newDoc": {
         "menu": "Novo documento a partir da seleção…",
@@ -989,6 +994,13 @@
         "failed": "Falha na criação"
       },
       "tab": "Cesta ({{count}})",
+      "quick": "Pré-visualização rápida",
+      "cards": "Cartões",
+      "reading": "Leitura",
+      "hidden": "{{count}} ocultos",
+      "organize": "Organizar",
+      "undo": "Desfazer",
+      "storageError": "Não foi possível ler ou guardar a seleção.",
       "order": "Ordem de inserção",
       "empty": "A cesta está vazia.",
       "code": "Código",
@@ -1015,7 +1027,15 @@
         "count": "{{count}} arquivos",
         "load": "Carregar",
         "delete": "Excluir"
-      }
+      },
+      "column": "Cesta",
+      "allToggle": "Todos",
+      "buttonAdd": "Cesta",
+      "inBasket": "Na cesta",
+      "addAtOrder": "Adicionar como #{{order}}",
+      "addRow": "Adicionar à cesta: {{title}}",
+      "removeRow": "Remover da cesta: {{title}} (posição #{{order}})",
+      "onlyTex": "Só .tex"
     },
     "dialogs": {
       "texDocument": "Documento TeX",
@@ -1119,6 +1139,14 @@
       "mode": "Modo de filtro",
       "add": "Adicionar",
       "clear": "Limpar",
+      "addFilter": "Adicionar filtro",
+      "searchTags": "Pesquisar etiquetas",
+      "noMatches": "Nenhuma etiqueta encontrada",
+      "rule": "Regra",
+      "mustHave": "Deve ter",
+      "atLeastOne": "Pelo menos uma",
+      "mustNotHave": "Não deve ter",
+      "remove": "Remover",
       "hiddenByTable_one": "{{count}} recurso com etiqueta está oculto pelo filtro de ficheiro/tipo da tabela",
       "hiddenByTable_other": "{{count}} recursos com etiqueta estão ocultos pelo filtro de ficheiro/tipo da tabela",
       "showAllTypes": "Mostrar todos os tipos"
