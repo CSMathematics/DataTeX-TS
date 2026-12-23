@@ -697,7 +697,7 @@ export const ProviderDetail: React.FC<ProviderDetailProps> = ({
             <Button
               size="xs"
               variant="subtle"
-              color="red"
+              color="var(--app-danger)"
               leftSection={<IconTrash size={13} />}
               onClick={() => setDisconnectOpen(true)}
             >
@@ -727,7 +727,7 @@ export const ProviderDetail: React.FC<ProviderDetailProps> = ({
           </Button>
           <Button
             size="xs"
-            color="red"
+            color="var(--app-danger)"
             onClick={() => void handleDisconnect()}
           >
             {t("ai.settings.providerDetail.disconnect")}

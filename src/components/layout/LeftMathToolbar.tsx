@@ -183,7 +183,7 @@ export const LeftMathToolbar = React.memo<LeftMathToolbarProps>(({ editor }) => 
         >
           <ActionIcon
             variant="subtle"
-            color="gray.5"
+            color="var(--app-text-muted)"
             onClick={() => item.insert && insertSnippet(item.insert)}
             size="sm"
             radius="md"
@@ -235,7 +235,7 @@ export const LeftMathToolbar = React.memo<LeftMathToolbarProps>(({ editor }) => 
               >
                 <ActionIcon
                   variant="subtle"
-                  color="gray.5"
+                  color="var(--app-text-muted)"
                   size="sm"
                   radius="md"
                   aria-label={menuLabel}

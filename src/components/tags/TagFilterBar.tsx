@@ -178,7 +178,7 @@ export const TagFilterBar: React.FC<TagFilterBarProps> = ({
                         height: 8,
                         borderRadius: "50%",
                         flexShrink: 0,
-                        backgroundColor: tag.color || "#868e96",
+                        backgroundColor: tag.color || "var(--app-icon-muted)",
                       }}
                     />
                     <Text size="xs" style={{ flex: 1, textAlign: "left" }}>
@@ -244,7 +244,7 @@ export const TagFilterBar: React.FC<TagFilterBarProps> = ({
               ))}
               <Menu.Divider />
               <Menu.Item
-                color="red"
+                color="var(--app-danger)"
                 leftSection={
                   <FontAwesomeIcon icon={faXmark} style={{ width: 10 }} />
                 }
@@ -262,7 +262,7 @@ export const TagFilterBar: React.FC<TagFilterBarProps> = ({
           <ActionIcon
             size="md"
             variant="subtle"
-            color="gray"
+            color="var(--app-text-muted)"
             aria-label={clearLabel}
             onClick={() => onChange({ allOf: [], anyOf: [], noneOf: [] })}
           >

@@ -21,6 +21,7 @@
     "build:stoicheia:css": "node scripts/build-stoicheia-css.mjs",
     "check:stoicheia:css": "node --test scripts/scope-stoicheia-css.test.mjs && node scripts/build-stoicheia-css.mjs --check",
     "check:stoicheia:copy": "node scripts/check-stoicheia-copy-baseline.mjs",
+    "check:theme-colors": "node scripts/check-theme-colors.mjs",
     "test:stoicheia:lazy": "pnpm run build:stoicheia:css && node --max-old-space-size=4096 ./node_modules/vite/bin/vite.js build --manifest --logLevel error && node scripts/check-stoicheia-lazy-build.mjs",
     "perf:ai-components": "vitest run --config vitest.ai-perf.config.ts --reporter=dot",
     "smoke:ai": "node scripts/smoke-ai-desktop.mjs",
@@ -38,7 +39,9 @@
     "tauri:build:macos:x64": "node scripts/run-tauri.mjs build --config src-tauri/tauri.macos-x86_64.conf.json",
     "tauri:build:macos:arm64": "node scripts/run-tauri.mjs build --config src-tauri/tauri.macos-aarch64.conf.json",
     "tauri:compat": "WEBKIT_DISABLE_DMABUF_RENDERER=1 node scripts/run-tauri.mjs",
-    "tauri:software": "WEBKIT_DISABLE_DMABUF_RENDERER=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 node scripts/run-tauri.mjs"
+    "tauri:software": "WEBKIT_DISABLE_DMABUF_RENDERER=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 node scripts/run-tauri.mjs",
+    "templates:previews": "node scripts/build-template-previews.mjs",
+    "templates:check": "node scripts/build-template-previews.mjs --check"
   },
   "dependencies": {
     "@ant-design/icons": "^6.1.0",

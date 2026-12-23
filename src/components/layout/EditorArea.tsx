@@ -64,6 +64,7 @@ import { TexlabLspClient } from "../../services/lspClient";
 import { useDatabaseStore } from "../../stores/databaseStore";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { getMonacoKeyBinding } from "../../utils/ShortcutUtils";
+import { fileIconColor, fileIconColorKind } from "../../utils/fileIconColors";
 import { loadLocalMonaco } from "../../services/monacoLoader";
 import {
   markPerf,
@@ -160,11 +161,11 @@ interface EditorAreaProps {
   // Start Page Props
   onCreateEmpty: () => void;
   onOpenPreambleLibrary?: () => void;
-  onCreateFromTemplate: (code: string) => void;
 
   recentProjects?: string[];
   onOpenRecent?: (path: string) => void;
   onOpenDatabase?: () => void;
+  onCreateDatabase?: () => void;
   onOpenExamGenerator?: () => void;
   editorSettings?: EditorSettings;
 
@@ -186,7 +187,7 @@ interface EditorAreaProps {
   onSyncTexForward?: (line: number, column: number) => void;
   spellCheckEnabled?: boolean;
   onOpenFileFromTable?: (path: string) => void;
-  onOpenTemplateModal?: () => void;
+  onOpenTemplateModal?: (templateId?: string) => void;
   onOpenFile?: (path: string) => void;
   onOpenFileDialog?: () => void;
   lspClient?: TexlabLspClient | null;
@@ -201,59 +202,41 @@ const getFileIcon = (name: string, type: string) => {
         style={{ width: 14, height: 14, color: "var(--app-accent-color)" }}
       />
     );
+  const kind = fileIconColorKind(name);
   const ext = name.split(".").pop()?.toLowerCase();
+  let icon = faFile;
+  let size = 14;
   switch (ext) {
     case "tex":
-      return (
-        <FontAwesomeIcon
-          icon={faFileCode}
-          style={{ width: 14, height: 14, color: "#4dabf7" }}
-        />
-      );
+      icon = faFileCode;
+      break;
     case "dtex":
-      return (
-        <FontAwesomeIcon
-          icon={faDatabase}
-          style={{ width: 14, height: 14, color: "#7950f2" }}
-        />
-      );
+      icon = faDatabase;
+      break;
     case "bib":
-      return (
-        <FontAwesomeIcon
-          icon={faBookOpen}
-          style={{ width: 14, height: 14, color: "#fab005" }}
-        />
-      );
+      icon = faBookOpen;
+      break;
     case "sty":
-      return (
-        <FontAwesomeIcon
-          icon={faCog}
-          style={{ width: 14, height: 14, color: "#be4bdb" }}
-        />
-      );
+      icon = faCog;
+      break;
     case "pdf":
-      return (
-        <FontAwesomeIcon
-          icon={faFilePdf}
-          style={{ width: 22, height: 22, color: "#fa5252" }}
-        />
-      );
+      icon = faFilePdf;
+      size = 22;
+      break;
     case "png":
     case "jpg":
-      return (
-        <FontAwesomeIcon
-          icon={faImage}
-          style={{ width: 14, height: 14, color: "#40c057" }}
-        />
-      );
+      icon = faImage;
+      break;
     default:
-      return (
-        <FontAwesomeIcon
-          icon={faFile}
-          style={{ width: 14, height: 14, color: "#868e96" }}
-        />
-      );
+      if (kind === "package") icon = faCog;
+      break;
   }
+  return (
+    <FontAwesomeIcon
+      icon={icon}
+      style={{ width: size, height: size, color: fileIconColor(kind) }}
+    />
+  );
 };
 
 const TabItem = React.memo(
@@ -350,7 +333,7 @@ const TabItem = React.memo(
                 {file.isDirty ? (
                   " ●"
                 ) : file.metadataDirty && file.savingStatus !== "saving" ? (
-                  <span style={{ color: "#7950f2" }}> ●</span>
+                  <span style={{ color: "var(--app-warning)" }}> ●</span>
                 ) : (
                   ""
                 )}
@@ -443,10 +426,10 @@ export const EditorArea = React.memo<EditorAreaProps>(
     onSave,
     onCreateEmpty,
     onOpenPreambleLibrary,
-    onCreateFromTemplate,
     recentProjects = [],
     onOpenRecent,
     onOpenDatabase,
+    onCreateDatabase,
     onOpenExamGenerator,
     onOpenTemplateModal,
     editorSettings,
@@ -1298,7 +1281,7 @@ export const EditorArea = React.memo<EditorAreaProps>(
           {/* Previous Tab */}
           <ActionIcon
             variant="subtle"
-            color="gray"
+            color="var(--app-text-muted)"
             size="sm"
             radius={0}
             style={{
@@ -1346,7 +1329,7 @@ export const EditorArea = React.memo<EditorAreaProps>(
           {/* Next Tab */}
           <ActionIcon
             variant="subtle"
-            color="gray"
+            color="var(--app-text-muted)"
             size="sm"
             radius={0}
             style={{
@@ -1368,7 +1351,7 @@ export const EditorArea = React.memo<EditorAreaProps>(
             <Menu.Target>
               <ActionIcon
                 variant="subtle"
-                color="gray"
+                color="var(--app-text-muted)"
                 size="sm"
                 radius={0}
                 style={{
@@ -1445,7 +1428,7 @@ export const EditorArea = React.memo<EditorAreaProps>(
                     </>
                   )}
                   {activeFile && (
-                    <Text size="xs" c="white" truncate>
+                    <Text size="xs" c="var(--app-text)" truncate>
                       {activeFile.title}
                     </Text>
                   )}
@@ -1503,7 +1486,7 @@ export const EditorArea = React.memo<EditorAreaProps>(
                       <ActionIcon
                         size="sm"
                         variant="subtle"
-                        color="gray.5"
+                        color="var(--app-text-muted)"
                         aria-label={t("menu.file.newFile")}
                         aria-haspopup="menu"
                       >
@@ -1518,7 +1501,7 @@ export const EditorArea = React.memo<EditorAreaProps>(
                     <Menu.Item onClick={onCreateEmpty}>
                       {t("database.actions.emptyFile")}
                     </Menu.Item>
-                    <Menu.Item onClick={onOpenTemplateModal}>
+                    <Menu.Item onClick={() => onOpenTemplateModal?.()}>
                       {t("database.actions.fromTemplate")}
                     </Menu.Item>
                   </Menu.Dropdown>
@@ -1529,7 +1512,7 @@ export const EditorArea = React.memo<EditorAreaProps>(
                   <ActionIcon
                     size="sm"
                     variant="subtle"
-                    color="gray.5"
+                    color="var(--app-text-muted)"
                     onClick={handleOpenFile}
                     aria-label={t("menu.file.openFile")}
                   >
@@ -1549,7 +1532,7 @@ export const EditorArea = React.memo<EditorAreaProps>(
                       <ActionIcon
                         size="sm"
                         variant="subtle"
-                        color="gray.5"
+                        color="var(--app-text-muted)"
                         onClick={handleSaveClick}
                         aria-label={t("editorActionBar.saveAria")}
                       >
@@ -1568,7 +1551,7 @@ export const EditorArea = React.memo<EditorAreaProps>(
                       <ActionIcon
                         size="sm"
                         variant="subtle"
-                        color="gray.5"
+                        color="var(--app-text-muted)"
                         onClick={handleCopy}
                         aria-label={t("editorActionBar.copyAria")}
                       >
@@ -1582,7 +1565,7 @@ export const EditorArea = React.memo<EditorAreaProps>(
                       <ActionIcon
                         size="sm"
                         variant="subtle"
-                        color="gray.5"
+                        color="var(--app-text-muted)"
                         onClick={handleCut}
                         aria-label={t("editorActionBar.cutAria")}
                       >
@@ -1596,7 +1579,7 @@ export const EditorArea = React.memo<EditorAreaProps>(
                       <ActionIcon
                         size="sm"
                         variant="subtle"
-                        color="gray.5"
+                        color="var(--app-text-muted)"
                         onClick={handlePaste}
                         aria-label={t("editorActionBar.pasteAria")}
                       >
@@ -1610,7 +1593,7 @@ export const EditorArea = React.memo<EditorAreaProps>(
                       <ActionIcon
                         size="sm"
                         variant="subtle"
-                        color="gray.5"
+                        color="var(--app-text-muted)"
                         onClick={handleUndo}
                         aria-label={t("editorActionBar.undoAria")}
                       >
@@ -1624,7 +1607,7 @@ export const EditorArea = React.memo<EditorAreaProps>(
                       <ActionIcon
                         size="sm"
                         variant="subtle"
-                        color="gray.5"
+                        color="var(--app-text-muted)"
                         onClick={handleRedo}
                         aria-label={t("editorActionBar.redoAria")}
                       >
@@ -1638,7 +1621,7 @@ export const EditorArea = React.memo<EditorAreaProps>(
                       <ActionIcon
                         size="sm"
                         variant="subtle"
-                        color="gray.5"
+                        color="var(--app-text-muted)"
                         onClick={handleFind}
                         aria-label={t("editorActionBar.findAria")}
                       >
@@ -1654,7 +1637,7 @@ export const EditorArea = React.memo<EditorAreaProps>(
                       <ActionIcon
                         size="sm"
                         variant="subtle"
-                        color="gray.5"
+                        color="var(--app-text-muted)"
                         onClick={handleInsertImage}
                         aria-label={t("editorActionBar.insertImage")}
                       >
@@ -1675,7 +1658,7 @@ export const EditorArea = React.memo<EditorAreaProps>(
                       <ActionIcon
                         size="sm"
                         variant="subtle"
-                        color="gray.5"
+                        color="var(--app-text-muted)"
                         onClick={handleToggleTopToolbar}
                         aria-label={
                           showTopEditorToolbar
@@ -1698,7 +1681,7 @@ export const EditorArea = React.memo<EditorAreaProps>(
                       <ActionIcon
                         size="sm"
                         variant="subtle"
-                        color="gray.5"
+                        color="var(--app-text-muted)"
                         onClick={handleToggleMathToolbar}
                         aria-label={
                           showLeftMathToolbar
@@ -1842,11 +1825,11 @@ export const EditorArea = React.memo<EditorAreaProps>(
             <StartPage
               onCreateEmpty={onCreateEmpty}
               onOpenPreambleLibrary={onOpenPreambleLibrary ?? (() => {})}
-              onCreateFromTemplate={onCreateFromTemplate}
               onOpenFile={onOpenFileDialog}
               recentProjects={recentProjects}
               onOpenRecent={onOpenRecent!}
               onOpenDatabase={onOpenDatabase!}
+              onCreateDatabase={onCreateDatabase}
               onOpenExamGenerator={onOpenExamGenerator!}
               onOpenTemplateModal={onOpenTemplateModal!}
             />
@@ -1871,7 +1854,7 @@ export const EditorArea = React.memo<EditorAreaProps>(
             >
               <FontAwesomeIcon
                 icon={faCode}
-                style={{ width: 48, height: 48, color: "#373A40" }}
+                style={{ width: 48, height: 48, color: "var(--mantine-color-dimmed)" }}
               />
               <Text c="dimmed" mt="md">
                 Select a file

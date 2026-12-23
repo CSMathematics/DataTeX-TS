@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useCallback, useState } from "react";
+import { fileIconColor, fileIconColorKind } from "../../utils/fileIconColors";
 import {
   Stack,
   Text,
@@ -1175,31 +1176,31 @@ export const DatabaseSidebar = ({
 
       const getFileIcon = (name: string) => {
         const ext = name.split(".").pop()?.toLowerCase();
+        const color = fileIconColor(fileIconColorKind(name));
         switch (ext) {
           case "tex":
-            return { icon: faFileCode, color: "#4dabf7" };
+            return { icon: faFileCode, color };
           case "bib":
-            return { icon: faBook, color: "#ffa94d" };
+            return { icon: faBook, color };
           case "pdf":
-            return { icon: faFilePdf, color: "#e03131" };
+            return { icon: faFilePdf, color };
           case "png":
           case "jpg":
           case "jpeg":
-            return { icon: faFileImage, color: "#be4bdb" };
+            return { icon: faFileImage, color };
           case "sty":
-            return { icon: faFileCode, color: "#fcc419" };
           case "cls":
-            return { icon: faFileCode, color: "#40c057" };
+            return { icon: faFileCode, color };
           case "dtx":
           case "ins":
-            return { icon: faFile, color: "#adb5bd" };
+            return { icon: faFile, color };
           default:
-            return { icon: faFile, color: "#4dabf7" };
+            return { icon: faFile, color };
         }
       };
 
       const { icon: fileIcon, color: fileColor } = isFolder
-        ? { icon: expanded ? faFolderOpen : faFolder, color: "#dcb67a" }
+        ? { icon: expanded ? faFolderOpen : faFolder, color: fileIconColor("folder") }
         : getFileIcon(node.label as string);
 
       const nodeContent = (
@@ -1236,11 +1237,11 @@ export const DatabaseSidebar = ({
               cursor: "pointer",
               backgroundColor:
                 focusedPath === path
-                  ? "var(--mantine-color-blue-light-hover)"
+                  ? "var(--mantine-primary-color-light-hover)"
                   : "transparent",
               border:
                 focusedPath === path
-                  ? "1px solid var(--mantine-color-blue-light-color)"
+                  ? "1px solid var(--mantine-primary-color-light-color)"
                   : "1px solid transparent",
               borderRadius: 4,
               alignItems: "center",
@@ -1264,7 +1265,7 @@ export const DatabaseSidebar = ({
                     height: 10,
                     transition: "transform 0.2s",
                     transform: expanded ? "rotate(90deg)" : "rotate(0deg)",
-                    color: "#868e96",
+                    color: "var(--app-icon-muted)",
                   }}
                 />
               )}
@@ -1289,7 +1290,7 @@ export const DatabaseSidebar = ({
                   <ActionIcon
                     size="xs"
                     variant="subtle"
-                    color="gray.4"
+                    color="var(--app-text-muted)"
                     onClick={(e) => {
                       e.stopPropagation();
                       handleStartCreation(
@@ -1313,7 +1314,7 @@ export const DatabaseSidebar = ({
                   <ActionIcon
                     size="xs"
                     variant="subtle"
-                    color="gray.4"
+                    color="var(--app-text-muted)"
                     onClick={(e) => {
                       e.stopPropagation();
                       handleStartCreation(
@@ -1338,7 +1339,7 @@ export const DatabaseSidebar = ({
                   <ActionIcon
                     size="xs"
                     variant="subtle"
-                    color="gray.4"
+                    color="var(--app-text-muted)"
                     onClick={(e) => {
                       e.stopPropagation();
                       handleImportFileToCollection(node.label as string);
@@ -1358,7 +1359,7 @@ export const DatabaseSidebar = ({
                   <ActionIcon
                     size="xs"
                     variant="subtle"
-                    color="gray.4"
+                    color="var(--app-text-muted)"
                     onClick={(e) => {
                       e.stopPropagation();
                       handleAddFolderToCollection(node.label as string);
@@ -1375,7 +1376,7 @@ export const DatabaseSidebar = ({
                   <ActionIcon
                     size="xs"
                     variant="subtle"
-                    color="red"
+                    color="var(--app-danger)"
                     disabled={
                       !focusedPath ||
                       !normalizePath(focusedPath).startsWith(
@@ -1400,7 +1401,7 @@ export const DatabaseSidebar = ({
                   <ActionIcon
                     size="xs"
                     variant="subtle"
-                    color="gray"
+                    color="var(--app-text-muted)"
                     onClick={(e) => e.stopPropagation()}
                     style={{ opacity: 0.5 }}
                   >
@@ -1472,7 +1473,7 @@ export const DatabaseSidebar = ({
                       </Menu.Item>
                       <Menu.Divider />
                       <Menu.Item
-                        color="red"
+                        color="var(--app-danger)"
                         leftSection={
                           <FontAwesomeIcon
                             icon={faTrash}
@@ -1563,7 +1564,7 @@ export const DatabaseSidebar = ({
                       </Menu.Item>
                       <Menu.Divider />
                       <Menu.Item
-                        color="red"
+                        color="var(--app-danger)"
                         leftSection={
                           <FontAwesomeIcon
                             icon={faTrash}
@@ -1680,7 +1681,7 @@ export const DatabaseSidebar = ({
                 style={{
                   width: 14,
                   height: 14,
-                  color: checked ? "#4bc719ff" : "var(--app-color-text)",
+                  color: checked ? "var(--app-success)" : "var(--app-text)",
                 }}
               />
               <Text size="sm">{option.label}</Text>
@@ -1697,7 +1698,7 @@ export const DatabaseSidebar = ({
       {/* Failure feedback: create / import / delete errors are not silent. */}
       {treeError && (
         <Alert
-          color="red"
+          color="var(--app-danger)"
           variant="light"
           py={6}
           px="xs"
@@ -1750,7 +1751,7 @@ export const DatabaseSidebar = ({
                     </Text>
                     <FontAwesomeIcon
                       icon={faDatabase}
-                      style={{ color: "#4bc719" }}
+                      style={{ color: "var(--app-success)" }}
                     />
                   </Group>
                   <Group gap="xl" mb="xs">
@@ -1901,7 +1902,7 @@ export const DatabaseSidebar = ({
             <Button variant="default" onClick={cancelDelete}>
               {t("common.cancel")}
             </Button>
-            <Button color="red" onClick={confirmDelete}>
+            <Button color="var(--app-danger)" onClick={confirmDelete}>
               {t("common.delete")}
             </Button>
           </Group>

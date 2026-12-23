@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { Button, Group, Text } from "@mantine/core";
+import { ActionIcon, Group, Text, Tooltip } from "@mantine/core";
 import { useTranslation } from "react-i18next";
+import { IconCrop, IconFileTypePdf, IconHistory, IconMaximize, IconRefresh } from "@tabler/icons-react";
 import { invoke } from "@tauri-apps/api/core";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { readTextFile, stat } from "@tauri-apps/plugin-fs";
@@ -60,7 +61,7 @@ export function CodePreview({ items }: { items: InsertBasketItem[] }) {
   const code = items.map(item => items.length === 1 ? sources.get(item.path)
     : `% Inserted from: ${itemTitle(item)}\n${sources.get(item.path)?.trimEnd()}`).join("\n\n");
   return <>
-    {error && <Text role="alert" size="sm" c="red">{error}</Text>}
+    {error && <Text role="alert" size="sm" c="var(--app-danger)">{error}</Text>}
     {missing.length > 0 && <Text size="sm" role="status">
       {t("database.basket.missingFiles", { list: missing.map(packageLabel).join(", ") })}
     </Text>}
@@ -155,9 +156,14 @@ function PageImage({ doc, page, card }: { doc: PdfiumOpenDocumentResponse; page:
       isActive={false} rotation={0} />}
     </div>
     </div>
-    {bounds && <Button size="compact-xs" variant="subtle" onClick={() => setFull(!full)}>
-      {t(full ? "database.basket.trim" : "database.basket.fullPage")} · {page + 1}
-    </Button>}
+    {bounds && (() => {
+      const label = `${t(full ? "database.basket.trim" : "database.basket.fullPage")} · ${page + 1}`;
+      return <Tooltip label={label}>
+        <ActionIcon size="xs" variant="subtle" aria-label={label} onClick={() => setFull(!full)}>
+          {full ? <IconCrop size={13} /> : <IconMaximize size={13} />}
+        </ActionIcon>
+      </Tooltip>;
+    })()}
   </div>;
 }
 
@@ -174,7 +180,7 @@ function Pages({ path, card }: { path: string; card: boolean }) {
     }).catch(cause => { if (active) setError(String(cause)); });
     return () => { active = false; if (id) releaseDocument(id); };
   }, [path]);
-  if (error) return <Text c="red" size="sm" role="alert">{error}</Text>;
+  if (error) return <Text c="var(--app-danger)" size="sm" role="alert">{error}</Text>;
   if (!doc) return <div className={styles.placeholder}/>;
   return <>{doc.pageSizes.slice(0, card ? 1 : undefined).map((_, page) =>
     <PageImage key={page} doc={doc} page={page} card={card}/>)}</>;
@@ -251,14 +257,24 @@ export function ExercisePreview({ item, mode, comparison }: {
         {ready ? t("database.basket.pdfBuiltAt", { date: info.time?.toLocaleString() })
           : t(`database.basket.${info.status}`)}
       </Text>
-      {!ready && info.available && !allowOld &&
-        <Button size="compact-sm" variant="default" onClick={() => setAllowOld(true)}>{t("database.basket.showOld")}</Button>}
-      {info.status !== "sourceMissing" &&
-        <Button size="compact-sm" variant="light" onClick={build} loading={building}>
-          {t(ready ? "database.basket.rebuild" : "database.basket.compile")}
-        </Button>}
+      {!ready && info.available && !allowOld && (() => {
+        const label = t("database.basket.showOld");
+        return <Tooltip label={label}>
+          <ActionIcon size="sm" variant="default" aria-label={label} onClick={() => setAllowOld(true)}>
+            <IconHistory size={14} />
+          </ActionIcon>
+        </Tooltip>;
+      })()}
+      {info.status !== "sourceMissing" && (() => {
+        const label = t(ready ? "database.basket.rebuild" : "database.basket.compile");
+        return <Tooltip label={label}>
+          <ActionIcon size="sm" variant="light" loading={building} aria-label={label} onClick={build}>
+            {ready ? <IconRefresh size={14} /> : <IconFileTypePdf size={14} />}
+          </ActionIcon>
+        </Tooltip>;
+      })()}
     </Group>}
-    {error && <Text size="sm" c="red" role="alert">{t("database.basket.buildFailed")} {error}</Text>}
+    {error && <Text size="sm" c="var(--app-danger)" role="alert">{t("database.basket.buildFailed")} {error}</Text>}
     {(ready || allowOld) && (mode === "pdf" ?
       <div className={styles.viewport}>
         <PdfViewerContainer pdfPath={info.pdfPath} pdfUrl={localPdfUrl(info.pdfPath, revision)}

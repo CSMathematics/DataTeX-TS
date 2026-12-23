@@ -47,7 +47,7 @@ export const SideBySideDiff: React.FC<SideBySideDiffProps> = ({
   if (error) {
     return (
       <Box p="md">
-        <Text c="red">Error loading diff: {error}</Text>
+        <Text c="var(--app-danger)">Error loading diff: {error}</Text>
       </Box>
     );
   }
@@ -89,7 +89,7 @@ export const SideBySideDiff: React.FC<SideBySideDiffProps> = ({
                 style={{
                   backgroundColor:
                     line.change_type === "removed"
-                      ? "rgba(255, 0, 0, 0.1)"
+                      ? "color-mix(in srgb, var(--app-danger) 12%, transparent)"
                       : undefined,
                   borderRight: "1px solid var(--mantine-color-default-border)",
                   minHeight: "20px",
@@ -106,7 +106,7 @@ export const SideBySideDiff: React.FC<SideBySideDiffProps> = ({
                 </Text>
                 <Text
                   style={{ whiteSpace: "pre-wrap", wordBreak: "break-all" }}
-                  c={line.change_type === "removed" ? "red" : undefined}
+                  c={line.change_type === "removed" ? "var(--app-danger)" : undefined}
                   size="xs"
                 >
                   {line.left_content}
@@ -120,7 +120,7 @@ export const SideBySideDiff: React.FC<SideBySideDiffProps> = ({
                 style={{
                   backgroundColor:
                     line.change_type === "added"
-                      ? "rgba(0, 255, 0, 0.1)"
+                      ? "color-mix(in srgb, var(--app-success) 12%, transparent)"
                       : undefined,
                   minHeight: "20px",
                 }}
@@ -136,7 +136,7 @@ export const SideBySideDiff: React.FC<SideBySideDiffProps> = ({
                 </Text>
                 <Text
                   style={{ whiteSpace: "pre-wrap", wordBreak: "break-all" }}
-                  c={line.change_type === "added" ? "green" : undefined}
+                  c={line.change_type === "added" ? "var(--app-success)" : undefined}
                   size="xs"
                 >
                   {line.right_content}

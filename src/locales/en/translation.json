@@ -1719,7 +1719,24 @@
     "title": "Start page",
     "comingSoon": "Coming soon.",
     "preambles": "Preambles",
-    "preamblesDesc": "Browse and edit every preamble, including built-in templates."
+    "preamblesDesc": "Browse and edit every preamble, including built-in templates.",
+    "useTemplate": "Use template",
+    "previewTemplate": "Preview template {{name}}",
+    "templatesDesc": "Browse ready-made LaTeX templates and create a document.",
+    "newDatabase": "New Database",
+    "newDatabaseDesc": "Create a new database in a folder.",
+    "recentOpenedTitle": "Project opened",
+    "recentOpenedMessage": "Loaded {{name}}.",
+    "recentOpenFailedTitle": "Could not open project",
+    "recentOpenFailedMessage": "{{path}}: {{message}}",
+    "folderNotFound": "The folder no longer exists.",
+    "selectNewDatabaseFolder": "Select folder for the new database",
+    "databaseCreatedTitle": "Database created",
+    "databaseCreatedMessage": "Created database \"{{name}}\".",
+    "databaseCreateFailedTitle": "Could not create database",
+    "databaseCreateFailedMessage": "{{message}}",
+    "databaseExistsTitle": "Database already exists",
+    "databaseExistsMessage": "\"{{name}}\" is already registered for this folder."
   },
   "statusBar": {
     "ready": "Ready",
@@ -2608,5 +2625,38 @@
       "deleteGroup": "Delete group",
       "deleteGroupDescription": "Delete group \"{{name}}\"? Its {{count}} tags will stay and become ungrouped."
     }
+  },
+  "templateLibrary": {
+    "title": "Template Library",
+    "searchPlaceholder": "Search templates...",
+    "previewLanguage": "Preview language",
+    "languages": {
+      "el": "Ελληνικά",
+      "en": "English"
+    },
+    "categoriesLabel": "Template categories",
+    "allCategories": "All",
+    "categories": {
+      "education": "Education",
+      "academic": "Academic",
+      "professional": "Professional",
+      "graphics": "Graphics"
+    },
+    "selectTemplate": "Select template {{name}}",
+    "thumbnailAlt": "{{name}} preview",
+    "pageCount_one": "{{count}} page",
+    "pageCount_other": "{{count}} pages",
+    "packages": "Packages: {{packages}}",
+    "pageAlt": "{{name}} — page {{page}}",
+    "noPreview": "No preview available.",
+    "createDocument": "Create document",
+    "selectPrompt": "Select a template to see its preview.",
+    "noResults": "No templates match your filters.",
+    "clearFilters": "Clear filters",
+    "savePdf": "Save PDF",
+    "documentDetails": "Document details",
+    "previewTab": "Preview",
+    "codeTab": "LaTeX code",
+    "viewModeLabel": "Detail view"
   }
 }

@@ -255,7 +255,7 @@ export const ColorsTab: React.FC<ColorsTabProps> = ({
             />
           </Group>
           {config.pkgXcolor && (
-            <Badge variant="outline" color="yellow">
+            <Badge variant="outline" color="var(--app-warning)">
               Recommended
             </Badge>
           )}
@@ -295,9 +295,9 @@ export const ColorsTab: React.FC<ColorsTabProps> = ({
             <Group justify="space-between">
               <Group gap="xs">
                 {defMode === "snippets" ? (
-                  <FontAwesomeIcon icon={faCode} color="#20c997" />
+                  <FontAwesomeIcon icon={faCode} color="var(--app-success)" />
                 ) : (
-                  <FontAwesomeIcon icon={faPalette} color="#fab005" />
+                  <FontAwesomeIcon icon={faPalette} color="var(--app-warning)" />
                 )}
                 <Text size="sm" fw={700}>
                   {defMode === "snippets"
@@ -447,7 +447,7 @@ export const ColorsTab: React.FC<ColorsTabProps> = ({
                     />
                     <Slider
                       style={{ flex: 1 }}
-                      color="yellow.4"
+                      color="var(--app-warning)"
                       value={cmykValues.y}
                       onChange={(v) => setCmykValues({ ...cmykValues, y: v })}
                       label={null}
@@ -502,7 +502,7 @@ export const ColorsTab: React.FC<ColorsTabProps> = ({
                   />
                   <ActionIcon
                     variant="light"
-                    color="gray"
+                    color="var(--app-text-muted)"
                     size="lg"
                     mb={4}
                     onClick={handleResetMixer}
@@ -635,7 +635,7 @@ export const ColorsTab: React.FC<ColorsTabProps> = ({
                     Copy
                   </Button>
                   {onInsert && (
-                    <Button onClick={handleInsertSnippet} color="teal">
+                    <Button onClick={handleInsertSnippet} color="var(--app-success)">
                       Insert
                     </Button>
                   )}
@@ -695,7 +695,7 @@ export const ColorsTab: React.FC<ColorsTabProps> = ({
                   <Group gap={6}>
                     <FontAwesomeIcon
                       icon={faCheckCircle}
-                      style={{ width: 10, height: 10, color: "#40c057" }}
+                      style={{ width: 10, height: 10, color: "var(--app-success)" }}
                     />
                     <Text size="sm" fw={700}>
                       {c.name}
@@ -706,7 +706,7 @@ export const ColorsTab: React.FC<ColorsTabProps> = ({
                       </Badge>
                     )}
                     {c.model === "named (mix)" && (
-                      <Badge size="xs" color="orange" variant="dot">
+                      <Badge size="xs" color="var(--app-warning)" variant="dot">
                         MIX
                       </Badge>
                     )}
@@ -720,7 +720,7 @@ export const ColorsTab: React.FC<ColorsTabProps> = ({
               </Group>
 
               <ActionIcon
-                color="red"
+                color="var(--app-danger)"
                 variant="subtle"
                 size="sm"
                 onClick={() => onRemoveColor(c.id)}

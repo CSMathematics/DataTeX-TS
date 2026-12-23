@@ -149,13 +149,13 @@ function Pane({ id, layout, slot, actions }: {
         <div className={styles.space} onPointerDown={startMove} />
         {actions}
         {canMaximize && (
-          <ActionIcon size={24} variant="subtle" color="gray" title={maximizeLabel}
+          <ActionIcon size={24} variant="subtle" color="var(--app-text-muted)" title={maximizeLabel}
             aria-label={maximizeLabel} onClick={maximize}>
             {layout.maximized ? <IconArrowsMinimize size={15} /> : <IconArrowsMaximize size={15} />}
           </ActionIcon>
         )}
         {!single && (
-          <ActionIcon size={24} variant="subtle" color="gray" title={t("workspace.hide")}
+          <ActionIcon size={24} variant="subtle" color="var(--app-text-muted)" title={t("workspace.hide")}
             aria-label={t("workspace.hide")} onClick={() => layout.toggle(id)}>
             <IconX size={15} />
           </ActionIcon>

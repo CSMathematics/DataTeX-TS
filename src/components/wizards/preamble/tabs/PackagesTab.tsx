@@ -47,7 +47,7 @@ export const PackagesTab: React.FC<PackagesTabProps> = ({ config, onChange }) =>
         <Checkbox label="Hyperref" checked={config.pkgHyperref} onChange={(e) => onChange('pkgHyperref', e.currentTarget.checked)} />
 
         {config.pkgHyperref && (
-            <Stack gap={4} pl="md" style={{ borderLeft: '2px solid var(--mantine-color-gray-3)' }}>
+            <Stack gap={4} pl="md" style={{ borderLeft: '2px solid var(--app-border)' }}>
                  <Switch
                     label="Colored Links"
                     size="xs"

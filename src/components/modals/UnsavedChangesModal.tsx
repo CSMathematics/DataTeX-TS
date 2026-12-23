@@ -35,10 +35,10 @@ export const UnsavedChangesModal: React.FC<UnsavedChangesModalProps> = ({
           <Button variant="default" onClick={onDiscard}>
             Don't Save
           </Button>
-          <Button variant="subtle" color="gray" onClick={onClose}>
+          <Button variant="subtle" color="var(--app-text-muted)" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={onSave} color="blue">
+          <Button onClick={onSave} color="var(--app-accent-color)">
             Save
           </Button>
         </Group>

@@ -12,18 +12,18 @@
 }
 
 .closeButton:hover {
-  color: var(--mantine-color-white);
+  color: var(--app-text-on-accent);
 }
 
 .closeButton:active {
-  background-color: var(--mantine-color-red-7);
+  background-color: var(--app-danger);
 }
 
 /* Keyboard users get the same affordance as mouse users. */
 .closeButton:focus-visible {
-  color: var(--mantine-color-white);
-  background-color: var(--mantine-color-red-6);
-  outline: 2px solid var(--mantine-color-red-4);
+  color: var(--app-text-on-accent);
+  background-color: var(--app-danger);
+  outline: 2px solid var(--app-danger);
   outline-offset: -2px;
 }
 

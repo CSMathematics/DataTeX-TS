@@ -75,7 +75,7 @@ export function PreambleDetails({
               <Button variant="subtle" size="compact-sm" styles={actionStyles} disabled={busy} onClick={onRename}>
                 {t("preambles.rename", { defaultValue: "Rename" })}
               </Button>
-              <Button variant="subtle" color="red" size="compact-sm" styles={actionStyles} disabled={busy} onClick={onRemove}>
+              <Button variant="subtle" color="var(--app-danger)" size="compact-sm" styles={actionStyles} disabled={busy} onClick={onRemove}>
                 {t("preambles.delete", { defaultValue: "Remove from library" })}
               </Button>
             </>

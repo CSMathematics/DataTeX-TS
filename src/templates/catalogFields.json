@@ -1,0 +1,877 @@
+{
+  "exam": {
+    "fields": [
+      {
+        "key": "title",
+        "token": "TITLE",
+        "label": {
+          "el": "Τίτλος",
+          "en": "Title"
+        },
+        "defaultValue": {
+          "el": "Διαγώνισμα στα Μαθηματικά",
+          "en": "Mathematics Exam"
+        }
+      },
+      {
+        "key": "subject",
+        "token": "SUBJECT",
+        "label": {
+          "el": "Μάθημα",
+          "en": "Subject"
+        },
+        "defaultValue": {
+          "el": "Μαθηματικά",
+          "en": "Mathematics"
+        }
+      },
+      {
+        "key": "class",
+        "token": "CLASS",
+        "label": {
+          "el": "Τάξη",
+          "en": "Class"
+        },
+        "defaultValue": {
+          "el": "Β' Λυκείου",
+          "en": "Grade 11"
+        }
+      },
+      {
+        "key": "duration",
+        "token": "DURATION",
+        "label": {
+          "el": "Διάρκεια",
+          "en": "Duration"
+        },
+        "defaultValue": {
+          "el": "2 ώρες",
+          "en": "2 hours"
+        }
+      },
+      {
+        "key": "date",
+        "token": "DATE",
+        "label": {
+          "el": "Ημερομηνία",
+          "en": "Date"
+        },
+        "defaultValue": {
+          "el": "\\today",
+          "en": "\\today"
+        }
+      }
+    ]
+  },
+  "worksheet": {
+    "fields": [
+      {
+        "key": "title",
+        "token": "TITLE",
+        "label": {
+          "el": "Τίτλος",
+          "en": "Title"
+        },
+        "defaultValue": {
+          "el": "Φυλλάδιο Ασκήσεων",
+          "en": "Practice Worksheet"
+        }
+      },
+      {
+        "key": "subject",
+        "token": "SUBJECT",
+        "label": {
+          "el": "Μάθημα",
+          "en": "Subject"
+        },
+        "defaultValue": {
+          "el": "Μαθηματικά",
+          "en": "Mathematics"
+        }
+      },
+      {
+        "key": "date",
+        "token": "DATE",
+        "label": {
+          "el": "Ημερομηνία",
+          "en": "Date"
+        },
+        "defaultValue": {
+          "el": "\\today",
+          "en": "\\today"
+        }
+      }
+    ]
+  },
+  "notes": {
+    "fields": [
+      {
+        "key": "title",
+        "token": "TITLE",
+        "label": {
+          "el": "Τίτλος",
+          "en": "Title"
+        },
+        "defaultValue": {
+          "el": "Σημειώσεις Μαθήματος",
+          "en": "Lecture Notes"
+        }
+      },
+      {
+        "key": "subtitle",
+        "token": "SUBTITLE",
+        "label": {
+          "el": "Υπότιτλος",
+          "en": "Subtitle"
+        },
+        "defaultValue": {
+          "el": "Μαθηματική Ανάλυση",
+          "en": "Mathematical Analysis"
+        }
+      },
+      {
+        "key": "author",
+        "token": "AUTHOR",
+        "label": {
+          "el": "Συγγραφέας",
+          "en": "Author"
+        },
+        "defaultValue": {
+          "el": "Όνομα Καθηγητή",
+          "en": "Instructor Name"
+        }
+      },
+      {
+        "key": "date",
+        "token": "DATE",
+        "label": {
+          "el": "Ημερομηνία",
+          "en": "Date"
+        },
+        "defaultValue": {
+          "el": "\\today",
+          "en": "\\today"
+        }
+      }
+    ]
+  },
+  "lesson-plan": {
+    "fields": [
+      {
+        "key": "title",
+        "token": "TITLE",
+        "label": {
+          "el": "Τίτλος μαθήματος",
+          "en": "Lesson title"
+        },
+        "defaultValue": {
+          "el": "Εισαγωγή στην Παράγωγο",
+          "en": "Introduction to the Derivative"
+        }
+      },
+      {
+        "key": "class",
+        "token": "CLASS",
+        "label": {
+          "el": "Τάξη",
+          "en": "Class"
+        },
+        "defaultValue": {
+          "el": "Γ' Λυκείου",
+          "en": "Grade 11"
+        }
+      },
+      {
+        "key": "duration",
+        "token": "DURATION",
+        "label": {
+          "el": "Διάρκεια",
+          "en": "Duration"
+        },
+        "defaultValue": {
+          "el": "45 λεπτά",
+          "en": "45 minutes"
+        }
+      },
+      {
+        "key": "author",
+        "token": "AUTHOR",
+        "label": {
+          "el": "Διδάσκων",
+          "en": "Teacher"
+        },
+        "defaultValue": {
+          "el": "Όνομα Καθηγητή",
+          "en": "Teacher Name"
+        }
+      },
+      {
+        "key": "date",
+        "token": "DATE",
+        "label": {
+          "el": "Ημερομηνία",
+          "en": "Date"
+        },
+        "defaultValue": {
+          "el": "\\today",
+          "en": "\\today"
+        }
+      }
+    ]
+  },
+  "formula-sheet": {
+    "fields": [
+      {
+        "key": "title",
+        "token": "TITLE",
+        "label": {
+          "el": "Τίτλος",
+          "en": "Title"
+        },
+        "defaultValue": {
+          "el": "Τυπολόγιο Μαθηματικών",
+          "en": "Mathematics Formula Sheet"
+        }
+      },
+      {
+        "key": "subtitle",
+        "token": "SUBTITLE",
+        "label": {
+          "el": "Υπότιτλος",
+          "en": "Subtitle"
+        },
+        "defaultValue": {
+          "el": "Βασικοί τύποι για επανάληψη",
+          "en": "Essential formulas for revision"
+        }
+      },
+      {
+        "key": "date",
+        "token": "DATE",
+        "label": {
+          "el": "Ημερομηνία",
+          "en": "Date"
+        },
+        "defaultValue": {
+          "el": "\\today",
+          "en": "\\today"
+        }
+      }
+    ]
+  },
+  "homework": {
+    "fields": [
+      {
+        "key": "title",
+        "token": "TITLE",
+        "label": {
+          "el": "Τίτλος",
+          "en": "Title"
+        },
+        "defaultValue": {
+          "el": "Εργασία για το Σπίτι",
+          "en": "Homework Assignment"
+        }
+      },
+      {
+        "key": "subject",
+        "token": "SUBJECT",
+        "label": {
+          "el": "Μάθημα",
+          "en": "Subject"
+        },
+        "defaultValue": {
+          "el": "Μαθηματικά",
+          "en": "Mathematics"
+        }
+      },
+      {
+        "key": "dueDate",
+        "token": "DUEDATE",
+        "label": {
+          "el": "Ημερομηνία παράδοσης",
+          "en": "Due date"
+        },
+        "defaultValue": {
+          "el": "Παρασκευή 20/12",
+          "en": "Friday 20/12"
+        }
+      }
+    ]
+  },
+  "presentation": {
+    "fields": [
+      {
+        "key": "title",
+        "token": "TITLE",
+        "label": {
+          "el": "Τίτλος",
+          "en": "Title"
+        },
+        "defaultValue": {
+          "el": "Τίτλος Παρουσίασης",
+          "en": "Presentation Title"
+        }
+      },
+      {
+        "key": "author",
+        "token": "AUTHOR",
+        "label": {
+          "el": "Παρουσιαστής",
+          "en": "Presenter"
+        },
+        "defaultValue": {
+          "el": "Όνομα Παρουσιαστή",
+          "en": "Presenter Name"
+        }
+      },
+      {
+        "key": "institute",
+        "token": "INSTITUTE",
+        "label": {
+          "el": "Ίδρυμα",
+          "en": "Institution"
+        },
+        "defaultValue": {
+          "el": "Εκπαιδευτικό Ίδρυμα",
+          "en": "Institution"
+        }
+      },
+      {
+        "key": "date",
+        "token": "DATE",
+        "label": {
+          "el": "Ημερομηνία",
+          "en": "Date"
+        },
+        "defaultValue": {
+          "el": "\\today",
+          "en": "\\today"
+        }
+      }
+    ]
+  },
+  "article": {
+    "fields": [
+      {
+        "key": "title",
+        "token": "TITLE",
+        "label": {
+          "el": "Τίτλος",
+          "en": "Title"
+        },
+        "defaultValue": {
+          "el": "Τίτλος Επιστημονικού Άρθρου",
+          "en": "Title of the Scientific Article"
+        }
+      },
+      {
+        "key": "author",
+        "token": "AUTHOR",
+        "label": {
+          "el": "Συγγραφέας",
+          "en": "Author"
+        },
+        "defaultValue": {
+          "el": "Όνομα Συγγραφέα",
+          "en": "Author Name"
+        }
+      },
+      {
+        "key": "email",
+        "token": "EMAIL",
+        "label": {
+          "el": "Email",
+          "en": "Email"
+        },
+        "defaultValue": {
+          "el": "email@example.com",
+          "en": "email@example.com"
+        }
+      },
+      {
+        "key": "date",
+        "token": "DATE",
+        "label": {
+          "el": "Ημερομηνία",
+          "en": "Date"
+        },
+        "defaultValue": {
+          "el": "\\today",
+          "en": "\\today"
+        }
+      }
+    ]
+  },
+  "thesis": {
+    "fields": [
+      {
+        "key": "university",
+        "token": "UNIVERSITY",
+        "label": {
+          "el": "Πανεπιστήμιο",
+          "en": "University"
+        },
+        "defaultValue": {
+          "el": "ΠΑΝΕΠΙΣΤΗΜΙΟ ...",
+          "en": "UNIVERSITY ..."
+        }
+      },
+      {
+        "key": "department",
+        "token": "DEPARTMENT",
+        "label": {
+          "el": "Τμήμα",
+          "en": "Department"
+        },
+        "defaultValue": {
+          "el": "ΤΜΗΜΑ ...",
+          "en": "DEPARTMENT ..."
+        }
+      },
+      {
+        "key": "title",
+        "token": "TITLE",
+        "label": {
+          "el": "Τίτλος",
+          "en": "Title"
+        },
+        "defaultValue": {
+          "el": "Τίτλος Πτυχιακής Εργασίας",
+          "en": "Thesis Title"
+        }
+      },
+      {
+        "key": "author",
+        "token": "AUTHOR",
+        "label": {
+          "el": "Συγγραφέας",
+          "en": "Author"
+        },
+        "defaultValue": {
+          "el": "Όνομα Φοιτητή",
+          "en": "Student Name"
+        }
+      },
+      {
+        "key": "supervisor",
+        "token": "SUPERVISOR",
+        "label": {
+          "el": "Επιβλέπων",
+          "en": "Supervisor"
+        },
+        "defaultValue": {
+          "el": "Όνομα Καθηγητή",
+          "en": "Professor Name"
+        }
+      },
+      {
+        "key": "date",
+        "token": "DATE",
+        "label": {
+          "el": "Ημερομηνία",
+          "en": "Date"
+        },
+        "defaultValue": {
+          "el": "\\today",
+          "en": "\\today"
+        }
+      }
+    ]
+  },
+  "book": {
+    "fields": [
+      {
+        "key": "title",
+        "token": "TITLE",
+        "label": {
+          "el": "Τίτλος",
+          "en": "Title"
+        },
+        "defaultValue": {
+          "el": "Τίτλος Βιβλίου",
+          "en": "Book Title"
+        }
+      },
+      {
+        "key": "author",
+        "token": "AUTHOR",
+        "label": {
+          "el": "Συγγραφέας",
+          "en": "Author"
+        },
+        "defaultValue": {
+          "el": "Συγγραφέας",
+          "en": "Author Name"
+        }
+      },
+      {
+        "key": "date",
+        "token": "DATE",
+        "label": {
+          "el": "Ημερομηνία",
+          "en": "Date"
+        },
+        "defaultValue": {
+          "el": "\\today",
+          "en": "\\today"
+        }
+      }
+    ]
+  },
+  "lab-report": {
+    "fields": [
+      {
+        "key": "title",
+        "token": "TITLE",
+        "label": {
+          "el": "Τίτλος",
+          "en": "Title"
+        },
+        "defaultValue": {
+          "el": "Μέτρηση της επιτάχυνσης της βαρύτητας",
+          "en": "Measuring the Acceleration Due to Gravity"
+        }
+      },
+      {
+        "key": "author",
+        "token": "AUTHOR",
+        "label": {
+          "el": "Συγγραφέας",
+          "en": "Author"
+        },
+        "defaultValue": {
+          "el": "Όνομα Φοιτητή",
+          "en": "Student Name"
+        }
+      },
+      {
+        "key": "department",
+        "token": "DEPARTMENT",
+        "label": {
+          "el": "Τμήμα",
+          "en": "Department"
+        },
+        "defaultValue": {
+          "el": "Τμήμα: ...",
+          "en": "Department: ..."
+        }
+      },
+      {
+        "key": "date",
+        "token": "DATE",
+        "label": {
+          "el": "Ημερομηνία",
+          "en": "Date"
+        },
+        "defaultValue": {
+          "el": "\\today",
+          "en": "\\today"
+        }
+      }
+    ]
+  },
+  "technical-report": {
+    "fields": [
+      {
+        "key": "title",
+        "token": "TITLE",
+        "label": {
+          "el": "Τίτλος",
+          "en": "Title"
+        },
+        "defaultValue": {
+          "el": "Τίτλος Έργου ή Μελέτης",
+          "en": "Project or Study Title"
+        }
+      },
+      {
+        "key": "version",
+        "token": "VERSION",
+        "label": {
+          "el": "Έκδοση",
+          "en": "Version"
+        },
+        "defaultValue": {
+          "el": "1.0",
+          "en": "1.0"
+        }
+      },
+      {
+        "key": "author",
+        "token": "AUTHOR",
+        "label": {
+          "el": "Συντάκτης",
+          "en": "Author"
+        },
+        "defaultValue": {
+          "el": "Όνομα Μηχανικού",
+          "en": "Engineer Name"
+        }
+      },
+      {
+        "key": "recipient",
+        "token": "RECIPIENT",
+        "label": {
+          "el": "Αποδέκτης",
+          "en": "Recipient"
+        },
+        "defaultValue": {
+          "el": "Διεύθυνση / Επιτροπή",
+          "en": "Department / Committee"
+        }
+      },
+      {
+        "key": "date",
+        "token": "DATE",
+        "label": {
+          "el": "Ημερομηνία",
+          "en": "Date"
+        },
+        "defaultValue": {
+          "el": "\\today",
+          "en": "\\today"
+        }
+      }
+    ]
+  },
+  "letter": {
+    "fields": [
+      {
+        "key": "date",
+        "token": "DATE",
+        "label": {
+          "el": "Τόπος & ημερομηνία",
+          "en": "Place & date"
+        },
+        "defaultValue": {
+          "el": "Αθήνα, \\today",
+          "en": "Athens, \\today"
+        }
+      },
+      {
+        "key": "sender",
+        "token": "SENDER",
+        "label": {
+          "el": "Ονοματεπώνυμο αποστολέα",
+          "en": "Sender name"
+        },
+        "defaultValue": {
+          "el": "Όνομα Αποστολέα",
+          "en": "Sender Name"
+        }
+      },
+      {
+        "key": "senderAddress",
+        "token": "SENDERADDRESS",
+        "label": {
+          "el": "Διεύθυνση αποστολέα",
+          "en": "Sender address"
+        },
+        "defaultValue": {
+          "el": "Οδός και Αριθμός\nΤ.Κ. Πόλη\nΤηλέφωνο: 210 0000000\nEmail: name@example.com",
+          "en": "Street and Number\nPostal Code City\nPhone: +30 210 0000000\nEmail: name@example.com"
+        },
+        "multiline": true
+      },
+      {
+        "key": "recipient",
+        "token": "RECIPIENT",
+        "label": {
+          "el": "Ονοματεπώνυμο παραλήπτη",
+          "en": "Recipient name"
+        },
+        "defaultValue": {
+          "el": "Ονοματεπώνυμο Παραλήπτη",
+          "en": "Recipient Name"
+        }
+      },
+      {
+        "key": "recipientAddress",
+        "token": "RECIPIENTADDRESS",
+        "label": {
+          "el": "Διεύθυνση παραλήπτη",
+          "en": "Recipient address"
+        },
+        "defaultValue": {
+          "el": "Οδός και Αριθμός\nΤ.Κ. Πόλη",
+          "en": "Street and Number\nPostal Code City"
+        },
+        "multiline": true
+      },
+      {
+        "key": "subject",
+        "token": "SUBJECT",
+        "label": {
+          "el": "Θέμα",
+          "en": "Subject"
+        },
+        "defaultValue": {
+          "el": "Αίτημα για πληροφορίες σχετικά με το πρόγραμμα σπουδών",
+          "en": "Request for information about the study programme"
+        }
+      }
+    ]
+  },
+  "cv": {
+    "fields": [
+      {
+        "key": "name",
+        "token": "NAME",
+        "label": {
+          "el": "Ονοματεπώνυμο",
+          "en": "Full name"
+        },
+        "defaultValue": {
+          "el": "Όνομα Επώνυμο",
+          "en": "First Last"
+        }
+      },
+      {
+        "key": "role",
+        "token": "ROLE",
+        "label": {
+          "el": "Ιδιότητα",
+          "en": "Role"
+        },
+        "defaultValue": {
+          "el": "Προπτυχιακός Φοιτητής Μαθηματικών",
+          "en": "Undergraduate Mathematics Student"
+        }
+      },
+      {
+        "key": "contact",
+        "token": "CONTACT",
+        "label": {
+          "el": "Στοιχεία επικοινωνίας",
+          "en": "Contact details"
+        },
+        "defaultValue": {
+          "el": "Οδός 1, Πόλη\n210 0000000\nname@example.com",
+          "en": "1 Example Street, City\n+30 210 0000000\nname@example.com"
+        },
+        "multiline": true
+      }
+    ]
+  },
+  "poster": {
+    "fields": [
+      {
+        "key": "title",
+        "token": "TITLE",
+        "label": {
+          "el": "Τίτλος",
+          "en": "Title"
+        },
+        "defaultValue": {
+          "el": "Τίτλος Ακαδημαϊκής Αφίσας",
+          "en": "Academic Poster Title"
+        }
+      },
+      {
+        "key": "authors",
+        "token": "AUTHORS",
+        "label": {
+          "el": "Συγγραφείς",
+          "en": "Authors"
+        },
+        "defaultValue": {
+          "el": "Όνομα Συγγραφέα$^{1}$, Όνομα Συνεργάτη$^{2}$",
+          "en": "Author Name$^{1}$, Collaborator Name$^{2}$"
+        }
+      },
+      {
+        "key": "affiliation",
+        "token": "AFFILIATION",
+        "label": {
+          "el": "Αφιλίωση",
+          "en": "Affiliation"
+        },
+        "defaultValue": {
+          "el": "$^{1}$Πανεπιστήμιο, Τμήμα Μαθηματικών \\quad $^{2}$Ερευνητικό Ινστιτούτο",
+          "en": "$^{1}$University, Department of Mathematics \\quad $^{2}$Research Institute"
+        }
+      },
+      {
+        "key": "contact",
+        "token": "CONTACT",
+        "label": {
+          "el": "Επικοινωνία",
+          "en": "Contact"
+        },
+        "defaultValue": {
+          "el": "Όνομα Συγγραφέα\nname@example.com\nwww.example.com",
+          "en": "Author Name\nname@example.com\nwww.example.com"
+        },
+        "multiline": true
+      }
+    ]
+  },
+  "meeting-minutes": {
+    "fields": [
+      {
+        "key": "group",
+        "token": "GROUP",
+        "label": {
+          "el": "Ομάδα / Τμήμα",
+          "en": "Group / Department"
+        },
+        "defaultValue": {
+          "el": "Τμήμα / Ομάδα Εργασίας",
+          "en": "Department / Working Group"
+        }
+      },
+      {
+        "key": "date",
+        "token": "DATE",
+        "label": {
+          "el": "Ημερομηνία",
+          "en": "Date"
+        },
+        "defaultValue": {
+          "el": "\\today",
+          "en": "\\today"
+        }
+      },
+      {
+        "key": "time",
+        "token": "TIME",
+        "label": {
+          "el": "Ώρα",
+          "en": "Time"
+        },
+        "defaultValue": {
+          "el": "10:00 -- 11:30",
+          "en": "10:00 -- 11:30"
+        }
+      },
+      {
+        "key": "place",
+        "token": "PLACE",
+        "label": {
+          "el": "Τόπος",
+          "en": "Location"
+        },
+        "defaultValue": {
+          "el": "Αίθουσα συνεδριάσεων",
+          "en": "Meeting room"
+        }
+      },
+      {
+        "key": "chair",
+        "token": "CHAIR",
+        "label": {
+          "el": "Πρόεδρος",
+          "en": "Chair"
+        },
+        "defaultValue": {
+          "el": "Όνομα Α",
+          "en": "Name A"
+        }
+      }
+    ]
+  },
+  "standalone": {
+    "fields": []
+  }
+}

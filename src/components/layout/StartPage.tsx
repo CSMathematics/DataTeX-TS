@@ -26,16 +26,14 @@ import {
   faDatabase,
   faFileSignature,
   faFolderOpen,
+  faFolderPlus,
+  faLayerGroup,
 } from "@fortawesome/free-solid-svg-icons";
-import { templates } from "../../services/templateService";
 
 import classes from "./StartPage.module.css";
 
 /** How many recent projects the start page lists before it gets noisy. */
 const MAX_RECENT_PROJECTS = 5;
-
-/** How many templates are shown inline; the rest live behind the modal. */
-const MAX_QUICK_TEMPLATES = 3;
 
 /**
  * Open an external page in a new tab.
@@ -139,7 +137,7 @@ const QuickLink: React.FC<QuickLinkProps> = ({ title, url }) => (
   >
     <Group justify="space-between" px="sm" py="xs" style={{ borderRadius: 8 }}>
       <Group gap="xs" wrap="nowrap">
-        <ThemeIcon variant="transparent" size="sm" color="gray">
+        <ThemeIcon variant="transparent" size="sm" color="var(--app-text-muted)">
           <FontAwesomeIcon
             icon={faExternalLinkAlt}
             aria-hidden="true"
@@ -181,26 +179,26 @@ const SectionTitle: React.FC<{ children: React.ReactNode }> = ({
 interface StartPageProps {
   onCreateEmpty: () => void;
   onOpenPreambleLibrary: () => void;
-  onCreateFromTemplate: (code: string) => void;
   recentProjects?: string[];
   onOpenRecent?: (path: string) => void;
   onOpenDatabase: () => void;
+  onCreateDatabase?: () => void;
   /**
    * Optional until the exam generator ships: when omitted the card renders
    * disabled instead of looking clickable and doing nothing.
    */
   onOpenExamGenerator?: () => void;
-  onOpenTemplateModal: () => void;
+  onOpenTemplateModal: (templateId?: string) => void;
   onOpenFile?: () => void;
 }
 
 export const StartPage: React.FC<StartPageProps> = ({
   onCreateEmpty,
   onOpenPreambleLibrary,
-  onCreateFromTemplate,
   recentProjects = [],
   onOpenRecent,
   onOpenDatabase,
+  onCreateDatabase,
   onOpenExamGenerator,
   onOpenTemplateModal,
   onOpenFile,
@@ -211,7 +209,6 @@ export const StartPage: React.FC<StartPageProps> = ({
   const colorScheme = useComputedColorScheme("dark");
 
   const visibleRecentProjects = recentProjects.slice(0, MAX_RECENT_PROJECTS);
-  const visibleTemplates = templates.slice(0, MAX_QUICK_TEMPLATES);
 
   return (
     <ScrollArea
@@ -268,17 +265,24 @@ export const StartPage: React.FC<StartPageProps> = ({
             {/* Main Actions - Takes up 2 columns on medium screens */}
             <Stack gap="lg" style={{ gridColumn: "span 2" }}>
               <SectionTitle>{t("startPage.getStarted")}</SectionTitle>
-              <SimpleGrid cols={{ base: 1, sm: 2, md: 3 }} spacing="md">
+              <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
                 <ActionCard
                   icon={faFileCirclePlus}
-                  color="gray"
+                  color="var(--app-text-muted)"
                   title={t("startPage.emptyFile")}
                   description={t("startPage.emptyFileDesc")}
                   onClick={onCreateEmpty}
                 />
                 <ActionCard
+                  icon={faLayerGroup}
+                  color="indigo"
+                  title={t("startPage.templates")}
+                  description={t("startPage.templatesDesc")}
+                  onClick={() => onOpenTemplateModal()}
+                />
+                <ActionCard
                   icon={faFolderOpen}
-                  color="blue"
+                  color="var(--app-accent-color)"
                   title={t("startPage.openExisting")}
                   description={t("startPage.openExistingDesc")}
                   onClick={onOpenFile}
@@ -301,7 +305,7 @@ export const StartPage: React.FC<StartPageProps> = ({
               <SimpleGrid cols={{ base: 1, sm: 2, md: 3 }} spacing="md">
                 <ActionCard
                   icon={faFileSignature}
-                  color="teal"
+                  color="var(--app-success)"
                   title={t("startPage.examGenerator")}
                   description={
                     onOpenExamGenerator
@@ -318,6 +322,13 @@ export const StartPage: React.FC<StartPageProps> = ({
                   title={t("startPage.browseDatabase")}
                   description={t("startPage.browseDatabaseDesc")}
                   onClick={onOpenDatabase}
+                />
+                <ActionCard
+                  icon={faFolderPlus}
+                  color="teal"
+                  title={t("startPage.newDatabase")}
+                  description={t("startPage.newDatabaseDesc")}
+                  onClick={onCreateDatabase}
                 />
               </SimpleGrid>
 
@@ -345,7 +356,7 @@ export const StartPage: React.FC<StartPageProps> = ({
                         }}
                       >
                         <Group wrap="nowrap">
-                          <ThemeIcon color="yellow" variant="light" size="lg">
+                          <ThemeIcon color="var(--app-warning)" variant="light" size="lg">
                             <FontAwesomeIcon
                               icon={faClock}
                               aria-hidden="true"
@@ -381,7 +392,7 @@ export const StartPage: React.FC<StartPageProps> = ({
               )}
             </Stack>
 
-            {/* Sidebar Column - Quick Links & Templates */}
+            {/* Sidebar Column - Quick Links */}
             <Stack gap="lg">
               <SectionTitle>{t("startPage.quickResources")}</SectionTitle>
               <Card withBorder bg="var(--mantine-color-default)" padding="sm">
@@ -392,46 +403,6 @@ export const StartPage: React.FC<StartPageProps> = ({
                 </Stack>
               </Card>
 
-              <Box mt="md">
-                <SectionTitle>{t("startPage.templates")}</SectionTitle>
-              </Box>
-              <Stack gap="xs">
-                {visibleTemplates.map((tmpl) => (
-                  <UnstyledButton
-                    key={tmpl.id}
-                    type="button"
-                    onClick={() => onCreateFromTemplate(tmpl.content)}
-                    className={classes.templateCard}
-                  >
-                    <Card
-                      withBorder
-                      padding="xs"
-                      bg="var(--mantine-color-default)"
-                    >
-                      <Group justify="space-between" mb={4} wrap="nowrap">
-                        <Text fw={600} size="xs" truncate>
-                          {tmpl.name}
-                        </Text>
-                        <Badge size="xs" variant="outline">
-                          {tmpl.id}
-                        </Badge>
-                      </Group>
-                      <Text c="dimmed" size="xs" lineClamp={1}>
-                        {tmpl.description}
-                      </Text>
-                    </Card>
-                  </UnstyledButton>
-                ))}
-                <UnstyledButton
-                  type="button"
-                  onClick={onOpenTemplateModal}
-                  style={{ textAlign: "center", width: "100%" }}
-                >
-                  <Text size="xs" c="blue" td="underline">
-                    {t("startPage.viewAllTemplates")}
-                  </Text>
-                </UnstyledButton>
-              </Stack>
             </Stack>
           </SimpleGrid>
         </Stack>

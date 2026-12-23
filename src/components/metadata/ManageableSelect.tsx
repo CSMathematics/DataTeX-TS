@@ -151,7 +151,7 @@ export const ManageableSelect: React.FC<ManageableSelectProps> = ({
           <ActionIcon
             size="xs"
             variant="subtle"
-            color="green"
+            color="var(--app-success)"
             onClick={() => handleRename(item.id)}
             loading={processing}
           >
@@ -160,7 +160,7 @@ export const ManageableSelect: React.FC<ManageableSelectProps> = ({
           <ActionIcon
             size="xs"
             variant="subtle"
-            color="gray"
+            color="var(--app-text-muted)"
             onClick={cancelEdit}
           >
             <IconX size={12} />
@@ -183,7 +183,7 @@ export const ManageableSelect: React.FC<ManageableSelectProps> = ({
             <ActionIcon
               size="xs"
               variant="subtle"
-              color="red"
+              color="var(--app-danger)"
               onClick={(e) => handleDelete(item.id, e)}
               disabled={processing}
             >
@@ -243,7 +243,7 @@ export const ManageableSelect: React.FC<ManageableSelectProps> = ({
               {options}
               {search.trim() && !exactMatch && !creating && (
                 <Combobox.Option value="$create">
-                  <Text size="sm" c="blue">
+                  <Text size="sm" c="var(--app-accent-color)">
                     + Create "{search}"
                   </Text>
                 </Combobox.Option>
@@ -408,7 +408,7 @@ export const ManageableMultiSelect: React.FC<ManageableMultiSelectProps> = ({
             <ActionIcon
               size="xs"
               variant="subtle"
-              color="green"
+              color="var(--app-success)"
               onClick={() => handleRename(item.id)}
               loading={processing}
             >
@@ -417,7 +417,7 @@ export const ManageableMultiSelect: React.FC<ManageableMultiSelectProps> = ({
             <ActionIcon
               size="xs"
               variant="subtle"
-              color="gray"
+              color="var(--app-text-muted)"
               onClick={cancelEdit}
             >
               <IconX size={12} />
@@ -430,17 +430,17 @@ export const ManageableMultiSelect: React.FC<ManageableMultiSelectProps> = ({
                 style={{
                   width: 14,
                   height: 14,
-                  border: "1px solid var(--mantine-color-gray-4)",
+                  border: "1px solid var(--app-border-strong)",
                   borderRadius: 3,
                   backgroundColor: isSelected
-                    ? "var(--mantine-color-blue-6)"
+                    ? "var(--app-accent-color)"
                     : "transparent",
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
                 }}
               >
-                {isSelected && <IconCheck size={10} color="white" />}
+                {isSelected && <IconCheck size={10} color="var(--app-text-on-accent)" />}
               </Box>
               <Text size="sm" truncate>
                 {item.name}
@@ -458,7 +458,7 @@ export const ManageableMultiSelect: React.FC<ManageableMultiSelectProps> = ({
               <ActionIcon
                 size="xs"
                 variant="subtle"
-                color="red"
+                color="var(--app-danger)"
                 onClick={(e) => handleDelete(item.id, e)}
                 disabled={processing}
               >
@@ -521,7 +521,7 @@ export const ManageableMultiSelect: React.FC<ManageableMultiSelectProps> = ({
               {options}
               {search.trim() && !exactMatch && !creating && (
                 <Combobox.Option value="$create">
-                  <Text size="sm" c="blue">
+                  <Text size="sm" c="var(--app-accent-color)">
                     + Create "{search}"
                   </Text>
                 </Combobox.Option>

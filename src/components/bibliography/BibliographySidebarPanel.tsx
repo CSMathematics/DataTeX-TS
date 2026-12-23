@@ -267,7 +267,7 @@ export const BibliographySidebarPanel: React.FC<BibliographySidebarPanelProps> =
           <Button
             size="compact-xs"
             variant="light"
-            color="blue"
+            color="var(--app-accent-color)"
             leftSection={<FontAwesomeIcon icon={faCirclePlus} />}
             loading={busy}
             onClick={() => void importBibFile()}
@@ -356,7 +356,7 @@ export const BibliographySidebarPanel: React.FC<BibliographySidebarPanelProps> =
                   key={tag.id}
                   component="button"
                   variant={selectedTag === tag.name ? "filled" : "light"}
-                  color="teal"
+                  color="var(--app-success)"
                   style={{ cursor: "pointer", border: 0 }}
                   onClick={() =>
                     setSelectedTag(selectedTag === tag.name ? null : tag.name)
@@ -378,7 +378,7 @@ export const BibliographySidebarPanel: React.FC<BibliographySidebarPanelProps> =
                 })}
               </Text>
             </Group>
-            <Badge size="xs" variant="light" color="blue">
+            <Badge size="xs" variant="light" color="var(--app-accent-color)">
               {activeDocument.citationCount}
             </Badge>
           </Group>
@@ -435,7 +435,7 @@ export const BibliographySidebarPanel: React.FC<BibliographySidebarPanelProps> =
                     cursor: "pointer",
                     background:
                       selectedSourceId === source.id
-                        ? "var(--mantine-color-blue-light)"
+                        ? "var(--mantine-primary-color-light)"
                         : undefined,
                   }}
                   onClick={() => toggleSelectedSourceId(source.id)}

@@ -78,7 +78,7 @@ export const TagSidebarPanel: React.FC<TagSidebarPanelProps> = ({
         <FontAwesomeIcon
           icon={faStar}
           aria-hidden="true"
-          style={{ width: 10, flexShrink: 0, color: "var(--mantine-color-yellow-6)" }}
+          style={{ width: 10, flexShrink: 0, color: "var(--app-warning)" }}
         />
       )}
       <span
@@ -87,7 +87,7 @@ export const TagSidebarPanel: React.FC<TagSidebarPanelProps> = ({
           width: 10,
           height: 10,
           borderRadius: "50%",
-          backgroundColor: tag.color || "var(--mantine-color-gray-6)",
+          backgroundColor: tag.color || "var(--app-icon-muted)",
           flexShrink: 0,
         }}
       />
@@ -99,7 +99,7 @@ export const TagSidebarPanel: React.FC<TagSidebarPanelProps> = ({
       <Badge
         size="xs"
         variant="light"
-        color="gray"
+        color="var(--app-text-muted)"
         style={{ fontVariantNumeric: "tabular-nums", flexShrink: 0 }}
       >
         {tag.total + tag.bibEntries}
@@ -154,7 +154,7 @@ export const TagSidebarPanel: React.FC<TagSidebarPanelProps> = ({
                   style={{
                     width: 11,
                     flexShrink: 0,
-                    color: group.color || "var(--mantine-color-gray-6)",
+                    color: group.color || "var(--app-icon-muted)",
                   }}
                 />
                 <Text size="xs" fw={600} truncate style={{ flex: 1 }}>
@@ -163,7 +163,7 @@ export const TagSidebarPanel: React.FC<TagSidebarPanelProps> = ({
                 <Badge
                   size="xs"
                   variant="transparent"
-                  color="gray"
+                  color="var(--app-text-muted)"
                   style={{ fontVariantNumeric: "tabular-nums", flexShrink: 0 }}
                 >
                   {children.length}

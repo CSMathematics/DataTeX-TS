@@ -25,45 +25,45 @@ export function attachmentToneColor(
   path?: string,
 ): string {
   if (attachmentKind === "skill") {
-    return "var(--mantine-color-teal-6, #0ca678)";
+    return "var(--app-success)";
   }
   const extension = (path ?? "").split(".").pop()?.toLowerCase() ?? "";
   const kind = (resourceKind ?? "").toLowerCase();
   if (kind === "bibliography" || extension === "bib") {
-    return "var(--mantine-color-orange-6, #f76707)";
+    return "var(--app-icon-bib)";
   }
   if (
     kind === "table" ||
     ["csv", "xls", "xlsx", "tsv"].includes(extension)
   ) {
-    return "var(--mantine-color-cyan-6, #1098ad)";
+    return "var(--app-icon-data)";
   }
   if (
     kind === "figure" ||
     ["png", "jpg", "jpeg", "gif", "webp", "svg", "pdf"].includes(extension)
   ) {
-    return "var(--mantine-color-pink-6, #e64980)";
+    return "var(--app-icon-image)";
   }
   if (
     kind === "package" ||
     kind === "class" ||
     ["sty", "cls", "dtx", "ins"].includes(extension)
   ) {
-    return "var(--mantine-color-grape-6, #be4bdb)";
+    return "var(--app-icon-package)";
   }
   if (kind === "preamble") {
-    return "var(--mantine-color-teal-6, #0ca678)";
+    return "var(--app-success)";
   }
   if (kind === "command") {
-    return "var(--mantine-color-indigo-6, #4c6ef5)";
+    return "var(--app-info)";
   }
   if (kind === "document" || ["tex", "latex", "ltx"].includes(extension)) {
-    return "var(--mantine-color-blue-6, #228be6)";
+    return "var(--app-icon-code)";
   }
   if (["md", "markdown", "txt"].includes(extension)) {
-    return "var(--mantine-color-green-6, #2f9e44)";
+    return "var(--app-success)";
   }
-  return "var(--mantine-color-gray-6, #868e96)";
+  return "var(--app-icon-default)";
 }
 
 export function AttachmentIcon({
@@ -119,6 +119,6 @@ export function AttachmentIcon({
 
 export function commandToneColor(type: "builtin" | "command"): string {
   return type === "builtin"
-    ? "var(--mantine-color-grape-6, #be4bdb)"
-    : "var(--mantine-color-indigo-6, #4c6ef5)";
+    ? "var(--app-icon-package)"
+    : "var(--app-info)";
 }

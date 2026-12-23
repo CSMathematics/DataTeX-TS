@@ -40,7 +40,7 @@ const MatrixAlignmentPreview = ({ align }: { align: string }) => {
       justify="center"
       gap={4}
       p="xs"
-      bg="var(--mantine-color-gray-1)"
+      bg="var(--app-surface-raised)"
       style={{ borderRadius: 4 }}
     >
       <Box
@@ -50,7 +50,7 @@ const MatrixAlignmentPreview = ({ align }: { align: string }) => {
           display: "grid",
           gridTemplateColumns: "1fr",
           gap: 2,
-          border: "1px solid #ccc",
+          border: "1px solid var(--app-border)",
           padding: 2,
         }}
       >
@@ -59,7 +59,7 @@ const MatrixAlignmentPreview = ({ align }: { align: string }) => {
             key={i}
             w="60%"
             h={4}
-            bg="var(--mantine-color-blue-5)"
+            bg="var(--app-accent-color)"
             style={{
               justifySelf:
                 align === "l" ? "start" : align === "r" ? "end" : "center",
@@ -95,11 +95,11 @@ const ArrowPreview = ({
       align="center"
       gap={0}
       p="xs"
-      bg="var(--mantine-color-gray-8)"
-      style={{ border: "1px solid #eee", borderRadius: 4 }}
+      bg="var(--app-surface)"
+      style={{ border: "1px solid var(--app-border)", borderRadius: 4 }}
     >
       {sup && (
-        <Text size="xs" c="blue">
+        <Text size="xs" c="var(--app-info)">
           {sup}
         </Text>
       )}
@@ -109,7 +109,7 @@ const ArrowPreview = ({
             ←
           </Text>
         )}
-        <Box w={60} h={2} bg="black" />
+        <Box w={60} h={2} bg="var(--app-text)" />
         {isRight && (
           <Text size="md" fw={700}>
             →
@@ -117,7 +117,7 @@ const ArrowPreview = ({
         )}
       </Group>
       {sub && (
-        <Text size="xs" c="red">
+        <Text size="xs" c="var(--app-danger)">
           {sub}
         </Text>
       )}
@@ -140,8 +140,8 @@ const BracketPreview = ({
       align="center"
       gap={4}
       p="xs"
-      bg="var(--mantine-color-gray-8)"
-      style={{ border: "1px solid #eee", borderRadius: 4 }}
+      bg="var(--app-surface)"
+      style={{ border: "1px solid var(--app-border)", borderRadius: 4 }}
     >
       {!isUnder && (
         <Box
@@ -149,9 +149,9 @@ const BracketPreview = ({
             position: "relative",
             width: 60,
             height: 10,
-            borderTop: "2px solid black",
-            borderLeft: "2px solid black",
-            borderRight: "2px solid black",
+            borderTop: "2px solid var(--app-text)",
+            borderLeft: "2px solid var(--app-text)",
+            borderRight: "2px solid var(--app-text)",
           }}
         >
           {height && (
@@ -183,9 +183,9 @@ const BracketPreview = ({
             position: "relative",
             width: 60,
             height: 10,
-            borderBottom: "2px solid black",
-            borderLeft: "2px solid black",
-            borderRight: "2px solid black",
+            borderBottom: "2px solid var(--app-text)",
+            borderLeft: "2px solid var(--app-text)",
+            borderRight: "2px solid var(--app-text)",
           }}
         >
           {height && (
@@ -506,7 +506,7 @@ export const MathWizard: React.FC<MathWizardProps> = ({
                       : "Starred variants allow text in the second column automatically"
                   }
                 >
-                  <FontAwesomeIcon icon={faInfoCircle} color="gray" />
+                  <FontAwesomeIcon icon={faInfoCircle} color="var(--app-text-muted)" />
                 </Tooltip>
               )}
             </Group>
@@ -519,7 +519,7 @@ export const MathWizard: React.FC<MathWizardProps> = ({
               onChange={(e) => setEnvLabel(e.currentTarget.value)}
             />
 
-            <Paper withBorder p="xs" bg="var(--mantine-color-gray-8)">
+            <Paper withBorder p="xs" bg="var(--app-surface)">
               <Text size="xs" fw={700} c="dimmed">
                 CODE PREVIEW
               </Text>
@@ -626,7 +626,7 @@ export const MathWizard: React.FC<MathWizardProps> = ({
               )}
             </div>
 
-            <Paper withBorder p="xs" bg="var(--mantine-color-gray-8)">
+            <Paper withBorder p="xs" bg="var(--app-surface)">
               <Text size="xs" fw={700} c="dimmed">
                 CODE PREVIEW
               </Text>
@@ -696,7 +696,7 @@ export const MathWizard: React.FC<MathWizardProps> = ({
                   onChange={(e) => setArrowSub(e.currentTarget.value)}
                 />
 
-                <Paper withBorder p="xs" bg="var(--mantine-color-gray-8)">
+                <Paper withBorder p="xs" bg="var(--app-surface)">
                   <Group gap="xs" mb={4}>
                     <FontAwesomeIcon icon={faEye} />
                     <Text size="xs" fw={700}>
@@ -757,7 +757,7 @@ export const MathWizard: React.FC<MathWizardProps> = ({
                         <FontAwesomeIcon
                           icon={faInfoCircle}
                           size="xs"
-                          color="gray"
+                          color="var(--app-text-muted)"
                         />
                       </Tooltip>
                     }
@@ -772,14 +772,14 @@ export const MathWizard: React.FC<MathWizardProps> = ({
                         <FontAwesomeIcon
                           icon={faInfoCircle}
                           size="xs"
-                          color="gray"
+                          color="var(--app-text-muted)"
                         />
                       </Tooltip>
                     }
                   />
                 </Group>
 
-                <Paper withBorder p="xs" bg="var(--mantine-color-gray-8)">
+                <Paper withBorder p="xs" bg="var(--app-surface)">
                   <Group gap="xs" mb={4}>
                     <FontAwesomeIcon icon={faEye} />
                     <Text size="xs" fw={700}>
@@ -801,7 +801,7 @@ export const MathWizard: React.FC<MathWizardProps> = ({
 
             {toolCategory === "misc" && (
               <Stack>
-                <Tabs defaultValue="prescript" variant="pills" color="gray">
+                <Tabs defaultValue="prescript" variant="pills" color="var(--app-text-muted)">
                   <Tabs.List>
                     <Tabs.Tab value="prescript">Indices</Tabs.Tab>
                     <Tabs.Tab value="fractions">Fractions</Tabs.Tab>
@@ -854,7 +854,7 @@ export const MathWizard: React.FC<MathWizardProps> = ({
                           Split Fractions
                         </Text>
                         <Tooltip label="For multiline fractions">
-                          <FontAwesomeIcon icon={faInfoCircle} color="gray" />
+                          <FontAwesomeIcon icon={faInfoCircle} color="var(--app-text-muted)" />
                         </Tooltip>
                       </Group>
                       <Select
@@ -883,7 +883,7 @@ export const MathWizard: React.FC<MathWizardProps> = ({
                           setSplitFracBottom(e.currentTarget.value)
                         }
                       />
-                      <Paper withBorder p="xs" bg="var(--mantine-color-gray-8)">
+                      <Paper withBorder p="xs" bg="var(--app-surface)">
                         <Text size="xs" fw={700} c="dimmed">
                           CODE PREVIEW
                         </Text>
@@ -985,7 +985,7 @@ export const MathWizard: React.FC<MathWizardProps> = ({
                   onChange={(e) => setTagFormat(e.currentTarget.value)}
                   rightSection={
                     <Tooltip label="Commands to format the tag (e.g. bold, color)">
-                      <FontAwesomeIcon icon={faInfoCircle} color="gray" />
+                      <FontAwesomeIcon icon={faInfoCircle} color="var(--app-text-muted)" />
                     </Tooltip>
                   }
                 />
@@ -1014,7 +1014,7 @@ export const MathWizard: React.FC<MathWizardProps> = ({
               />
             )}
 
-            <Paper withBorder p="xs" bg="var(--mantine-color-gray-8)">
+            <Paper withBorder p="xs" bg="var(--app-surface)">
               <Text size="xs" fw={700} c="dimmed">
                 CODE PREVIEW
               </Text>

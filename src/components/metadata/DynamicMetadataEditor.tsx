@@ -508,7 +508,7 @@ export const DynamicMetadataEditor: React.FC<DynamicMetadataEditorProps> = ({
         return <InsMetadataForm {...formProps} />;
       default:
         return (
-          <Alert color="red" title="Unsupported Resource Type">
+          <Alert color="var(--app-danger)" title="Unsupported Resource Type">
             Cannot edit metadata for resource type: {resourceType}
           </Alert>
         );
@@ -530,7 +530,7 @@ export const DynamicMetadataEditor: React.FC<DynamicMetadataEditorProps> = ({
         <Alert
           icon={<IconAlertCircle size={16} />}
           title="Error"
-          color="red"
+          color="var(--app-danger)"
           onClose={() => setError(null)}
         >
           {error}
@@ -538,7 +538,7 @@ export const DynamicMetadataEditor: React.FC<DynamicMetadataEditorProps> = ({
       )}
 
       {saveSuccess && (
-        <Alert icon={<IconCheck size={16} />} title="Success" color="green">
+        <Alert icon={<IconCheck size={16} />} title="Success" color="var(--app-success)">
           Metadata saved successfully!
         </Alert>
       )}

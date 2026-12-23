@@ -127,8 +127,36 @@ function tokensToMantineOverride(tokens: SemanticTokens, appearance: ThemeAppear
   };
 }
 
+/** Categorical icon colors that still swap with light/dark appearance. */
+function buildIconTokens(appearance: ThemeAppearance): Record<string, string> {
+  if (appearance === "light") {
+    return {
+      "--app-icon-folder": "#c2812d",
+      "--app-icon-code": "#1c7ed6",
+      "--app-icon-bib": "#d9480f",
+      "--app-icon-pdf": "#e03131",
+      "--app-icon-image": "#9c36b5",
+      "--app-icon-package": "#6741d9",
+      "--app-icon-data": "#6741d9",
+      "--app-icon-default": "#495057",
+      "--app-icon-muted": "#868e96",
+    };
+  }
+  return {
+    "--app-icon-folder": "#dcb67a",
+    "--app-icon-code": "#4dabf7",
+    "--app-icon-bib": "#ffa94d",
+    "--app-icon-pdf": "#ff6b6b",
+    "--app-icon-image": "#be4bdb",
+    "--app-icon-package": "#9775fa",
+    "--app-icon-data": "#9775fa",
+    "--app-icon-default": "#adb5bd",
+    "--app-icon-muted": "#868e96",
+  };
+}
+
 /** Create CSS variables for app chrome from semantic tokens */
-function tokensToCssVariables(tokens: SemanticTokens): Record<string, string> {
+function tokensToCssVariables(tokens: SemanticTokens, appearance: ThemeAppearance): Record<string, string> {
   const { surfaces, text, borders, status, accent } = tokens;
   return {
     "--app-bg": surfaces.background,
@@ -151,9 +179,14 @@ function tokensToCssVariables(tokens: SemanticTokens): Record<string, string> {
     "--app-warning": status.warning,
     "--app-danger": status.danger,
     "--app-info": status.info,
+    "--app-success-contrast": getContrastRatio("#ffffff", status.success) >= getContrastRatio("#000000", status.success) ? "#ffffff" : "#000000",
+    "--app-warning-contrast": getContrastRatio("#ffffff", status.warning) >= getContrastRatio("#000000", status.warning) ? "#ffffff" : "#000000",
+    "--app-danger-contrast": getContrastRatio("#ffffff", status.danger) >= getContrastRatio("#000000", status.danger) ? "#ffffff" : "#000000",
+    "--app-info-contrast": getContrastRatio("#ffffff", status.info) >= getContrastRatio("#000000", status.info) ? "#ffffff" : "#000000",
     "--app-accent-color": accent.accent,
     "--app-accent-hover": accent.accentHover,
     "--app-accent-color-dimmed": `color-mix(in srgb, ${accent.accent}, transparent 90%)`,
+    ...buildIconTokens(appearance),
   };
 }
 
@@ -161,7 +194,7 @@ function tokensToCssVariables(tokens: SemanticTokens): Record<string, string> {
 export function compileTheme(def: ThemeDefinition): CompiledTheme {
   const mantineOverride = tokensToMantineOverride(def.tokens, def.appearance, def.primaryColorName || "primary");
   const mergedTheme = mergeMantineTheme(fullBaseTheme, createTheme(mantineOverride));
-  const cssVariables = tokensToCssVariables(def.tokens);
+  const cssVariables = tokensToCssVariables(def.tokens, def.appearance);
 
   return {
     id: def.id,

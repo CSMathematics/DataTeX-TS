@@ -1,0 +1,74 @@
+\documentclass[a4paper,11pt]{report}
+\usepackage[utf8]{inputenc}
+\usepackage[table]{xcolor}
+\usepackage[english]{babel}
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{pxfonts}
+\usepackage{nimbusserif}
+
+\usepackage[top=2.4cm, bottom=2.4cm, left=2.4cm, right=2.4cm]{geometry}
+\usepackage{titlesec}
+\usepackage{tcolorbox}
+\usepackage{booktabs,tabularx}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+\usepackage{setspace}
+\definecolor{accent}{HTML}{3730A3}
+\definecolor{accent2}{HTML}{0F766E}
+\definecolor{soft}{HTML}{F4F7FB}
+\definecolor{ink}{HTML}{1E293B}
+\definecolor{muted}{HTML}{64748B}
+\color{ink}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.55em}
+\renewcommand{\arraystretch}{1.25}
+\setlist[itemize]{leftmargin=*, itemsep=2pt}
+\setlist[enumerate]{leftmargin=*, itemsep=2pt}
+\titleformat{\section}{\large\bfseries\color{accent}}{\thesection}{0.6em}{}
+\titlespacing*{\section}{0pt}{1.1em}{0.45em}
+\titleformat{\subsection}{\normalsize\bfseries\color{accent2}}{\thesubsection}{0.5em}{}
+\titleformat{\chapter}{\Huge\bfseries\color{accent}}{\thechapter}{1em}{}
+\titlespacing*{\chapter}{0pt}{-10pt}{18pt}
+\newtcolorbox{titlebox}[1][]{colback=accent, colframe=accent, coltext=white, arc=2mm, boxrule=0pt, left=6mm, right=6mm, top=4mm, bottom=4mm, #1}
+\newtcolorbox{infobox}[2][]{colback=soft, colframe=accent2, coltitle=accent, colbacktitle=soft, arc=1.5mm, boxrule=0.7pt, left=4mm, right=4mm, top=3mm, bottom=3mm, fonttitle=\bfseries, title={#2}, #1}
+
+\newtheorem{theorem}{Theorem}[chapter]
+\newtheorem{definition}{Definition}[chapter]
+\newtheorem{example}{Example}[chapter]
+\begin{document}
+\begin{titlebox}
+\centering
+{\Huge\bfseries <<TITLE>>}\\[4pt]
+{\Large <<SUBTITLE>>}\\[6pt]
+{\small <<AUTHOR>> \quad\textbullet\quad <<DATE>>}
+\end{titlebox}
+
+\tableofcontents
+
+\chapter{Limits and Continuity}
+\section{Basic Concepts}
+\begin{definition}
+Let $f$ be a function defined on an interval $I$. We say that $f$ is continuous at $x_0\in I$ if
+\[
+\lim_{x\to x_0} f(x) = f(x_0).
+\]
+\end{definition}
+
+\begin{theorem}[Intermediate Value Theorem]
+If $f$ is continuous on $[a,b]$ and $f(a)\neq f(b)$, then for every $y$ between $f(a)$ and $f(b)$ there exists $x\in(a,b)$ such that $f(x)=y$.
+\end{theorem}
+
+\begin{proof}
+Apply the Bolzano theorem to the function $g(x)=f(x)-y$.
+\end{proof}
+
+\begin{infobox}{Important Note}
+Continuity is a necessary condition for applying the theorem.
+\end{infobox}
+
+\section{Examples}
+\begin{example}
+Show that the equation $x^3+x-1=0$ has at least one root in $(0,1)$.
+\end{example}
+\end{document}

@@ -1,0 +1,69 @@
+\documentclass[a4paper,11pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[table]{xcolor}
+\usepackage[english]{babel}
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{pxfonts}
+\usepackage{nimbusserif}
+
+\usepackage[top=2.2cm, bottom=2.2cm, left=2.8cm, right=2.8cm]{geometry}
+\usepackage{titlesec}
+\usepackage{tcolorbox}
+\usepackage{booktabs,tabularx}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+\usepackage{setspace}
+\definecolor{accent}{HTML}{1F4E79}
+\definecolor{accent2}{HTML}{2A9D8F}
+\definecolor{soft}{HTML}{F4F7FB}
+\definecolor{ink}{HTML}{1E293B}
+\definecolor{muted}{HTML}{64748B}
+\color{ink}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.55em}
+\renewcommand{\arraystretch}{1.25}
+\setlist[itemize]{leftmargin=*, itemsep=2pt}
+\setlist[enumerate]{leftmargin=*, itemsep=2pt}
+\titleformat{\section}{\large\bfseries\color{accent}}{\thesection}{0.6em}{}
+\titlespacing*{\section}{0pt}{1.1em}{0.45em}
+\titleformat{\subsection}{\normalsize\bfseries\color{accent2}}{\thesubsection}{0.5em}{}
+
+\newtcolorbox{titlebox}[1][]{colback=accent, colframe=accent, coltext=white, arc=2mm, boxrule=0pt, left=6mm, right=6mm, top=4mm, bottom=4mm, #1}
+\newtcolorbox{infobox}[2][]{colback=soft, colframe=accent2, coltitle=accent, colbacktitle=soft, arc=1.5mm, boxrule=0.7pt, left=4mm, right=4mm, top=3mm, bottom=3mm, fonttitle=\bfseries, title={#2}, #1}
+
+\begin{document}
+\thispagestyle{empty}
+\noindent{\color{accent}\rule{\textwidth}{2pt}}
+
+\begin{flushright}
+{\small\color{muted} <<DATE>>}\\[0.8cm]
+{\large\bfseries\color{accent} <<SENDER>>}\\[2pt]
+{\small <<SENDERADDRESS>>}
+\end{flushright}
+
+\vspace{0.6cm}
+{\small\color{muted} To}\\[2pt]
+{\bfseries <<RECIPIENT>>}\\[2pt]
+<<RECIPIENTADDRESS>>
+
+\vspace{0.8cm}
+\begin{infobox}{Subject}
+<<SUBJECT>>
+\end{infobox}
+
+Dear Sir or Madam,
+
+I am writing to request information about the study programme and the admission requirements for the next academic year.
+
+I would be grateful if you could send me the relevant information leaflet or advise me on the appropriate application procedure.
+
+Thank you in advance for your time and attention.
+
+\vspace{1cm}
+Yours faithfully,
+
+\vspace{1.2cm}
+\noindent{\color{accent}\rule{5cm}{0.6pt}}\\
+<<SENDER>>
+\end{document}

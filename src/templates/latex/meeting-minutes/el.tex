@@ -1,0 +1,87 @@
+\documentclass[a4paper,11pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[table]{xcolor}
+\usepackage[english,greek]{babel}
+\usepackage{alphabeta}
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{pxfonts}
+\usepackage{nimbusserif}
+\usepackage[top=1.8cm, bottom=1.8cm, left=2.1cm, right=2.1cm]{geometry}
+\usepackage{titlesec}
+\usepackage{tcolorbox}
+\usepackage{booktabs,tabularx}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{accent}{HTML}{0F766E}
+\definecolor{accent2}{HTML}{1F4E79}
+\definecolor{soft}{HTML}{F4F7FB}
+\definecolor{ink}{HTML}{1E293B}
+\definecolor{muted}{HTML}{64748B}
+\color{ink}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.55em}
+\renewcommand{\arraystretch}{1.25}
+\setlist[itemize]{leftmargin=*, itemsep=2pt}
+\setlist[enumerate]{leftmargin=*, itemsep=2pt}
+\titleformat{\section}{\large\bfseries\color{accent}}{\thesection}{0.6em}{}
+\titlespacing*{\section}{0pt}{1.1em}{0.45em}
+\titleformat{\subsection}{\normalsize\bfseries\color{accent2}}{\thesubsection}{0.5em}{}
+
+\newtcolorbox{titlebox}[1][]{colback=accent, colframe=accent, coltext=white, arc=2mm, boxrule=0pt, left=6mm, right=6mm, top=4mm, bottom=4mm, #1}
+\newtcolorbox{infobox}[2][]{colback=soft, colframe=accent2, coltitle=accent, colbacktitle=soft, arc=1.5mm, boxrule=0.7pt, left=4mm, right=4mm, top=3mm, bottom=3mm, fonttitle=\bfseries, title={#2}, #1}
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\setlength{\headheight}{14pt}
+\renewcommand{\headrule}{{\color{accent}\hrule height 0.6pt width \headwidth}}
+\fancyhead[L]{\small\color{accent}\textbf{Πρακτικά Συνεδρίασης}}
+\fancyhead[R]{\small\color{muted}<<DATE>>}
+\fancyfoot[C]{\small\color{accent}\thepage}
+
+\begin{document}
+\begin{titlebox}
+\centering
+{\small\bfseries ΠΡΑΚΤΙΚΑ ΣΥΝΕΔΡΙΑΣΗΣ}\\[2pt]
+{\LARGE\bfseries <<GROUP>>}
+\end{titlebox}
+
+\begin{tabularx}{\textwidth}{@{}lXlX@{}}
+\toprule
+\rowcolor{accent!12}\textbf{Ημερομηνία} & <<DATE>> & \textbf{Ώρα} & <<TIME>> \\
+\midrule
+\textbf{Τόπος} & <<PLACE>> & \textbf{Πρόεδρος} & <<CHAIR>> \\
+\bottomrule
+\end{tabularx}
+
+\section*{Ημερήσια Διάταξη}
+\begin{enumerate}
+    \item Επισκόπηση προόδου προηγούμενων ενεργειών
+    \item Παρουσίαση νέων προτάσεων
+    \item Προγραμματισμός επόμενων βημάτων
+\end{enumerate}
+
+\section*{Συζήτηση}
+Παρουσιάστηκαν οι εξελίξεις από την προηγούμενη συνεδρίαση και συζητήθηκαν οι προτάσεις των μελών. Δόθηκε έμφαση στη συνέπεια του χρονοδιαγράμματος.
+
+\section*{Αποφάσεις}
+\begin{itemize}
+    \item Έγκριση της πρότασης για την επόμενη φάση.
+    \item Ορισμός υπεύθυνου για τη σύνταξη της τελικής αναφοράς.
+\end{itemize}
+
+\section*{Ενέργειες}
+\begin{tabularx}{\textwidth}{@{}Xll@{}}
+\toprule
+\rowcolor{accent!12}\textbf{Ενέργεια} & \textbf{Υπεύθυνος} & \textbf{Προθεσμία} \\
+\midrule
+Σύνταξη αναφοράς & Όνομα Β & \today \\
+Επικοινωνία με φορείς & Όνομα Γ & \today \\
+\bottomrule
+\end{tabularx}
+
+\begin{infobox}{Επόμενη Συνεδρίαση}
+Ορίζεται για την επόμενη εβδομάδα, στον ίδιο χώρο και ώρα.
+\end{infobox}
+\end{document}

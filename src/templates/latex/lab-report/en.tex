@@ -1,0 +1,91 @@
+\documentclass[a4paper,11pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[table]{xcolor}
+\usepackage[english]{babel}
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{pxfonts}
+\usepackage{nimbusserif}
+
+\usepackage[top=1.8cm, bottom=1.8cm, left=2.1cm, right=2.1cm]{geometry}
+\usepackage{titlesec}
+\usepackage{tcolorbox}
+\usepackage{booktabs,tabularx}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{accent}{HTML}{166534}
+\definecolor{accent2}{HTML}{0F766E}
+\definecolor{soft}{HTML}{F4F7FB}
+\definecolor{ink}{HTML}{1E293B}
+\definecolor{muted}{HTML}{64748B}
+\color{ink}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.55em}
+\renewcommand{\arraystretch}{1.25}
+\setlist[itemize]{leftmargin=*, itemsep=2pt}
+\setlist[enumerate]{leftmargin=*, itemsep=2pt}
+\titleformat{\section}{\large\bfseries\color{accent}}{\thesection}{0.6em}{}
+\titlespacing*{\section}{0pt}{1.1em}{0.45em}
+\titleformat{\subsection}{\normalsize\bfseries\color{accent2}}{\thesubsection}{0.5em}{}
+
+\newtcolorbox{titlebox}[1][]{colback=accent, colframe=accent, coltext=white, arc=2mm, boxrule=0pt, left=6mm, right=6mm, top=4mm, bottom=4mm, #1}
+\newtcolorbox{infobox}[2][]{colback=soft, colframe=accent2, coltitle=accent, colbacktitle=soft, arc=1.5mm, boxrule=0.7pt, left=4mm, right=4mm, top=3mm, bottom=3mm, fonttitle=\bfseries, title={#2}, #1}
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\setlength{\headheight}{14pt}
+\renewcommand{\headrule}{{\color{accent}\hrule height 0.6pt width \headwidth}}
+\fancyhead[L]{\small\color{accent}\textbf{Lab Report}}
+\fancyhead[R]{\small\color{muted}<<DATE>>}
+\fancyfoot[C]{\small\color{accent}\thepage}
+
+\begin{document}
+\begin{titlebox}
+\centering
+{\small\bfseries LAB REPORT}\\[2pt]
+{\LARGE\bfseries <<TITLE>>}\\[3pt]
+{\small <<AUTHOR>> \quad\textbullet\quad <<DEPARTMENT>> \quad\textbullet\quad <<DATE>>}
+\end{titlebox}
+
+\section*{Objective}
+To determine the acceleration due to gravity $g$ using a simple pendulum.
+
+\begin{infobox}{Theory}
+The period of oscillation of a simple pendulum is given by
+\[
+  T = 2\pi\sqrt{\frac{L}{g}} \quad\Longrightarrow\quad g = \frac{4\pi^2 L}{T^2}.
+\]
+\end{infobox}
+
+\section*{Apparatus}
+\begin{itemize}
+    \item String and bob
+    \item Ruler with $1\,\mathrm{mm}$ precision
+    \item Stopwatch
+\end{itemize}
+
+\section*{Procedure}
+We measured the period $T$ for different lengths $L$ of the string and recorded the values in Table~\ref{tab:data}.
+
+\begin{table}[h]
+\centering
+\begin{tabular}{ccc}
+\toprule
+\rowcolor{accent!12}\textbf{$L$ (m)} & \textbf{$T$ (s)} & \textbf{$g$ (m/s$^2$)} \\
+\midrule
+0.50 & 1.42 & 9.79 \\
+0.75 & 1.74 & 9.78 \\
+1.00 & 2.01 & 9.77 \\
+\bottomrule
+\end{tabular}
+\caption{Experimental measurements.}
+\label{tab:data}
+\end{table}
+
+\section*{Calculations}
+From the average of the measurements we obtain $g \approx 9.78\,\mathrm{m/s^2}$.
+
+\section*{Conclusions}
+The experimental value agrees with the theoretical value $9.81\,\mathrm{m/s^2}$ within the measurement error.
+\end{document}

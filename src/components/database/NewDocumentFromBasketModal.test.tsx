@@ -14,8 +14,13 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: async () => "\\documentclass{ar
 vi.mock("@tauri-apps/plugin-dialog", () => ({ save: vi.fn() }));
 vi.mock("@tauri-apps/plugin-fs", () => ({ stat: vi.fn(), readTextFile: vi.fn() }));
 vi.mock("../../data/preambles", () => ({ currentDefaultEngine: () => "xelatex" }));
-vi.mock("../../services/templateService", () => ({ templates: [] }));
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock("../../services/templateService", () => ({
+  templates: [],
+  templateLanguageFromUi: () => "en",
+}));
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }),
+}));
 
 const items = Array.from({ length: 5 }, (_, i) => ({ id: String(i), path: `/math/${i}.tex` }));
 const created = vi.fn();

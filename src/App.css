@@ -703,24 +703,24 @@ a:not(.mantine-NavLink-root):hover {
 
 /* --- SyncTeX Visual Feedback --- */
 .synctex-highlight-line {
-  background-color: rgba(51, 154, 240, 0.3) !important;
-  border-left: 3px solid rgba(51, 154, 240, 0.8) !important;
+  background-color: color-mix(in srgb, var(--app-accent-color) 30%, transparent) !important;
+  border-left: 3px solid color-mix(in srgb, var(--app-accent-color) 80%, transparent) !important;
   animation: syncTexLineFade 0.8s ease-out forwards;
 }
 
 .synctex-glyph {
-  background-color: rgba(51, 154, 240, 0.8);
+  background-color: color-mix(in srgb, var(--app-accent-color) 80%, transparent);
   width: 4px !important;
 }
 
 @keyframes syncTexLineFade {
   0% {
-    background-color: rgba(51, 154, 240, 0.5);
-    border-left-color: rgba(51, 154, 240, 1);
+    background-color: color-mix(in srgb, var(--app-accent-color) 50%, transparent);
+    border-left-color: var(--app-accent-color);
   }
   100% {
-    background-color: rgba(51, 154, 240, 0);
-    border-left-color: rgba(51, 154, 240, 0);
+    background-color: color-mix(in srgb, var(--app-accent-color) 0%, transparent);
+    border-left-color: color-mix(in srgb, var(--app-accent-color) 0%, transparent);
   }
 }
 

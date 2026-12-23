@@ -78,7 +78,7 @@ export const BasketSetsModal = ({ opened, onClose }: BasketSetsModalProps) => {
       size="md"
     >
       <Stack gap="sm">
-        {error && <Text c="red" role="alert">{t("database.basket.storageError")}</Text>}
+        {error && <Text c="var(--app-danger)" role="alert">{t("database.basket.storageError")}</Text>}
         <Group gap="xs" align="flex-end">
           <TextInput
             style={{ flex: 1 }}
@@ -147,7 +147,7 @@ export const BasketSetsModal = ({ opened, onClose }: BasketSetsModalProps) => {
                       <ActionIcon
                         size="sm"
                         variant="subtle"
-                        color="red"
+                        color="var(--app-danger)"
                         aria-label={t("database.basket.sets.delete")}
                         onClick={() => handleDelete(set.name)}
                       >

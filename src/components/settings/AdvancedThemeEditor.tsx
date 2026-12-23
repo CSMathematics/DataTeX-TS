@@ -190,7 +190,7 @@ export const AdvancedThemeEditor: React.FC<AdvancedThemeEditorProps> = ({
         />
 
         <Group justify="space-between" align="flex-end">
-          <Button variant="subtle" color="red" size="xs" onClick={handleReset}>
+          <Button variant="subtle" color="var(--app-danger)" size="xs" onClick={handleReset}>
             {t("settings.theme.advanced.resetOverrides")}
           </Button>
 

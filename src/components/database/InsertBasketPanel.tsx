@@ -1,6 +1,26 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Button, Checkbox, Group, Modal, Text } from "@mantine/core";
+import { ActionIcon, Button, Checkbox, Group, Modal, Text, Tooltip, VisuallyHidden } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import type { IconDefinition } from "@fortawesome/fontawesome-svg-core";
+import {
+  faCartPlus,
+  faChevronLeft,
+  faChevronRight,
+  faCode,
+  faCodeCompare,
+  faColumns,
+  faEye,
+  faFilePdf,
+  faHammer,
+  faLayerGroup,
+  faLightbulb,
+  faList,
+  faRightLeft,
+  faStop,
+  faUndo,
+  faXmark,
+} from "@fortawesome/free-solid-svg-icons";
 import { useTranslation } from "react-i18next";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { readerEnabled } from "../../features/creator/availability";
@@ -54,11 +74,20 @@ function BatchCompile({ items, onBuilt }: { items: InsertBasketItem[]; onBuilt: 
     setProgress("");
   };
   return <>
-    {progress ? <Button size="compact-sm" variant="light" onClick={() => { cancelled.current = true; }}>
-      {t("database.basket.stop")} · {progress}
-    </Button> : <Button size="compact-sm" variant="default" disabled={!items.length} onClick={run}>
-      {t("database.basket.batch", { count: items.length })}
-    </Button>}
+    {progress ? <CompactIconButton
+      label={`${t("database.basket.stop")} · ${progress}`}
+      icon={faStop}
+      variant="light"
+      hiddenLabel
+      onClick={() => { cancelled.current = true; }}
+    /> : <CompactIconButton
+      label={t("database.basket.batch", { count: items.length })}
+      icon={faHammer}
+      variant="default"
+      disabled={!items.length}
+      hiddenLabel
+      onClick={run}
+    />}
     {errors.length > 0 && <details><summary>{t("database.basket.buildFailed")} {errors.length}</summary>
       {errors.map((error, index) => <Text key={index} size="sm">{error}</Text>)}</details>}
   </>;
@@ -96,6 +125,45 @@ const OrderRow = memo(function OrderRow({ item, index, active, pinned, editable,
     </div>}
   </div>;
 });
+
+function CompactIconButton({
+  label,
+  icon,
+  variant = "subtle",
+  disabled,
+  pressed,
+  hiddenLabel,
+  onClick,
+}: {
+  label: string;
+  icon: IconDefinition;
+  variant?: "default" | "subtle" | "light" | "filled";
+  disabled?: boolean;
+  pressed?: boolean;
+  hiddenLabel?: boolean;
+  onClick: () => void;
+}) {
+  return <Tooltip label={label}>
+    <ActionIcon
+      size="sm"
+      variant={variant}
+      disabled={disabled}
+      aria-label={label}
+      aria-pressed={pressed}
+      onClick={onClick}
+    >
+      <FontAwesomeIcon icon={icon} style={{ width: 13, height: 13 }} />
+      {hiddenLabel && <VisuallyHidden>{label}</VisuallyHidden>}
+    </ActionIcon>
+  </Tooltip>;
+}
+
+const MODE_ICONS: Record<"pdf" | "code" | "solution" | "merged", IconDefinition> = {
+  pdf: faFilePdf,
+  code: faCode,
+  solution: faLightbulb,
+  merged: faList,
+};
 
 export function InsertBasketPanel({ rows, initialId, onClose }: ReaderProps) {
   const { t } = useTranslation();
@@ -216,6 +284,24 @@ export function InsertBasketPanel({ rows, initialId, onClose }: ReaderProps) {
   };
 
   const listOnly = (compact || narrow) && showList;
+  const modeButtons = (["pdf", "code", "solution", "merged"] as const).map(value => {
+    if ((value === "merged" && (rows || pin)) || (value === "solution" && !solution)) return null;
+    const label = t(`database.basket.${value === "solution" ? "solutions" : value}`);
+    const chooseMode = () => { setSide("b"); setMode(value); };
+    return <CompactIconButton key={value} label={label} icon={MODE_ICONS[value]}
+      variant={mode === value ? "light" : "subtle"}
+      pressed={mode === value} hiddenLabel={!compact} onClick={chooseMode} />;
+  });
+  const positionControl = !rows && selected && visible === selected
+    ? <label className={styles.position}>{t("database.basket.position")}
+        <input type="number" key={`${selected.id}-${index}`} defaultValue={index + 1} min={1} max={items.length}
+          onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); }}
+          onBlur={e => {
+            if (e.currentTarget.validity.valid) basket.move(selected.id, e.currentTarget.valueAsNumber - index - 1);
+            e.currentTarget.value = String(index + 1);
+          }}/>
+      </label>
+    : null;
   return <div ref={panel} tabIndex={-1} data-autofocus className={styles.panel}
     onKeyDown={e => {
       if (e.target !== e.currentTarget || e.ctrlKey || e.metaKey || e.altKey || !selected) return;
@@ -230,18 +316,33 @@ export function InsertBasketPanel({ rows, initialId, onClose }: ReaderProps) {
       e.preventDefault();
     }}>
     <div className={styles.tools}>
-      <Button size="compact-sm" variant="default" onClick={() => setShowList(!showList)} aria-pressed={showList}>
-        {listOnly ? t("database.basket.preview") : t(rows ? "database.basket.results" : "database.basket.order")}
-      </Button>
-      {compact && readerEnabled && <Button size="compact-sm" variant="light" onClick={() => setExpanded(true)}>{t("database.basket.organize")}</Button>}
-      {!rows && <Button size="compact-sm" variant="subtle" onClick={() => setSetsOpen(true)}>{t("database.basket.sets.open")}</Button>}
+      {(() => {
+        const label = listOnly
+          ? t("database.basket.preview")
+          : t(rows ? "database.basket.results" : "database.basket.order");
+        return <CompactIconButton label={label} icon={listOnly ? faEye : faList} variant="default"
+          pressed={showList} hiddenLabel={!compact} onClick={() => setShowList(!showList)} />;
+      })()}
+      {compact && readerEnabled && <CompactIconButton label={t("database.basket.organize")} icon={faColumns}
+        variant="light" onClick={() => setExpanded(true)} />}
+      {!rows && <CompactIconButton label={t("database.basket.sets.open")} icon={faLayerGroup}
+        variant="subtle" hiddenLabel={!compact} onClick={() => setSetsOpen(true)} />}
       {!compact && !rows && <BatchCompile items={items} onBuilt={path => setVersions(prev => ({ ...prev, [path]: (prev[path] ?? 0) + 1 }))}/>}
-      {basket.previous && <Button size="compact-sm" variant="subtle" onClick={basket.undo}>{t("database.basket.undo")}</Button>}
+      {basket.previous && <CompactIconButton label={t("database.basket.undo")} icon={faUndo}
+        variant="subtle" hiddenLabel={!compact} onClick={basket.undo} />}
       {selected && !listOnly && <>
-        <Button size="compact-sm" variant="default" disabled={!neighbor(-1)} onClick={() => navigate(-1)}>{t("database.basket.prev")}</Button>
+        <CompactIconButton label={t("database.basket.prev")} icon={faChevronLeft}
+          variant="default" disabled={!neighbor(-1)} hiddenLabel={!compact} onClick={() => navigate(-1)} />
         <Text size="sm" aria-live="polite">{comparing && "B · "}{index + 1} / {items.length}</Text>
-        <Button size="compact-sm" variant="default" disabled={!neighbor(1)} onClick={() => navigate(1)}>{t("database.basket.next")}</Button>
+        <CompactIconButton label={t("database.basket.next")} icon={faChevronRight}
+          variant="default" disabled={!neighbor(1)} hiddenLabel={!compact} onClick={() => navigate(1)} />
       </>}
+      {compact && !listOnly && selected && (
+        <div className={styles.toolsRight}>
+          {modeButtons}
+          {positionControl}
+        </div>
+      )}
     </div>
     {!selected ? <Text p="md">{t("database.basket.empty")}</Text> :
     <div className={styles.main}>
@@ -250,26 +351,26 @@ export function InsertBasketPanel({ rows, initialId, onClose }: ReaderProps) {
           active={index === i} pinned={item.id === pin?.id} editable={!rows} last={i === items.length - 1}/>)}
       </div>}
       {!listOnly && <div className={styles.reader}>
-        <div className={styles.tools}>
-          {(["pdf", "code", "solution", "merged"] as const).map(value =>
-            (value === "merged" && (rows || pin)) || (value === "solution" && !solution) ? null :
-            <Button size="compact-sm" variant={mode === value ? "light" : "subtle"}
-              aria-pressed={mode === value} key={value} onClick={() => { setSide("b"); setMode(value); }}>
-              {t(`database.basket.${value === "solution" ? "solutions" : value}`)}
-            </Button>)}
-          {!compact && <Button size="compact-sm" variant="default" disabled={items.length < 2 && !pin} onClick={compare}>
-            {t(pin ? "database.basket.unpin" : "database.basket.compare")}</Button>}
-          {rows && <Button size="compact-sm" disabled={!canAdd} title={!canAdd ? t("database.basket.notTex") : undefined}
-            onClick={() => basket.toggle(visible)}>{t(inBasket ? "database.basket.remove" : "database.basket.append")}</Button>}
-          {!rows && visible === selected && <label className={styles.position}>{t("database.basket.position")}
-            <input type="number" key={`${selected.id}-${index}`} defaultValue={index + 1} min={1} max={items.length}
-              onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); }}
-              onBlur={e => {
-                if (e.currentTarget.validity.valid) basket.move(selected.id, e.currentTarget.valueAsNumber - index - 1);
-                e.currentTarget.value = String(index + 1);
-              }}/>
-          </label>}
-        </div>
+        {(!compact || rows) && <div className={styles.tools}>
+          {!compact && modeButtons}
+          {!compact && <CompactIconButton
+            label={t(pin ? "database.basket.unpin" : "database.basket.compare")}
+            icon={faCodeCompare}
+            variant="default"
+            disabled={items.length < 2 && !pin}
+            hiddenLabel
+            onClick={compare}
+          />}
+          {rows && <CompactIconButton
+            label={!canAdd ? t("database.basket.notTex") : t(inBasket ? "database.basket.remove" : "database.basket.append")}
+            icon={inBasket ? faXmark : faCartPlus}
+            variant="filled"
+            disabled={!canAdd}
+            hiddenLabel={!compact}
+            onClick={() => basket.toggle(visible)}
+          />}
+          {!compact && positionControl}
+        </div>}
         {pin && <Group gap="xs" p={6}>
           <div className={styles.pair}>
             {comparisonPicker("a", pin, selected)}
@@ -277,11 +378,17 @@ export function InsertBasketPanel({ rows, initialId, onClose }: ReaderProps) {
           </div>
           {!narrow && <Checkbox size="xs" checked={sync} onChange={e => setSync(e.currentTarget.checked)} label={t("database.basket.sync")}/>}
           {pinnedIndex >= 0 && visible === selected && !inBasket && canAdd &&
-            <Button size="compact-sm" variant="light" onClick={() => {
-              const next = [...basket.items];
-              next[pinnedIndex] = selected;
-              basket.replace(next);
-            }}>{t("database.basket.replaceAt", { index: pinnedIndex + 1 })}</Button>}
+            <CompactIconButton
+              label={t("database.basket.replaceAt", { index: pinnedIndex + 1 })}
+              icon={faRightLeft}
+              variant="light"
+              hiddenLabel
+              onClick={() => {
+                const next = [...basket.items];
+                next[pinnedIndex] = selected;
+                basket.replace(next);
+              }}
+            />}
         </Group>}
         {mode === "merged" ? <><Text size="xs" p="xs">{t("database.basket.raw")}</Text><CodePreview items={items}/></> :
           <div className={styles.main}>

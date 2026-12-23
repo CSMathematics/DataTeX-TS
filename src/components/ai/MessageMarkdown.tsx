@@ -21,7 +21,7 @@ const REHYPE_PLUGINS: ReactMarkdownProps["rehypePlugins"] = [
     {
       strict: false,
       throwOnError: false,
-      errorColor: "var(--ai-error, #e03131)",
+      errorColor: "var(--app-danger)",
     },
   ],
 ];

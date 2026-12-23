@@ -95,8 +95,8 @@ const MatchLineItem: React.FC<MatchLineItemProps> = ({ match, onOpenFile }) => {
         {text.substring(0, start)}
         <span
           style={{
-            backgroundColor: "var(--mantine-color-yellow-3)",
-            color: "var(--mantine-color-dark-9)",
+            backgroundColor: "var(--app-warning)",
+            color: "var(--app-warning-contrast)",
             fontWeight: 500,
           }}
         >

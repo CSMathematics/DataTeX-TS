@@ -263,15 +263,15 @@ export function StudioChanges({ studio, activeId, analysis, analysisError, focus
         studio.refresh();
       }} />}
     <Stack gap={6} className="studio-panel-footer">
-      {problem && <Alert color="red">{problem} <Button size="compact-xs" onClick={studio.reload}>{retry}</Button></Alert>}
-      {plan?.blocked === "registration" && <Alert color="yellow">{t("packageStudio.live.register", {
+      {problem && <Alert color="var(--app-danger)">{problem} <Button size="compact-xs" onClick={studio.reload}>{retry}</Button></Alert>}
+      {plan?.blocked === "registration" && <Alert color="var(--app-warning)">{t("packageStudio.live.register", {
         defaultValue: "Register this fragment in the library to attach a preamble. No packages will be written into its body.",
       })}</Alert>}
-      {plan?.blocked === "position" && <Alert color="yellow">{t("packageStudio.live.choose", {
+      {plan?.blocked === "position" && <Alert color="var(--app-warning)">{t("packageStudio.live.choose", {
         defaultValue: "Choose an insertion point in Body. The current cursor is outside the document body.",
       })}</Alert>}
       {plan?.external && <Text size="xs">{copy}</Text>}
-      {plan?.shellEscape && <Text size="xs" c="orange">LaTeX · shell-escape</Text>}
+      {plan?.shellEscape && <Text size="xs" c="var(--app-warning)">LaTeX · shell-escape</Text>}
       <Group gap={6}>
         {included.map(id => <Button key={id} size="compact-xs" variant="light" disabled={busy}
           onClick={() => studio.include(id, false)}>{id} ×</Button>)}
@@ -308,7 +308,7 @@ export function StudioChanges({ studio, activeId, analysis, analysisError, focus
       title={`${name} · ${graphics ? "TikZ" : included.join(", ")}`} size="xl">
       {review && <Stack gap="sm">
         {graphics?.saveAs && <Text size="sm" style={{ overflowWrap: "anywhere" }}>Save As: {graphics.saveAs}</Text>}
-        {graphics?.warnings?.map(message => <Alert key={message} color="yellow">{message}</Alert>)}
+        {graphics?.warnings?.map(message => <Alert key={message} color="var(--app-warning)">{message}</Alert>)}
         {review.preamble !== review.original && <>
           <Text size="sm" fw={600}>Preamble · {label}</Text>
           <div style={{ display: "flex", height: "28vh" }}>

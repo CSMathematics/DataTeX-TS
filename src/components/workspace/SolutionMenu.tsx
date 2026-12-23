@@ -26,7 +26,7 @@ export function SolutionMenu({ library, session, dirty, reveal }: {
   const { current, items, busy, failed } = library;
   if (!current) return <Button size="compact-xs" loading aria-label={t("common.loading")} />;
   if (failed) return (
-    <Button size="compact-xs" color="orange" variant="light" onClick={library.retry}
+    <Button size="compact-xs" color="var(--app-warning)" variant="light" onClick={library.retry}
       leftSection={<IconRefresh size={14} />}>{t("solution.retry")}</Button>
   );
   const active = items.filter((row) => !row.archived);
@@ -90,7 +90,7 @@ export function SolutionMenu({ library, session, dirty, reveal }: {
             <Menu.Item key={item.id} title={item.path ?? undefined}
               leftSection={item.id === current.id ? <IconCheck size={15} /> : null}
               rightSection={item.preferred ? <IconStarFilled size={15} aria-label={t("solution.preferred")} /> :
-                item.content === null ? <Text size="xs" c="red">{status(item)}</Text> : null}
+                item.content === null ? <Text size="xs" c="var(--app-danger)">{status(item)}</Text> : null}
               onClick={() => choose(item.id)}>
               <Text size="sm" lineClamp={2}>{label(item)}</Text>
               {item.metadata?.solutionMethod && <Text size="xs" c="dimmed" lineClamp={1}>{item.metadata.solutionMethod}</Text>}
@@ -168,7 +168,7 @@ export function SolutionMenu({ library, session, dirty, reveal }: {
                     </ActionIcon>}
                     {!!item.path && [true,false].map((up) => {
                       const moveLabel = t(up ? "solution.up" : "solution.down");
-                      return <ActionIcon key={moveLabel} size={30} variant="subtle" color="gray"
+                      return <ActionIcon key={moveLabel} size={30} variant="subtle" color="var(--app-text-muted)"
                         aria-label={`${moveLabel}: ${label(item)}`} title={moveLabel}
                         disabled={busy || !!query || (up ? index === 0 : index === saved.length - 1)}
                         onClick={() => void library.change({ type: "move", up }, item.id)}>

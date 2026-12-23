@@ -58,7 +58,7 @@ export const BlameViewer: React.FC<BlameViewerProps> = ({
   if (error) {
     return (
       <Box p="md">
-        <Text c="red">Error loading blame: {error}</Text>
+        <Text c="var(--app-danger)">Error loading blame: {error}</Text>
       </Box>
     );
   }
@@ -117,7 +117,7 @@ export const BlameViewer: React.FC<BlameViewerProps> = ({
                       label={`${line.author} - ${new Date(line.timestamp * 1000).toLocaleString()} \n ${line.commit_id}`}
                     >
                       <Group gap={4} wrap="nowrap">
-                        <Text size="xs" c="blue" fw={500} style={{ width: 50 }}>
+                        <Text size="xs" c="var(--app-accent-color)" fw={500} style={{ width: 50 }}>
                           {line.short_id}
                         </Text>
                         <Text size="xs" c="dimmed" truncate style={{ flex: 1 }}>

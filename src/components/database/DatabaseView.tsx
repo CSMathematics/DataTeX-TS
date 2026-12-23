@@ -55,7 +55,7 @@ import {
   faLayerGroup,
   faMinus,
   faPenToSquare,
-  faSquare,
+  faBasketShopping,
   faUndo,
   faXmark,
 } from "@fortawesome/free-solid-svg-icons";
@@ -867,7 +867,7 @@ export const DatabaseView = React.memo(
           height: "100%",
           display: "flex",
           flexDirection: "column",
-          borderRight: "0px solid var(--mantine-color-gray-8)",
+          borderRight: "0px solid var(--app-border)",
         }}
       >
         {loadedCollections.length === 0 ? <Box style={{ flex: 1 }}>
@@ -1051,8 +1051,7 @@ export const DatabaseView = React.memo(
                       <Menu.Target>
                         <ActionIcon
                           size={26}
-                          color="gray.2"
-                          variant="subtle"
+                          variant="default"
                           aria-label={t("common.create")}
                         >
                           <FontAwesomeIcon
@@ -1092,8 +1091,7 @@ export const DatabaseView = React.memo(
                   <Tooltip label={t("database.actions.addExistingFile")}>
                     <ActionIcon
                       size={26}
-                      variant="subtle"
-                      color="gray.2"
+                      variant="default"
                       onClick={handleAddExistingFile}
                       aria-label={t("database.actions.addExistingFile")}
                     >
@@ -1105,10 +1103,10 @@ export const DatabaseView = React.memo(
                   </Tooltip>
                   <Tooltip label={t("database.actions.openInEditor")}>
                                           <ActionIcon
-                        variant="subtle"
+                        variant="default"
                         size={26}
                         onClick={handleOpenInEditor}
-                        color="gray.2"
+                        color="var(--app-border-strong)"
                         aria-label={t("database.actions.openInEditor")}
                       >
                         <FontAwesomeIcon
@@ -1119,10 +1117,10 @@ export const DatabaseView = React.memo(
                   </Tooltip>
                   <Tooltip label={t("database.actions.revealInExplorer")}>
                     <ActionIcon
-                      variant="subtle"
+                      variant="default"
                       size={26}
                       onClick={handleRevealInFileExplorer}
-                      color="gray.2"
+                      color="var(--app-border-strong)"
                       aria-label={t("database.actions.revealInExplorer")}
                     >
                       <FontAwesomeIcon
@@ -1136,9 +1134,9 @@ export const DatabaseView = React.memo(
                     <Tooltip label={t("database.actions.moveToCollection")}>
                       <Menu.Target>
                         <ActionIcon
-                          variant="subtle"
+                          variant="default"
                           size={26}
-                          color="gray.2"
+                          color="var(--app-border-strong)"
                           aria-label={t("database.actions.moveToCollection")}
                         >
                           <FontAwesomeIcon
@@ -1165,19 +1163,19 @@ export const DatabaseView = React.memo(
                           ))}
                     </Menu.Dropdown>
                   </Menu>
+                </Group>
+              )}
                   <Tooltip label={t("database.actions.removeFromDatabase")}>
                                           <ActionIcon
                         variant="subtle"
                         size={26}
                         onClick={handleDelete}
-                        color="red"
+                        color="var(--app-danger)"
                         aria-label={t("database.actions.removeFromDatabase")}
                       >
                         <FontAwesomeIcon icon={faTrash} style={{ height: 14 }} />
                       </ActionIcon>
                   </Tooltip>
-                </Group>
-              )}
 
             </Group>
           </Group>
@@ -1314,9 +1312,9 @@ export const DatabaseView = React.memo(
                               onClick={handleToggleSelectAll}
                             >
                               <FontAwesomeIcon
-                                icon={allVisibleSelected ? faCheck : someVisibleSelected ? faMinus : faSquare}
+                                icon={allVisibleSelected ? faCheck : someVisibleSelected ? faMinus : faBasketShopping}
                                 aria-hidden="true"
-                                style={{ width: 10, height: 10 }}
+                                style={{ width: 14, height: 14 }}
                               />
                             </button>
                           </Tooltip>
@@ -1686,7 +1684,7 @@ export const DatabaseView = React.memo(
             </Tooltip>
           )}
           <Tooltip label={t("database.basket.clear")}>
-            <ActionIcon size="sm" color="gray" variant="subtle" disabled={!basketItems.length}
+            <ActionIcon size="sm" color="var(--app-text-muted)" variant="subtle" disabled={!basketItems.length}
               aria-label={t("database.basket.clear")} onClick={clearBasket}>
               <FontAwesomeIcon icon={faEraser} style={{ height: 14 }} />
             </ActionIcon>
@@ -1720,7 +1718,7 @@ export const DatabaseView = React.memo(
               <FontAwesomeIcon icon={faFileCirclePlus} style={{ height: 14 }} />
             </ActionIcon>
           </Tooltip>
-          {storageError && <Text size="xs" role="alert" c="red">{t("database.basket.storageError")}</Text>}
+          {storageError && <Text size="xs" role="alert" c="var(--app-danger)">{t("database.basket.storageError")}</Text>}
         </div>
         {(report || insertError) && <Modal opened onClose={dismissReport} size="lg"
           withCloseButton={!isAddingToDocument} title={t("database.basket.insertionReport")}>

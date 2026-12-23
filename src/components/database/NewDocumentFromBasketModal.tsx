@@ -16,7 +16,11 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { useInsertBasketStore } from "../../stores/insertBasketStore";
 import { useTabsStore } from "../../stores/useTabsStore";
 import { useDatabaseStore } from "../../stores/databaseStore";
-import { templates } from "../../services/templateService";
+import {
+  templates,
+  templateLanguageFromUi,
+  type TemplateLanguage,
+} from "../../services/templateService";
 import { documentBody } from "../../services/latexBodies";
 import { basketBody } from "../../services/basketEditor";
 import { currentDefaultEngine } from "../../data/preambles";
@@ -32,10 +36,10 @@ const directoryOf = (path: string) => path.replace(/[/\\][^/\\]*$/, "");
 const separatorOf = (path: string) => (path.includes("\\") ? "\\" : "/");
 
 /** Everything before \begin{document} is the preamble of the template. */
-const templatePreamble = (templateId: string): string => {
+const templatePreamble = (templateId: string, language: TemplateLanguage): string => {
   const template = templates.find((entry) => entry.id === templateId);
   if (!template) return "";
-  return template.content.split("\\begin{document}")[0].trim();
+  return template.content[language].split("\\begin{document}")[0].trim();
 };
 
 export const NewDocumentFromBasketModal = ({
@@ -43,7 +47,8 @@ export const NewDocumentFromBasketModal = ({
   onClose,
   onCreated,
 }: NewDocumentFromBasketModalProps) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const templateLanguage = templateLanguageFromUi(i18n.language);
   const items = useInsertBasketStore((state) => state.items);
   const consume = useInsertBasketStore((state) => state.consume);
   const dirty = useTabsStore(state => state.tabs.some(tab => tab.isDirty && items.some(item => item.path === tab.id)));
@@ -71,10 +76,10 @@ export const NewDocumentFromBasketModal = ({
       { value: "auto", label: t("database.basket.newDoc.preambleAuto") },
       ...templates.map((template) => ({
         value: template.id,
-        label: template.name,
+        label: template.name[templateLanguage],
       })),
     ],
-    [t],
+    [t, templateLanguage],
   );
 
   const directories = new Set(items.map(item => directoryOf(item.path)));
@@ -90,7 +95,7 @@ export const NewDocumentFromBasketModal = ({
         ? await invoke<string>("fragment_preamble_cmd", {
             engine: currentDefaultEngine(),
           })
-        : templatePreamble(preambleId);
+        : templatePreamble(preambleId, templateLanguage);
 
     const parts: string[] = [];
     for (const item of items) {
@@ -164,7 +169,7 @@ export const NewDocumentFromBasketModal = ({
       size="md"
     >
       <Stack gap="sm">
-        {dirty && <Alert color="yellow">{t("database.basket.unsaved")}</Alert>}
+        {dirty && <Alert color="var(--app-warning)">{t("database.basket.unsaved")}</Alert>}
         <Text size="xs" c="dimmed">
           {t("database.basket.newDoc.note", { count: items.length })}
         </Text>
@@ -204,7 +209,7 @@ export const NewDocumentFromBasketModal = ({
         />
 
         {error && (
-          <Alert color="red" title={t("database.basket.newDoc.failed")}>
+          <Alert color="var(--app-danger)" title={t("database.basket.newDoc.failed")}>
             <Text size="xs" style={{ userSelect: "text" }}>
               {error}
             </Text>
@@ -212,7 +217,7 @@ export const NewDocumentFromBasketModal = ({
         )}
 
         <Group justify="flex-end" gap="xs">
-          <Button variant="subtle" color="gray" disabled={busy} onClick={onClose}>
+          <Button variant="subtle" color="var(--app-text-muted)" disabled={busy} onClick={onClose}>
             {t("database.basket.newDoc.cancel")}
           </Button>
           <Button

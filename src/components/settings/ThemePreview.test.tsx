@@ -47,6 +47,20 @@ describe("theme previews", () => {
     }
   });
 
+  it("provides readable status foregrounds and icon tokens for every built-in theme", () => {
+    for (const theme of getAllBuiltinThemes()) {
+      for (const status of ["success", "warning", "danger", "info"]) {
+        const background = theme.cssVariables[`--app-${status}`];
+        const foreground = theme.cssVariables[`--app-${status}-contrast`];
+        expect(foreground, `${theme.id} ${status}`).toBeDefined();
+        expect(getContrastRatio(foreground, background), `${theme.id} ${status}`).toBeGreaterThanOrEqual(4.5);
+      }
+      for (const icon of ["folder", "code", "bib", "pdf", "image", "package", "data", "default", "muted"]) {
+        expect(theme.cssVariables[`--app-icon-${icon}`], `${theme.id} icon/${icon}`).toMatch(/^#[0-9a-f]{6}$/i);
+      }
+    }
+  });
+
   it("reports invalid colors instead of treating them as black", () => {
     const tokens = getAllBuiltinThemes()[0].tokens;
     const result = validateThemeContrast({ ...tokens, text: { ...tokens.text, text: "#xyz" } });

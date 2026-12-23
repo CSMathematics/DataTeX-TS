@@ -63,7 +63,7 @@ it("only shows a stale PDF on request, preserving the dirty-buffer and age warni
   useTabsStore.setState({ tabs: [{ id: "a.tex", title: "a", type: "editor", isDirty: true }] });
   vi.mocked(stat).mockResolvedValueOnce(file(4));
   render(<MantineProvider><ExercisePreview item={rows[0]} mode="pdf"/></MantineProvider>);
-  const button = await screen.findByText("database.basket.showOld");
+  const button = await screen.findByRole("button", { name: "database.basket.showOld" });
   expect(screen.queryByText("a.pdf")).toBeNull();
   fireEvent.click(button);
   expect(screen.getByText("a.pdf")).toBeTruthy();
@@ -171,7 +171,7 @@ it("requires approval to build a missing PDF and offers recovery after a TeX err
   vi.mocked(ask).mockResolvedValueOnce(false);
   compile.mockRejectedValueOnce(Error("log\n! Undefined control sequence.\nl.2"));
   render(<MantineProvider><ExercisePreview item={rows[0]} mode="pdf"/></MantineProvider>);
-  const button = await screen.findByText("database.basket.compile");
+  const button = await screen.findByRole("button", { name: "database.basket.compile" });
   await act(async () => { fireEvent.click(button); });
   expect(compile).not.toHaveBeenCalled();
   fireEvent.click(button);

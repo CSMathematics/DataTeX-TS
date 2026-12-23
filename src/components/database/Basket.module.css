@@ -21,6 +21,14 @@
   border-bottom: 1px solid var(--mantine-color-default-border);
 }
 .tools { max-height: 30%; overflow: auto; flex-shrink: 0; }
+.toolsRight {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-inline-start: auto;
+}
 .bar {
   border-top: 1px solid var(--mantine-color-default-border);
   border-bottom: 0;
@@ -100,37 +108,20 @@
 
 /* DatabaseView table basket column (Hybrid B+C: label + insertion order). */
 .basketTable {
-  --basket-accent: #087f5b;
-  --basket-accent-fg: #ffffff;
-  --basket-order-bg: rgba(255, 255, 255, 0.22);
-  --basket-row-bg: rgba(8, 127, 91, 0.06);
+  --basket-accent: var(--app-success);
+  --basket-accent-fg: var(--app-success-contrast);
+  --basket-order-bg: color-mix(in srgb, var(--app-success-contrast) 22%, transparent);
+  --basket-row-bg: color-mix(in srgb, var(--app-success) 8%, transparent);
   --basket-btn-bg: var(--mantine-color-body);
-  --basket-btn-border: var(--app-border-strong, #adb5bd);
+  --basket-btn-border: var(--app-border-strong);
   --basket-btn-fg: var(--mantine-color-text);
-  --basket-hover-bg: #e7f5ff;
-  --basket-hover-border: #1971c2;
-  --basket-hover-fg: #1971c2;
-  --basket-remove-bg: #fff5f5;
-  --basket-remove-border: #c92a2a;
-  --basket-remove-fg: #c92a2a;
-  --basket-mixed-bg: #e6fcf5;
-}
-
-:where([data-mantine-color-scheme="dark"]) .basketTable {
-  --basket-accent: #20c997;
-  --basket-accent-fg: #1a1b1e;
-  --basket-order-bg: rgba(26, 27, 30, 0.16);
-  --basket-row-bg: rgba(32, 201, 151, 0.08);
-  --basket-btn-bg: var(--app-surface, #25262b);
-  --basket-btn-border: var(--app-border-strong, #495057);
-  --basket-btn-fg: #e9ecef;
-  --basket-hover-bg: rgba(51, 154, 240, 0.16);
-  --basket-hover-border: #339af0;
-  --basket-hover-fg: #4dabf7;
-  --basket-remove-bg: rgba(250, 82, 82, 0.16);
-  --basket-remove-border: #ff8787;
-  --basket-remove-fg: #ff8787;
-  --basket-mixed-bg: rgba(32, 201, 151, 0.16);
+  --basket-hover-bg: color-mix(in srgb, var(--app-accent-color) 14%, transparent);
+  --basket-hover-border: var(--app-accent-color);
+  --basket-hover-fg: var(--app-accent-color);
+  --basket-remove-bg: color-mix(in srgb, var(--app-danger) 14%, transparent);
+  --basket-remove-border: var(--app-danger);
+  --basket-remove-fg: var(--app-danger);
+  --basket-mixed-bg: color-mix(in srgb, var(--app-success) 14%, transparent);
 }
 
 .basketTable tbody tr.basketRow {

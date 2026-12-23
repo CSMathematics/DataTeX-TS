@@ -81,8 +81,8 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--mantine-color-green-filled);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mantine-color-green-filled) 16%, transparent);
+  background: var(--app-success);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-success) 16%, transparent);
 }
 
 .workspace {

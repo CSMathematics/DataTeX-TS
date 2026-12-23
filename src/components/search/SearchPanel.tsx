@@ -164,7 +164,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({ onOpenFile }) => {
             variant="subtle"
             size="sm"
             onClick={() => setIsReplaceOpen(!isReplaceOpen)}
-            color="gray"
+            color="var(--app-text-muted)"
           >
             <FontAwesomeIcon
               icon={isReplaceOpen ? faChevronDown : faChevronRight}
@@ -189,7 +189,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({ onOpenFile }) => {
                   variant="subtle"
                   size="sm"
                   onClick={() => setSearchText("")}
-                  color="gray"
+                  color="var(--app-text-muted)"
                 >
                   <FontAwesomeIcon icon={faTimes} size="xs" />
                 </ActionIcon>
@@ -220,7 +220,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({ onOpenFile }) => {
                       (result?.matches.length || 0) === 0
                     }
                     title={t("search.replaceAll")}
-                    color="blue"
+                    color="var(--app-accent-color)"
                   >
                     <FontAwesomeIcon icon={faExchangeAlt} size="xs" />
                   </ActionIcon>
@@ -229,7 +229,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({ onOpenFile }) => {
                       variant="subtle"
                       size="xs"
                       onClick={() => setReplaceText("")}
-                      color="gray"
+                      color="var(--app-text-muted)"
                     >
                       <FontAwesomeIcon icon={faTimes} size="xs" />
                     </ActionIcon>
@@ -290,7 +290,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({ onOpenFile }) => {
 
       {/* Error Display */}
       {error && (
-        <Text size="xs" c="red">
+        <Text size="xs" c="var(--app-danger)">
           {t("search.errorPrefix", { error })}
         </Text>
       )}

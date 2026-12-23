@@ -46,7 +46,7 @@ export function PreambleEditor({ entryId, name, content, readOnly, loading, read
     return (
       <Box p="md" style={{ flex: 1, overflow: "auto" }}>
         <Stack align="flex-start" gap="sm">
-          <Alert color="red" role="alert" title={t("preambles.readError", { defaultValue: "Could not read the preamble" })}>
+          <Alert color="var(--app-danger)" role="alert" title={t("preambles.readError", { defaultValue: "Could not read the preamble" })}>
             {readError}
           </Alert>
           <Button variant="light" onClick={onRetry}>{t("preambles.retry", { defaultValue: "Retry" })}</Button>

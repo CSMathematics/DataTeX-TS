@@ -97,7 +97,7 @@ export function FilePreambleField({ resourceId, kind, value, onChange }: {
         </Group>
       )}
       {missing && (
-        <Alert color="yellow" variant="light" role="status" title={t("preambles.missingSelection", { defaultValue: "Preamble unavailable" })}>
+        <Alert color="var(--app-warning)" variant="light" role="status" title={t("preambles.missingSelection", { defaultValue: "Preamble unavailable" })}>
           <Stack gap="xs">
             <Text size="sm">{t("preambles.missingSelectionHelp", { defaultValue: "Choose an available preamble before compiling this fragment." })}</Text>
             <Group gap="xs">

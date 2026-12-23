@@ -11,7 +11,6 @@ import {
   AppShell,
   Box,
   Group,
-  Stack,
   MantineProvider,
   Text,
   Modal,
@@ -21,7 +20,6 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { readTextFile } from "@tauri-apps/plugin-fs";
 import { debounce, throttle } from "lodash";
-import { ScrollArea, Code, Button } from "@mantine/core";
 import {
   DndContext,
   DragEndEvent,
@@ -29,19 +27,6 @@ import {
   useSensors,
   PointerSensor,
 } from "@dnd-kit/core";
-import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import {
-  faBook,
-  faBookOpen,
-  faChalkboardUser,
-  faFile,
-  faGraduationCap,
-  faImage,
-  faListCheck,
-  faNewspaper,
-  faPenToSquare,
-} from "@fortawesome/free-solid-svg-icons";
-import type { IconDefinition } from "@fortawesome/fontawesome-svg-core";
 
 // --- Custom Theme ---
 import { getEffectiveTheme } from "./themes/ui-themes";
@@ -80,7 +65,13 @@ import { ResizerHandle } from "./components/ui/ResizerHandle";
 
 // --- Wizards ---
 import { WizardWrapper } from "./components/wizards/WizardWrapper";
-import { templates, getTemplateById } from "./services/templateService";
+import { TemplateLibraryModal } from "./components/templates/TemplateLibraryModal";
+import {
+  applyTemplateFields,
+  type Template,
+  type TemplateFieldValues,
+  type TemplateLanguage,
+} from "./services/templateService";
 import type { DtexFile, DtexDatabaseInfo } from "./types/dtex";
 import { useDtexAutoSave } from "./hooks/useDtexAutoSave";
 import { DtexService } from "./services/dtexService";
@@ -229,17 +220,6 @@ const BatchExportModal = lazy(() =>
   })),
 );
 
-const templateIcons: Record<string, IconDefinition> = {
-  "file-pen": faPenToSquare,
-  "list-check": faListCheck,
-  "book-open": faBookOpen,
-  "person-chalkboard": faChalkboardUser,
-  newspaper: faNewspaper,
-  "graduation-cap": faGraduationCap,
-  book: faBook,
-  image: faImage,
-};
-
 const ViewLoadingFallback = () => (
   <Box h="100%" p="md">
     <Text size="sm" c="dimmed">
@@ -306,6 +286,24 @@ const suggestedPathBesideSource = async (
   } catch {
     return suggestedFileName;
   }
+};
+
+const normalizeFsPath = (value: string) =>
+  value.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+
+const folderLabel = (path: string) =>
+  path.split(/[/\\]/).filter(Boolean).pop() || path;
+
+const uniqueCollectionName = (
+  path: string,
+  collections: Array<{ name: string }>,
+) => {
+  const base = folderLabel(path);
+  const names = new Set(collections.map((collection) => collection.name.toLowerCase()));
+  if (!names.has(base.toLowerCase())) return base;
+  let index = 2;
+  while (names.has(`${base} (${index})`.toLowerCase())) index += 1;
+  return `${base} (${index})`;
 };
 
 export default function App() {
@@ -526,6 +524,7 @@ export default function App() {
   // --- Project Files Hook ---
   const {
     projectData,
+    projectRoots,
     rootPath,
 
     setRootPath,
@@ -1648,9 +1647,24 @@ export default function App() {
   const setProjectDataToStore = useProjectStore(
     (state) => state.setProjectData,
   );
+  const setProjectRootsToStore = useProjectStore(
+    (state) => state.setProjectRoots,
+  );
+  const setProjectRootPathToStore = useProjectStore(
+    (state) => state.setRootPath,
+  );
   useEffect(() => {
     setProjectDataToStore(projectData);
-  }, [projectData, setProjectDataToStore]);
+    setProjectRootsToStore(projectRoots);
+    setProjectRootPathToStore(rootPath);
+  }, [
+    projectData,
+    projectRoots,
+    rootPath,
+    setProjectDataToStore,
+    setProjectRootsToStore,
+    setProjectRootPathToStore,
+  ]);
 
   // --- Handlers ---
   // --- Load Recent Projects on Mount ---
@@ -2021,30 +2035,184 @@ export default function App() {
   }, [tabs, setActiveTab, openTab]);
 
   const handleCreateFromTemplate = useCallback(
-    (code: string) => createTabWithContent(code, "Untitled.tex"),
+    (code: string, defaultFilename?: string) =>
+      createTabWithContent(code, defaultFilename ?? "Untitled.tex"),
     [createTabWithContent],
   );
 
-  const handleOpenTemplateModal = useCallback(() => {
+  const handleOpenTemplateModal = useCallback((templateId?: string) => {
+    setSelectedTemplateId(templateId ?? null);
     setShowTemplateModal(true);
-    if (templates.length > 0) {
-      setSelectedTemplateId(templates[0].id);
+  }, []);
+
+  const handleCreateTemplate = useCallback(
+    (
+      template: Template,
+      language: TemplateLanguage,
+      values: TemplateFieldValues,
+    ) => {
+      void handleCreateFromTemplate(
+        applyTemplateFields(template, language, values),
+        template.defaultFilename[language],
+      );
+      setShowTemplateModal(false);
+    },
+    [handleCreateFromTemplate],
+  );
+
+  const loadCollectionIntoWorkspace = useCallback(async (collectionName: string) => {
+    const store = useDatabaseStore.getState();
+    const nextLoaded = store.loadedCollections.includes(collectionName)
+      ? store.loadedCollections
+      : [...store.loadedCollections, collectionName];
+    if (nextLoaded !== store.loadedCollections) {
+      await store.setLoadedCollections(nextLoaded);
+    } else {
+      await store.fetchResourcesForLoadedCollections();
     }
+    await store.selectCollection(collectionName).catch((error) => {
+      console.warn("Failed to select collection:", error);
+    });
+    useTypedMetadataStore.getState().clearAllLookupData();
+    void useTypedMetadataStore
+      .getState()
+      .loadAllLookupData(collectionName)
+      .catch(console.error);
   }, []);
 
-  const handleTemplateClick = useCallback((templateId: string) => {
-    setSelectedTemplateId(templateId);
-  }, []);
-
-  const handleCreateSelectedTemplate = useCallback(() => {
-    if (selectedTemplateId) {
-      const template = getTemplateById(selectedTemplateId);
-      if (template) {
-        handleCreateFromTemplate(template.content);
-        setShowTemplateModal(false);
+  const removeRecentProject = useCallback((path: string) => {
+    setRecentProjects((previous) => {
+      const next = previous.filter((entry) => entry !== path);
+      try {
+        localStorage.setItem("recentProjects", JSON.stringify(next));
+      } catch {
+        // Ignore storage failures; the in-memory list is still updated.
       }
+      return next;
+    });
+  }, []);
+
+  const handleOpenRecentProject = useCallback(
+    async (path: string) => {
+      const { stat } = await import("@tauri-apps/plugin-fs");
+      const info = await stat(path).catch(() => null);
+      if (!info?.isDirectory) {
+        removeRecentProject(path);
+        notifications.show({
+          color: "red",
+          title: i18n.t("startPage.recentOpenFailedTitle"),
+          message: i18n.t("startPage.recentOpenFailedMessage", {
+            path,
+            message: i18n.t("startPage.folderNotFound", {
+              defaultValue: "The folder no longer exists.",
+            }),
+          }),
+        });
+        return;
+      }
+
+      try {
+        await handleOpenRecent(path);
+        const store = useDatabaseStore.getState();
+        await store.fetchCollections();
+        const collectionsNow = useDatabaseStore.getState().collections;
+        const normalized = normalizeFsPath(path);
+        const existing = collectionsNow.find(
+          (collection) =>
+            collection.path && normalizeFsPath(collection.path) === normalized,
+        );
+        let collectionName = existing?.name;
+        if (!collectionName) {
+          collectionName = uniqueCollectionName(path, collectionsNow);
+          useDatabaseStore.setState({ error: null });
+          await useDatabaseStore.getState().importFolder(path, collectionName);
+          const importError = useDatabaseStore.getState().error;
+          if (importError) throw new Error(importError);
+        }
+        if (collectionName) {
+          await loadCollectionIntoWorkspace(collectionName);
+        }
+        setIsSidebarOpen(true);
+        setActiveActivity("database");
+        setShowDatabasePanel(true);
+        notifications.show({
+          color: "green",
+          title: i18n.t("startPage.recentOpenedTitle"),
+          message: i18n.t("startPage.recentOpenedMessage", {
+            name: folderLabel(path),
+          }),
+        });
+      } catch (error) {
+        notifications.show({
+          color: "red",
+          title: i18n.t("startPage.recentOpenFailedTitle"),
+          message: i18n.t("startPage.recentOpenFailedMessage", {
+            path,
+            message: error instanceof Error ? error.message : String(error),
+          }),
+        });
+      }
+    },
+    [handleOpenRecent, loadCollectionIntoWorkspace, removeRecentProject],
+  );
+
+  const handleCreateDatabase = useCallback(async () => {
+    try {
+      const { open } = await import("@tauri-apps/plugin-dialog");
+      const selected = await open({
+        directory: true,
+        multiple: false,
+        title: i18n.t("startPage.selectNewDatabaseFolder"),
+      });
+      if (!selected || typeof selected !== "string") return;
+
+      const store = useDatabaseStore.getState();
+      await store.fetchCollections();
+      const collectionsNow = useDatabaseStore.getState().collections;
+      const normalized = normalizeFsPath(selected);
+      const existing = collectionsNow.find(
+        (collection) =>
+          collection.path && normalizeFsPath(collection.path) === normalized,
+      );
+      if (existing) {
+        await loadCollectionIntoWorkspace(existing.name);
+        setIsSidebarOpen(true);
+        setActiveActivity("database");
+        setShowDatabasePanel(true);
+        notifications.show({
+          color: "blue",
+          title: i18n.t("startPage.databaseExistsTitle"),
+          message: i18n.t("startPage.databaseExistsMessage", {
+            name: existing.name,
+          }),
+        });
+        return;
+      }
+
+      const name = uniqueCollectionName(selected, collectionsNow);
+      useDatabaseStore.setState({ error: null });
+      await useDatabaseStore.getState().createCollection(name, selected);
+      const createError = useDatabaseStore.getState().error;
+      if (createError) throw new Error(createError);
+      await loadCollectionIntoWorkspace(name);
+      setIsSidebarOpen(true);
+      setActiveActivity("database");
+      setShowDatabasePanel(true);
+      notifications.show({
+        color: "green",
+        title: i18n.t("startPage.databaseCreatedTitle"),
+        message: i18n.t("startPage.databaseCreatedMessage", { name }),
+      });
+    } catch (error) {
+      notifications.show({
+        color: "red",
+        title: i18n.t("startPage.databaseCreateFailedTitle"),
+        message: i18n.t("startPage.databaseCreateFailedMessage", {
+          message: error instanceof Error ? error.message : String(error),
+        }),
+      });
     }
-  }, [selectedTemplateId, handleCreateFromTemplate]);
+  }, [loadCollectionIntoWorkspace]);
 
   const handleOpenPreambleLibrary = useCallback(
     (preambleId?: string, resourceId?: string) => {
@@ -3874,7 +4042,7 @@ export default function App() {
           >
             <HeaderContent
               onNewFile={handleRequestNewFile}
-              onNewFromTemplate={handleOpenTemplateModal}
+              onNewFromTemplate={() => handleOpenTemplateModal()}
               onSaveFile={handleSaveFromActiveSurface}
               onOpenFile={handleOpenFileDialog}
               // Left Sidebar
@@ -4034,12 +4202,7 @@ export default function App() {
               }}
               recentProjects={recentProjects}
               onOpenRecent={(path) => {
-                // handleOpenFolder seems to be a void function that triggers dialog?
-                // Let's use reloadProjectFiles directly for recent projects
-                reloadProjectFiles([path]);
-                // Also need to set root path
-                setRootPath(path);
-                addToRecent(path);
+                void handleOpenRecentProject(path);
               }}
               onSelectAll={() =>
                 commandEditor()?.trigger(
@@ -4331,6 +4494,7 @@ export default function App() {
                       <Suspense fallback={<ViewLoadingFallback />}>
                         <DatabaseView
                           onOpenFile={handleOpenFileFromTable}
+                          onOpenTemplateModal={() => handleOpenTemplateModal()}
                           onOpenSolution={openSolution}
                           insertTargetTitle={activeTab?.type === "editor" ? activeTab.title : undefined}
                           onAddToDocument={handleAddBasketToDocument}
@@ -4413,10 +4577,14 @@ export default function App() {
                       onSave={sourceLocked ? draft?.save : handleSave}
                       onCreateEmpty={handleCreateEmpty}
                       onOpenPreambleLibrary={() => handleOpenPreambleLibrary()}
-                      onCreateFromTemplate={handleCreateFromTemplate}
                       recentProjects={recentProjects}
-                      onOpenRecent={handleOpenRecent}
+                      onOpenRecent={(path) => {
+                        void handleOpenRecentProject(path);
+                      }}
                       onOpenDatabase={handleOpenDatabase}
+                      onCreateDatabase={() => {
+                        void handleCreateDatabase();
+                      }}
                       onOpenTemplateModal={handleOpenTemplateModal}
                       editorSettings={editorSettingsMemo}
                       shortcuts={settings.shortcuts}
@@ -4683,148 +4851,13 @@ export default function App() {
             </Text>
           </Modal>
 
-          {/* Template Modal */}
-          <Modal
+          {/* Template Library Modal */}
+          <TemplateLibraryModal
             opened={showTemplateModal}
             onClose={() => setShowTemplateModal(false)}
-            title="Create New Document from Template"
-            size="xl"
-            centered
-            styles={{
-              body: { height: "70vh", overflow: "hidden" },
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                height: "100%",
-                gap: "1rem",
-              }}
-            >
-              {/* LEFT COLUMN: Template List */}
-              <div
-                style={{
-                  width: "35%",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "0.5rem",
-                }}
-              >
-                <ScrollArea h="100%">
-                  <Stack gap="sm">
-                    {templates.map((template) => {
-                      const isSelected = selectedTemplateId === template.id;
-                      return (
-                        <div
-                          key={template.id}
-                          onClick={() => handleTemplateClick(template.id)}
-                          onDoubleClick={() => {
-                            handleTemplateClick(template.id);
-                            handleCreateSelectedTemplate();
-                          }}
-                          style={{
-                            padding: "1rem",
-                            border: `1px solid ${
-                              isSelected
-                                ? "var(--mantine-primary-color-filled)"
-                                : "var(--mantine-color-default-border)"
-                            }`,
-                            borderRadius: "var(--mantine-radius-md)",
-                            cursor: "pointer",
-                            backgroundColor: isSelected
-                              ? "var(--mantine-color-default-hover)"
-                              : "transparent",
-                            transition: "all 0.2s",
-                          }}
-                        >
-                          <Group mb="xs" wrap="nowrap">
-                            <FontAwesomeIcon
-                              icon={templateIcons[template.icon] ?? faFile}
-                              style={{
-                                width: "1.25rem",
-                                height: "1.25rem",
-                                color: isSelected
-                                  ? "var(--mantine-primary-color-filled)"
-                                  : "var(--mantine-color-dimmed)",
-                              }}
-                            />
-                            <div style={{ flex: 1 }}>
-                              <Text
-                                fw={600}
-                                size="sm"
-                                c={isSelected ? "bright" : "dimmed"}
-                                style={{
-                                  color: isSelected
-                                    ? "var(--mantine-color-text)"
-                                    : undefined,
-                                }}
-                              >
-                                {template.name}
-                              </Text>
-                              <Text size="xs" c="dimmed" lineClamp={2}>
-                                {template.description}
-                              </Text>
-                            </div>
-                          </Group>
-                        </div>
-                      );
-                    })}
-                  </Stack>
-                </ScrollArea>
-              </div>
-
-              {/* RIGHT COLUMN: Preview & Action */}
-              <div
-                style={{
-                  flex: 1,
-                  display: "flex",
-                  flexDirection: "column",
-                  height: "100%",
-                  borderLeft: "1px solid var(--mantine-color-default-border)",
-                  paddingLeft: "1rem",
-                }}
-              >
-                <Text fw={600} mb="xs">
-                  Template Preview:
-                </Text>
-                <ScrollArea
-                  flex={1}
-                  type="auto"
-                  style={{
-                    border: "1px solid var(--mantine-color-default-border)",
-                    borderRadius: "var(--mantine-radius-md)",
-                    backgroundColor: "var(--mantine-color-default-active)",
-                  }}
-                >
-                  <Code
-                    block
-                    style={{
-                      backgroundColor: "transparent",
-                      minHeight: "100%",
-                      fontFamily: "monospace",
-                      fontSize: "0.85rem",
-                    }}
-                  >
-                    {selectedTemplateId
-                      ? getTemplateById(selectedTemplateId)?.content
-                      : "Select a template to view code..."}
-                  </Code>
-                </ScrollArea>
-
-                <Group justify="flex-end" mt="md">
-                  <Button
-                    variant="default"
-                    onClick={() => setShowTemplateModal(false)}
-                  >
-                    Cancel
-                  </Button>
-                  <Button onClick={handleCreateSelectedTemplate}>
-                    Create Document
-                  </Button>
-                </Group>
-              </div>
-            </div>
-          </Modal>
+            initialTemplateId={selectedTemplateId}
+            onCreateTemplate={handleCreateTemplate}
+          />
           {batchModalOpen && (
             <Suspense fallback={null}>
               <BatchExportModal

@@ -19,7 +19,7 @@ export function LazyStoicheiaPackageStudio(props: StoicheiaPackageStudioAdapterP
   if (frontend) return <frontend.StoicheiaPackageStudioAdapter {...props} />;
   if (error !== undefined) {
     return (
-      <Alert color="red" m="sm" title="Graphics Studio">
+      <Alert color="var(--app-danger)" m="sm" title="Graphics Studio">
         <Text size="sm">{error}</Text>
         <Button size="xs" mt="xs" onClick={load}>
           {t("sidebar.retry", { defaultValue: "Retry" })}

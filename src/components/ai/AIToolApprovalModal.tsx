@@ -95,7 +95,7 @@ export const AIToolApprovalModal: React.FC = () => {
             <Button variant="default" onClick={reject}>
               {t("ai.approval.reject", { defaultValue: "Reject" })}
             </Button>
-            <Button color="green" onClick={approve}>
+            <Button color="var(--app-success)" onClick={approve}>
               {t("ai.approval.approve", { defaultValue: "Approve" })}
             </Button>
           </Group>

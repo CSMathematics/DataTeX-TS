@@ -63,7 +63,7 @@ export const TagCellEditor: React.FC<TagCellEditorProps> = ({
           <ActionIcon
             size="xs"
             variant="subtle"
-            color="gray"
+            color="var(--app-text-muted)"
             aria-label={t("tags.studio.editTag", { defaultValue: "Edit tags" })}
             onClick={(event) => {
               event.stopPropagation();

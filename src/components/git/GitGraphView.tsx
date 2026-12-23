@@ -24,6 +24,7 @@ import {
   Text,
   TextInput,
   Tooltip,
+  useComputedColorScheme,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -145,7 +146,17 @@ interface GraphEdgePath {
   color: string;
 }
 
-const LANES_COLORS = [
+const LANES_COLORS_LIGHT = [
+  "#0891b2",
+  "#db2777",
+  "#16a34a",
+  "#ea580c",
+  "#7c3aed",
+  "#2563eb",
+  "#b45309",
+];
+
+const LANES_COLORS_DARK = [
   "#00bcd4",
   "#e91e63",
   "#4caf50",
@@ -306,7 +317,7 @@ const RefBadge = React.memo<RefBadgeProps>(({ gitRef, commitId, onAction }) => {
         )}
         {isLocalBranch && (
           <Menu.Item
-            color="red"
+            color="var(--app-danger)"
             leftSection={<FontAwesomeIcon icon={faTrash} />}
             onClick={() => run("deleteBranch")}
           >
@@ -315,7 +326,7 @@ const RefBadge = React.memo<RefBadgeProps>(({ gitRef, commitId, onAction }) => {
         )}
         {isTag && (
           <Menu.Item
-            color="red"
+            color="var(--app-danger)"
             leftSection={<FontAwesomeIcon icon={faTrash} />}
             onClick={() => run("deleteTag")}
           >
@@ -375,9 +386,9 @@ const GitGraphRow = React.memo<GitGraphRowProps>(
             paddingRight: 8,
             cursor: "pointer",
             backgroundColor: selected
-              ? "var(--mantine-color-blue-light)"
+              ? "var(--mantine-primary-color-light)"
               : isHeadCommit
-                ? "var(--mantine-color-blue-light-hover)"
+                ? "var(--mantine-primary-color-light-hover)"
                 : "transparent",
             borderBottom: "1px solid var(--mantine-color-default-border)",
           }}
@@ -485,6 +496,8 @@ export const GitGraphView: React.FC<GitGraphViewProps> = React.memo(
     onMergeBranch,
   }) => {
     const { t } = useTranslation();
+    const colorScheme = useComputedColorScheme("dark");
+    const laneColors = colorScheme === "dark" ? LANES_COLORS_DARK : LANES_COLORS_LIGHT;
 
     // Toolbar state
     const [search, setSearch] = useState("");
@@ -597,7 +610,7 @@ export const GitGraphView: React.FC<GitGraphViewProps> = React.memo(
           computedMaxLane = laneIndex;
         }
 
-        const color = LANES_COLORS[laneIndex % LANES_COLORS.length];
+        const color = laneColors[laneIndex % laneColors.length];
         const x = laneIndex * X_SPACING + X_SPACING / 2;
         const y = index * rowHeight + rowHeight / 2;
         const newlineIdx = commit.message.indexOf("\n");
@@ -669,7 +682,7 @@ export const GitGraphView: React.FC<GitGraphViewProps> = React.memo(
         maxLane: computedMaxLane,
         height: filteredCommits.length * rowHeight,
       };
-    }, [filteredCommits, rowHeight]);
+    }, [filteredCommits, rowHeight, laneColors]);
 
     const contentPadding = (maxLane + 1) * X_SPACING + 12;
 
@@ -1034,7 +1047,7 @@ export const GitGraphView: React.FC<GitGraphViewProps> = React.memo(
                         key={p}
                         size="xs"
                         variant="light"
-                        color="gray"
+                        color="var(--app-text-muted)"
                         style={{ fontFamily: "monospace" }}
                       >
                         {p.slice(0, 7)}
@@ -1058,7 +1071,7 @@ export const GitGraphView: React.FC<GitGraphViewProps> = React.memo(
             <Button
               size="xs"
               variant="light"
-              color="orange"
+              color="var(--app-warning)"
               leftSection={<FontAwesomeIcon icon={faTag} />}
               onClick={() => openTagModal(details.id)}
             >
@@ -1067,7 +1080,7 @@ export const GitGraphView: React.FC<GitGraphViewProps> = React.memo(
             <Button
               size="xs"
               variant="light"
-              color="gray"
+              color="var(--app-text-muted)"
               leftSection={<FontAwesomeIcon icon={faCopy} />}
               onClick={() => void handleCopySha(details.id)}
             >
@@ -1125,10 +1138,10 @@ export const GitGraphView: React.FC<GitGraphViewProps> = React.memo(
                       </Text>
                     </Group>
                     <Group gap={6} wrap="nowrap">
-                      <Text size="xs" c="green">
+                      <Text size="xs" c="var(--app-success)">
                         +{file.additions}
                       </Text>
-                      <Text size="xs" c="red">
+                      <Text size="xs" c="var(--app-danger)">
                         -{file.deletions}
                       </Text>
                     </Group>
@@ -1161,7 +1174,7 @@ export const GitGraphView: React.FC<GitGraphViewProps> = React.memo(
                     <ActionIcon
                       size="sm"
                       variant="subtle"
-                      color="gray"
+                      color="var(--app-text-muted)"
                       onClick={() => setSearch("")}
                     >
                       <Text size="xs">×</Text>
@@ -1317,7 +1330,7 @@ export const GitGraphView: React.FC<GitGraphViewProps> = React.memo(
                       fill={node.color}
                       stroke={
                         selectedCommitId === node.commit.id
-                          ? "var(--mantine-color-blue-6)"
+                          ? "var(--app-accent-color)"
                           : "var(--mantine-color-body)"
                       }
                       strokeWidth={
@@ -1366,7 +1379,7 @@ export const GitGraphView: React.FC<GitGraphViewProps> = React.memo(
                     width: 8,
                     height: 8,
                     borderRadius: 8,
-                    backgroundColor: "var(--mantine-color-blue-6)",
+                    backgroundColor: "var(--app-accent-color)",
                   }}
                 />
                 <Text size="xs" c="dimmed">
@@ -1379,7 +1392,7 @@ export const GitGraphView: React.FC<GitGraphViewProps> = React.memo(
                     width: 8,
                     height: 8,
                     borderRadius: 8,
-                    backgroundColor: "var(--mantine-color-teal-6)",
+                    backgroundColor: "var(--app-success)",
                   }}
                 />
                 <Text size="xs" c="dimmed">
@@ -1392,7 +1405,7 @@ export const GitGraphView: React.FC<GitGraphViewProps> = React.memo(
                     width: 8,
                     height: 8,
                     borderRadius: 8,
-                    border: "1px solid var(--mantine-color-gray-6)",
+                    border: "1px solid var(--app-border-strong)",
                   }}
                 />
                 <Text size="xs" c="dimmed">
@@ -1405,7 +1418,7 @@ export const GitGraphView: React.FC<GitGraphViewProps> = React.memo(
                     width: 8,
                     height: 8,
                     borderRadius: 8,
-                    backgroundColor: "var(--mantine-color-orange-6)",
+                    backgroundColor: "var(--app-warning)",
                   }}
                 />
                 <Text size="xs" c="dimmed">
@@ -1512,7 +1525,7 @@ export const GitGraphView: React.FC<GitGraphViewProps> = React.memo(
               </Menu.Item>
               <Menu.Divider />
               <Menu.Item
-                color="red"
+                color="var(--app-danger)"
                 leftSection={<FontAwesomeIcon icon={faTriangleExclamation} />}
                 onClick={() => {
                   handleCloseMenu();

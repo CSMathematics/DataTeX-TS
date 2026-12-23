@@ -52,7 +52,7 @@ export const BulkTagMenu: React.FC<BulkTagMenuProps> = ({ selectedIds }) => {
                     width: 8,
                     height: 8,
                     borderRadius: "50%",
-                    backgroundColor: tag.color || "#868e96",
+                    backgroundColor: tag.color || "var(--app-icon-muted)",
                   }}
                 />
                 <Text size="xs">{tag.name}</Text>
@@ -67,7 +67,7 @@ export const BulkTagMenu: React.FC<BulkTagMenuProps> = ({ selectedIds }) => {
             <ActionIcon
               size="md"
               variant="subtle"
-              color="gray"
+              color="var(--app-text-muted)"
               aria-label={removeLabel}
             >
               <FontAwesomeIcon icon={faXmark} style={{ width: 13 }} />
@@ -83,7 +83,7 @@ export const BulkTagMenu: React.FC<BulkTagMenuProps> = ({ selectedIds }) => {
                     width: 8,
                     height: 8,
                     borderRadius: "50%",
-                    backgroundColor: tag.color || "#868e96",
+                    backgroundColor: tag.color || "var(--app-icon-muted)",
                   }}
                 />
                 <Text size="xs">{tag.name}</Text>

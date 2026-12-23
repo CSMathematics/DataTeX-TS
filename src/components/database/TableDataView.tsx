@@ -238,11 +238,11 @@ export const TableDataView: React.FC<TableDataViewProps> = ({
         <Group>
           <FontAwesomeIcon
             icon={faDatabase}
-            style={{ width: 20, height: 20, color: "#69db7c" }}
+            style={{ width: 20, height: 20, color: "var(--app-success)" }}
           />
-          <Text size="lg" fw={700} c="gray.3">
+          <Text size="lg" fw={700} c="var(--app-text-muted)">
             Table:{" "}
-            <Text span c="white">
+            <Text span c="var(--app-text)">
               {tableName}
             </Text>
           </Text>
@@ -285,7 +285,7 @@ export const TableDataView: React.FC<TableDataViewProps> = ({
           flex: 1,
           position: "relative",
           overflow: "hidden",
-          border: "1px solid #373A40",
+          border: "1px solid var(--app-border)",
           borderRadius: 4,
         }}
         bg="var(--mantine-color-default-hover)"
@@ -346,14 +346,14 @@ export const TableDataView: React.FC<TableDataViewProps> = ({
                             />
                             <ActionIcon
                               size="xs"
-                              color="green"
+                              color="var(--app-success)"
                               onClick={handleSaveEdit}
                             >
                               <FontAwesomeIcon icon={faCheck} />
                             </ActionIcon>
                             <ActionIcon
                               size="xs"
-                              color="red"
+                              color="var(--app-danger)"
                               onClick={handleCancelEdit}
                             >
                               <FontAwesomeIcon icon={faTimes} />

@@ -1,0 +1,83 @@
+\documentclass[a4paper,11pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[table]{xcolor}
+\usepackage[english]{babel}
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{pxfonts}
+\usepackage{nimbusserif}
+
+\usepackage[top=1.8cm, bottom=1.8cm, left=2.2cm, right=2.2cm]{geometry}
+\usepackage{titlesec}
+\usepackage{tcolorbox}
+\usepackage{booktabs,tabularx}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{accent}{HTML}{334155}
+\definecolor{accent2}{HTML}{1D4ED8}
+\definecolor{soft}{HTML}{F4F7FB}
+\definecolor{ink}{HTML}{1E293B}
+\definecolor{muted}{HTML}{64748B}
+\color{ink}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.55em}
+\renewcommand{\arraystretch}{1.25}
+\setlist[itemize]{leftmargin=*, itemsep=2pt}
+\setlist[enumerate]{leftmargin=*, itemsep=2pt}
+\titleformat{\section}{\large\bfseries\color{accent}}{\thesection}{0.6em}{}
+\titlespacing*{\section}{0pt}{1.1em}{0.45em}
+\titleformat{\subsection}{\normalsize\bfseries\color{accent2}}{\thesubsection}{0.5em}{}
+
+\newtcolorbox{titlebox}[1][]{colback=accent, colframe=accent, coltext=white, arc=2mm, boxrule=0pt, left=6mm, right=6mm, top=4mm, bottom=4mm, #1}
+\newtcolorbox{infobox}[2][]{colback=soft, colframe=accent2, coltitle=accent, colbacktitle=soft, arc=1.5mm, boxrule=0.7pt, left=4mm, right=4mm, top=3mm, bottom=3mm, fonttitle=\bfseries, title={#2}, #1}
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\setlength{\headheight}{14pt}
+\renewcommand{\headrule}{{\color{accent}\hrule height 0.6pt width \headwidth}}
+\fancyhead[L]{\small\color{accent}\textbf{Technical Report}}
+\fancyhead[R]{\small\color{muted}<<DATE>>}
+\fancyfoot[C]{\small\color{accent}\thepage}
+
+\begin{document}
+\begin{titlebox}
+\centering
+{\LARGE\bfseries <<TITLE>>}\\[3pt]
+{\small Technical Report \quad\textbullet\quad Version <<VERSION>> \quad\textbullet\quad <<DATE>>}
+\end{titlebox}
+
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+\rowcolor{accent!12}\textbf{Author} & \textbf{Recipient} \\\\
+\midrule
+<<AUTHOR>> & <<RECIPIENT>> \\\\
+\bottomrule
+\end{tabularx}
+
+\section*{Executive Summary}
+This report presents the technical assessment of the proposed solution, the main findings and recommendations for improvement.
+
+\begin{infobox}{Scope and Objectives}
+The study aims to evaluate the current situation and identify the interventions required.
+\end{infobox}
+
+\section*{Methodology}
+Data were collected from the available sources and assessed against technical and economic feasibility criteria.
+
+\section*{Results}
+\begin{itemize}
+    \item The proposed solution meets the functional requirements.
+    \item The estimated cost is within budget.
+    \item Further safety checks are required before implementation.
+\end{itemize}
+
+\section*{Conclusions and Recommendations}
+We recommend proceeding with a phased implementation and quality control at every stage.
+
+\section*{Appendices}
+\begin{itemize}
+    \item Appendix A: Technical specifications
+    \item Appendix B: Timeline
+\end{itemize}
+\end{document}

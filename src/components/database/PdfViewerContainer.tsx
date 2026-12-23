@@ -482,7 +482,7 @@ const PdfToolbar = memo(
           <Tooltip label={t("pdfViewer.toolbar.zoomOut")}>
             <ActionIcon
               variant="subtle"
-              color="gray"
+              color="var(--app-text-muted)"
               size="xs"
               aria-label={t("pdfViewer.toolbar.zoomOut")}
               onClick={onZoomOut}
@@ -519,7 +519,7 @@ const PdfToolbar = memo(
           <Tooltip label={t("pdfViewer.toolbar.zoomIn")}>
             <ActionIcon
               variant="subtle"
-              color="gray"
+              color="var(--app-text-muted)"
               size="xs"
               aria-label={t("pdfViewer.toolbar.zoomIn")}
               onClick={onZoomIn}
@@ -546,7 +546,7 @@ const PdfToolbar = memo(
           <Tooltip label={t("pdfViewer.toolbar.previousPage")}>
             <ActionIcon
               variant="subtle"
-              color="gray"
+              color="var(--app-text-muted)"
               size="xs"
               aria-label={t("pdfViewer.toolbar.previousPage")}
               onClick={() => onPageChange(Math.max(1, currentPage - 1))}
@@ -578,7 +578,7 @@ const PdfToolbar = memo(
           <Tooltip label={t("pdfViewer.toolbar.nextPage")}>
             <ActionIcon
               variant="subtle"
-              color="gray"
+              color="var(--app-text-muted)"
               size="xs"
               aria-label={t("pdfViewer.toolbar.nextPage")}
               onClick={() => onPageChange(Math.min(numPages, currentPage + 1))}
@@ -622,7 +622,7 @@ const PdfToolbar = memo(
           <Tooltip label={t("pdfViewer.toolbar.rotateClockwise")}>
             <ActionIcon
               variant="subtle"
-              color="gray"
+              color="var(--app-text-muted)"
               size="xs"
               className="pdf-toolbar-compact-hidden"
               aria-label={t("pdfViewer.toolbar.rotateClockwise")}
@@ -693,7 +693,7 @@ const PdfToolbar = memo(
           <Tooltip label={t("pdfViewer.toolbar.copyPageText")}>
             <ActionIcon
               variant="subtle"
-              color="gray"
+              color="var(--app-text-muted)"
               size="xs"
               aria-label={t("pdfViewer.toolbar.copyPageText")}
               onClick={onCopyPageText}
@@ -705,7 +705,7 @@ const PdfToolbar = memo(
           <Tooltip label={t("pdfViewer.toolbar.copyPageLink")}>
             <ActionIcon
               variant="subtle"
-              color="gray"
+              color="var(--app-text-muted)"
               size="xs"
               aria-label={t("pdfViewer.toolbar.copyPageLink")}
               onClick={onCopyPageLink}
@@ -716,7 +716,7 @@ const PdfToolbar = memo(
           <Tooltip label={t("pdfViewer.toolbar.exportPageImage")}>
             <ActionIcon
               variant="subtle"
-              color="gray"
+              color="var(--app-text-muted)"
               size="xs"
               aria-label={t("pdfViewer.toolbar.exportPageImage")}
               onClick={onExportPageImage}
@@ -773,7 +773,7 @@ const PdfToolbar = memo(
           <Tooltip label={t("common.download")}>
             <ActionIcon
               variant="subtle"
-              color="gray"
+              color="var(--app-text-muted)"
               size="xs"
               className="pdf-toolbar-optional"
               aria-label={t("common.download")}
@@ -785,7 +785,7 @@ const PdfToolbar = memo(
           <Tooltip label={t("common.print")}>
             <ActionIcon
               variant="subtle"
-              color="gray"
+              color="var(--app-text-muted)"
               size="xs"
               className="pdf-toolbar-optional"
               aria-label={t("common.print")}
@@ -2034,7 +2034,7 @@ export const PdfViewerContainer = memo(
               </Text>
               <ActionIcon
                 variant="subtle"
-                color="gray"
+                color="var(--app-text-muted)"
                 size="xs"
                 aria-label={t("pdfViewer.panel.close")}
                 onClick={() => setSidePanel(null)}
@@ -2111,7 +2111,7 @@ export const PdfViewerContainer = memo(
             bg="var(--mantine-color-body)"
             style={{ zIndex: 3 }}
           >
-            <Text size="xs" c="orange" lineClamp={2} style={{ flex: 1 }}>
+            <Text size="xs" c="var(--app-warning)" lineClamp={2} style={{ flex: 1 }}>
               {t(error.key, { message: error.message ?? "" })}
             </Text>
             <Button size="xs" variant="light" onClick={() => {
@@ -2165,7 +2165,7 @@ export const PdfViewerContainer = memo(
           )}
           {pdfiumOpenError && !error && !isPdfiumActive && (
             <Box px="sm" py={6}>
-              <Text size="xs" c="orange">
+              <Text size="xs" c="var(--app-warning)">
                 {t(pdfiumOpenError, {
                   message: pdfiumStatus?.message ?? "",
                 })}
@@ -2419,7 +2419,7 @@ export const PdfViewerContainer = memo(
             <Tooltip label={t("pdfViewer.search.previous")}>
               <ActionIcon
                 variant="subtle"
-                color="gray"
+                color="var(--app-text-muted)"
                 size="xs"
                 aria-label={t("pdfViewer.search.previous")}
                 disabled={searchMatches.length === 0}
@@ -2431,7 +2431,7 @@ export const PdfViewerContainer = memo(
             <Tooltip label={t("pdfViewer.search.next")}>
               <ActionIcon
                 variant="subtle"
-                color="gray"
+                color="var(--app-text-muted)"
                 size="xs"
                 aria-label={t("pdfViewer.search.next")}
                 disabled={searchMatches.length === 0}
@@ -2443,7 +2443,7 @@ export const PdfViewerContainer = memo(
             <Tooltip label={t("pdfViewer.search.close")}>
               <ActionIcon
                 variant="subtle"
-                color="gray"
+                color="var(--app-text-muted)"
                 size="xs"
                 aria-label={t("pdfViewer.search.close")}
                 onClick={() => setSearchOpen(false)}
@@ -2674,12 +2674,12 @@ const PdfiumRenderedPage = memo(function PdfiumRenderedPage({
       <Box
         h="100%"
         w="100%"
-        bg="white"
+        bg="var(--app-surface)"
         p="sm"
         style={{ display: "grid", placeItems: "center" }}
       >
         <Stack gap="xs" align="center">
-          <Text size="xs" c="red" ta="center">
+          <Text size="xs" c="var(--app-danger)" ta="center">
             {t("pdfViewer.errors.pageRenderFailed", { message: renderError })}
           </Text>
           <Button
@@ -2912,7 +2912,7 @@ export const PdfiumThumbnailPreview = memo(function PdfiumThumbnailPreview({
 
   if (renderError) {
     return (
-      <Text size="xs" c="red" ta="center">
+      <Text size="xs" c="var(--app-danger)" ta="center">
         {pageNumber}
       </Text>
     );

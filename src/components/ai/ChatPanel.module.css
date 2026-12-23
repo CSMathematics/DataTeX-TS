@@ -5,9 +5,10 @@
   --ai-text: var(--mantine-color-text);
   --ai-muted: var(--mantine-color-dimmed);
   --ai-accent: var(--mantine-primary-color-filled);
-  --ai-accent-contrast: var(--mantine-primary-color-contrast, #fff);
-  --ai-error: var(--mantine-color-error, #e03131);
-  --ai-success: var(--mantine-color-teal-6, #0ca678);
+  --ai-accent-contrast: var(--app-text-on-accent);
+  --ai-error: var(--app-danger);
+  --ai-success: var(--app-success);
+  --ai-warning: var(--app-warning);
 
   position: relative;
   display: flex;
@@ -570,10 +571,10 @@
 }
 
 .contextButtonWarn {
-  color: var(--mantine-color-yellow-7, #e67700);
+  color: var(--ai-warning);
   border-color: color-mix(
     in srgb,
-    var(--mantine-color-yellow-6, #f59f00),
+    var(--ai-warning),
     transparent 55%
   );
 }
@@ -1203,7 +1204,7 @@
 }
 
 .pickerStarButtonActive {
-  color: var(--mantine-color-yellow-6, #f59f00);
+  color: var(--ai-warning);
 }
 
 .pickerPaneTitle {
@@ -1563,8 +1564,8 @@
 }
 
 .attachmentChip[data-kind="skill"] {
-  border-color: color-mix(in srgb, var(--mantine-color-teal-6, #0ca678), transparent 55%);
-  background: color-mix(in srgb, var(--mantine-color-teal-6, #0ca678), transparent 90%);
+  border-color: color-mix(in srgb, var(--ai-success), transparent 55%);
+  background: color-mix(in srgb, var(--ai-success), transparent 90%);
 }
 
 .attachmentChipLoading {
@@ -1584,7 +1585,7 @@
 }
 
 .attachmentChip[data-kind="skill"] .attachmentChipIcon {
-  color: var(--mantine-color-teal-6, #0ca678);
+  color: var(--ai-success);
 }
 
 .attachmentChipLabel {
@@ -1651,7 +1652,7 @@
 }
 
 .messageAttachmentChip[data-kind="skill"] {
-  border-color: color-mix(in srgb, var(--mantine-color-teal-6, #0ca678), transparent 55%);
+  border-color: color-mix(in srgb, var(--ai-success), transparent 55%);
 }
 
 .messageAttachmentIcon {
@@ -1662,7 +1663,7 @@
 }
 
 .messageAttachmentChip[data-kind="skill"] .messageAttachmentIcon {
-  color: var(--mantine-color-teal-6, #0ca678);
+  color: var(--ai-success);
 }
 
 .messageAttachmentLabel {

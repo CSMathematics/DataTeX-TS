@@ -1370,7 +1370,7 @@ export const BibliographyWorkspace: React.FC<BibliographyWorkspaceProps> = ({
       style={{
         height: "100%",
         minHeight: 0,
-        background: "var(--app-main-bg)",
+        background: "var(--app-bg)",
         display: "flex",
         flexDirection: "column",
       }}
@@ -1401,13 +1401,13 @@ export const BibliographyWorkspace: React.FC<BibliographyWorkspaceProps> = ({
             </Text>
           </Box>
           <Group gap="xs">
-            <Badge variant="light" color="blue">
+            <Badge variant="light" color="var(--app-accent-color)">
               {sources.length}{" "}
               {t("bibliography.workspace.sources", {
                 defaultValue: "sources",
               })}
             </Badge>
-            <Badge variant="light" color="teal">
+            <Badge variant="light" color="var(--app-success)">
               {totalEntries}{" "}
               {t("bibliography.workspace.entries", {
                 defaultValue: "entries",
@@ -1416,7 +1416,7 @@ export const BibliographyWorkspace: React.FC<BibliographyWorkspaceProps> = ({
             <Button
               size="xs"
               variant="light"
-              color="gray"
+              color="var(--app-text-muted)"
               leftSection={<FontAwesomeIcon icon={faArrowLeft} />}
               onClick={onClose}
             >
@@ -1436,7 +1436,7 @@ export const BibliographyWorkspace: React.FC<BibliographyWorkspaceProps> = ({
             <Button
               size="xs"
               variant="light"
-              color="blue"
+              color="var(--app-accent-color)"
               leftSection={<FontAwesomeIcon icon={faFileImport} />}
               loading={importBusy}
               onClick={() => void importExternalBibliography()}
@@ -1455,7 +1455,7 @@ export const BibliographyWorkspace: React.FC<BibliographyWorkspaceProps> = ({
             <Button
               size="xs"
               variant="light"
-              color="teal"
+              color="var(--app-success)"
               leftSection={<FontAwesomeIcon icon={faDownload} />}
               loading={batchBusy}
               disabled={exportTargetIds.length === 0}
@@ -1469,7 +1469,7 @@ export const BibliographyWorkspace: React.FC<BibliographyWorkspaceProps> = ({
         </Group>
 
         {error && (
-          <Alert color="red" variant="light">
+          <Alert color="var(--app-danger)" variant="light">
             {error}
           </Alert>
         )}
@@ -1544,7 +1544,7 @@ export const BibliographyWorkspace: React.FC<BibliographyWorkspaceProps> = ({
                 <Button
                   size="xs"
                   variant="subtle"
-                  color="gray"
+                  color="var(--app-text-muted)"
                   leftSection={<FontAwesomeIcon icon={faBroom} />}
                   onClick={clearFilters}
                 >
@@ -1598,7 +1598,7 @@ export const BibliographyWorkspace: React.FC<BibliographyWorkspaceProps> = ({
                   <Button
                     size="xs"
                     variant="light"
-                    color="teal"
+                    color="var(--app-success)"
                     leftSection={<FontAwesomeIcon icon={faFileImport} />}
                     loading={doiBusy}
                     disabled={!doiQuery.trim()}
@@ -1613,10 +1613,10 @@ export const BibliographyWorkspace: React.FC<BibliographyWorkspaceProps> = ({
                   <Card withBorder p="xs" radius="md">
                     <Stack gap={4}>
                       <Group justify="space-between" gap={4}>
-                        <Badge size="xs" variant="light" color="blue">
+                        <Badge size="xs" variant="light" color="var(--app-accent-color)">
                           {doiLookup.provider}
                         </Badge>
-                        <Badge size="xs" variant="outline" color="gray">
+                        <Badge size="xs" variant="outline" color="var(--app-text-muted)">
                           @{doiLookup.entry_type}
                         </Badge>
                       </Group>
@@ -1764,10 +1764,10 @@ export const BibliographyWorkspace: React.FC<BibliographyWorkspaceProps> = ({
 	                    </Group>
 	                    <Group gap="xs" justify="space-between">
 	                      <Group gap={4}>
-	                        <Badge size="xs" variant="light" color="gray">
+	                        <Badge size="xs" variant="light" color="var(--app-text-muted)">
 	                          {selectedFederationSetting?.source_count || 0} sources
 	                        </Badge>
-	                        <Badge size="xs" variant="light" color="gray">
+	                        <Badge size="xs" variant="light" color="var(--app-text-muted)">
 	                          {selectedFederationSetting?.entry_count || 0} entries
 	                        </Badge>
 	                      </Group>
@@ -1775,7 +1775,7 @@ export const BibliographyWorkspace: React.FC<BibliographyWorkspaceProps> = ({
 	                        <Button
 	                          size="xs"
 	                          variant="subtle"
-	                          color="red"
+	                          color="var(--app-danger)"
 	                          loading={federationBusy}
 	                          disabled={!selectedFederationSetting?.id}
 	                          onClick={() => void deleteFederationStrategy()}
@@ -1825,7 +1825,7 @@ export const BibliographyWorkspace: React.FC<BibliographyWorkspaceProps> = ({
                           cursor: "pointer",
                           background:
                             selectedSourceId === source.id
-                              ? "var(--mantine-color-blue-light)"
+                              ? "var(--mantine-primary-color-light)"
                               : undefined,
                         }}
                         onClick={() => toggleSelectedSourceId(source.id)}
@@ -1883,7 +1883,7 @@ export const BibliographyWorkspace: React.FC<BibliographyWorkspaceProps> = ({
               <>
                 <Divider />
                 <Group gap="xs" p="sm" wrap="nowrap">
-                  <Badge variant="light" color="blue">
+                  <Badge variant="light" color="var(--app-accent-color)">
                     {selectedCount} selected
                   </Badge>
                   <TextInput
@@ -1915,7 +1915,7 @@ export const BibliographyWorkspace: React.FC<BibliographyWorkspaceProps> = ({
                   <Button
                     size="xs"
                     variant="light"
-                    color="red"
+                    color="var(--app-danger)"
                     loading={batchBusy}
                     disabled={!sanitizeFieldName(batchFieldName)}
                     onClick={() => void applyBatchField("clear")}
@@ -1925,7 +1925,7 @@ export const BibliographyWorkspace: React.FC<BibliographyWorkspaceProps> = ({
                   <Button
                     size="xs"
                     variant="subtle"
-                    color="gray"
+                    color="var(--app-text-muted)"
                     onClick={() => setSelectedEntryIds(new Set())}
                   >
                     Deselect
@@ -1944,7 +1944,7 @@ export const BibliographyWorkspace: React.FC<BibliographyWorkspaceProps> = ({
                   <Button
                     size="xs"
                     variant="light"
-                    color="teal"
+                    color="var(--app-success)"
                     loading={batchBusy}
                     disabled={!normalizeTagName(batchTagName)}
                     onClick={() => void applyBatchTag("add")}
@@ -1954,7 +1954,7 @@ export const BibliographyWorkspace: React.FC<BibliographyWorkspaceProps> = ({
                   <Button
                     size="xs"
                     variant="light"
-                    color="red"
+                    color="var(--app-danger)"
                     loading={batchBusy}
                     disabled={!normalizeTagName(batchTagName)}
                     onClick={() => void applyBatchTag("remove")}
@@ -2017,7 +2017,7 @@ export const BibliographyWorkspace: React.FC<BibliographyWorkspaceProps> = ({
                           cursor: "pointer",
                           background:
                             selectedEntryId === entry.id
-                              ? "var(--mantine-color-blue-light)"
+                              ? "var(--mantine-primary-color-light)"
                               : undefined,
                         }}
                       >
@@ -2055,12 +2055,12 @@ export const BibliographyWorkspace: React.FC<BibliographyWorkspaceProps> = ({
                         <Table.Td>
                           <Group gap={4}>
                             {(entry.tags || []).slice(0, 3).map((tag) => (
-                              <Badge key={tag} size="xs" variant="light" color="teal">
+                              <Badge key={tag} size="xs" variant="light" color="var(--app-success)">
                                 {tag}
                               </Badge>
                             ))}
                             {(entry.tags || []).length > 3 && (
-                              <Badge size="xs" variant="light" color="gray">
+                              <Badge size="xs" variant="light" color="var(--app-text-muted)">
                                 +{entry.tags.length - 3}
                               </Badge>
                             )}
@@ -2188,7 +2188,7 @@ export const BibliographyWorkspace: React.FC<BibliographyWorkspaceProps> = ({
 		                        <Loader size="xs" />
 		                      ) : (
 		                        <Group gap={4}>
-		                          <Badge size="xs" variant="light" color="blue">
+		                          <Badge size="xs" variant="light" color="var(--app-accent-color)">
 		                            {citationGraph?.resource_count || 0} files
 		                          </Badge>
 		                          <Badge size="xs" variant="light" color="grape">
@@ -2227,7 +2227,7 @@ export const BibliographyWorkspace: React.FC<BibliographyWorkspaceProps> = ({
 		                                    {shortPath(usage.resource_path)}
 		                                  </Text>
 		                                  <Group gap={4} mt={4}>
-		                                    <Badge size="xs" variant="light" color="blue">
+		                                    <Badge size="xs" variant="light" color="var(--app-accent-color)">
 		                                      {usage.occurrence_count} cite
 		                                      {usage.occurrence_count === 1 ? "" : "s"}
 		                                    </Badge>
@@ -2236,7 +2236,7 @@ export const BibliographyWorkspace: React.FC<BibliographyWorkspaceProps> = ({
 		                                        key={command}
 		                                        size="xs"
 		                                        variant="light"
-		                                        color="gray"
+		                                        color="var(--app-text-muted)"
 		                                      >
 		                                        {`\\${command}`}
 		                                      </Badge>
@@ -2281,7 +2281,7 @@ export const BibliographyWorkspace: React.FC<BibliographyWorkspaceProps> = ({
 		                                            <Badge
 		                                              size="xs"
 		                                              variant="light"
-		                                              color="gray"
+		                                              color="var(--app-text-muted)"
 		                                            >
 		                                              @{related.entry_type}
 		                                            </Badge>
@@ -2289,7 +2289,7 @@ export const BibliographyWorkspace: React.FC<BibliographyWorkspaceProps> = ({
 		                                              <Badge
 		                                                size="xs"
 		                                                variant="light"
-		                                                color="blue"
+		                                                color="var(--app-accent-color)"
 		                                              >
 		                                                {related.year}
 		                                              </Badge>
@@ -2357,16 +2357,16 @@ export const BibliographyWorkspace: React.FC<BibliographyWorkspaceProps> = ({
 	                            <Group justify="space-between" gap="xs" wrap="nowrap">
 	                              <Box style={{ minWidth: 0 }}>
 	                                <Group gap={4}>
-	                                  <Badge size="xs" variant="light" color="red">
+	                                  <Badge size="xs" variant="light" color="var(--app-danger)">
 	                                    PDF
 	                                  </Badge>
 	                                  {attachment.is_primary && (
-	                                    <Badge size="xs" variant="light" color="blue">
+	                                    <Badge size="xs" variant="light" color="var(--app-accent-color)">
 	                                      primary
 	                                    </Badge>
 	                                  )}
 	                                  {attachment.resource_id && (
-	                                    <Badge size="xs" variant="light" color="teal">
+	                                    <Badge size="xs" variant="light" color="var(--app-success)">
 	                                      resource
 	                                    </Badge>
 	                                  )}
@@ -2416,7 +2416,7 @@ export const BibliographyWorkspace: React.FC<BibliographyWorkspaceProps> = ({
 	                              <Button
 	                                size="compact-xs"
 	                                variant="subtle"
-	                                color="red"
+	                                color="var(--app-danger)"
 	                                loading={attachmentBusy}
 	                                onClick={() =>
 	                                  void deleteEntryAttachment(attachment.id)
@@ -2443,7 +2443,7 @@ export const BibliographyWorkspace: React.FC<BibliographyWorkspaceProps> = ({
 	                      {annotationsLoading ? (
 	                        <Loader size="xs" />
 	                      ) : (
-	                        <Badge size="xs" variant="light" color="gray">
+	                        <Badge size="xs" variant="light" color="var(--app-text-muted)">
 	                          {pdfAnnotations.length}
 	                        </Badge>
 	                      )}
@@ -2476,7 +2476,7 @@ export const BibliographyWorkspace: React.FC<BibliographyWorkspaceProps> = ({
 	                                >
 	                                  {annotation.annotation_kind}
 	                                </Badge>
-	                                <Badge size="xs" variant="light" color="gray">
+	                                <Badge size="xs" variant="light" color="var(--app-text-muted)">
 	                                  p. {annotation.page}
 	                                </Badge>
 	                              </Group>
@@ -2561,7 +2561,7 @@ export const BibliographyWorkspace: React.FC<BibliographyWorkspaceProps> = ({
 	                              <Button
 	                                size="compact-xs"
 	                                variant="subtle"
-	                                color="red"
+	                                color="var(--app-danger)"
 	                                loading={annotationBusy}
 	                                onClick={() =>
 	                                  void deletePdfAnnotation(annotation.id)
@@ -2648,7 +2648,7 @@ export const BibliographyWorkspace: React.FC<BibliographyWorkspaceProps> = ({
 	                              <Button
 	                                size="xs"
 	                                variant="subtle"
-	                                color="gray"
+	                                color="var(--app-text-muted)"
 	                                onClick={() => {
 	                                  setEditingAnnotationId(null);
 	                                  setAnnotationPage("1");
@@ -2689,7 +2689,7 @@ export const BibliographyWorkspace: React.FC<BibliographyWorkspaceProps> = ({
 	                      {notesLoading ? (
 	                        <Loader size="xs" />
 	                      ) : (
-	                        <Badge size="xs" variant="light" color="gray">
+	                        <Badge size="xs" variant="light" color="var(--app-text-muted)">
 	                          {entryNotes.length}
 	                        </Badge>
 	                      )}
@@ -2712,7 +2712,7 @@ export const BibliographyWorkspace: React.FC<BibliographyWorkspaceProps> = ({
 	                                  {note.note_kind}
 	                                </Badge>
 	                                {note.is_pinned && (
-	                                  <Badge size="xs" variant="light" color="yellow">
+	                                  <Badge size="xs" variant="light" color="var(--app-warning)">
 	                                    pinned
 	                                  </Badge>
 	                                )}
@@ -2746,7 +2746,7 @@ export const BibliographyWorkspace: React.FC<BibliographyWorkspaceProps> = ({
 	                              <Button
 	                                size="compact-xs"
 	                                variant="subtle"
-	                                color="red"
+	                                color="var(--app-danger)"
 	                                loading={noteSaving && editingNoteId !== note.id}
 	                                onClick={() => void deleteEntryNote(note.id)}
 	                              >
@@ -2791,7 +2791,7 @@ export const BibliographyWorkspace: React.FC<BibliographyWorkspaceProps> = ({
 	                          <Button
 	                            size="xs"
 	                            variant="subtle"
-	                            color="gray"
+	                            color="var(--app-text-muted)"
 	                            onClick={() => {
 	                              setEditingNoteId(null);
 	                              setNoteDraft("");
@@ -2954,7 +2954,7 @@ export const BibliographyWorkspace: React.FC<BibliographyWorkspaceProps> = ({
                               <Button
                                 size="xs"
                                 variant="subtle"
-                                color="red"
+                                color="var(--app-danger)"
                                 onClick={() =>
                                   setDraft((current) =>
                                     current
@@ -3024,7 +3024,7 @@ export const BibliographyWorkspace: React.FC<BibliographyWorkspaceProps> = ({
                     <Button
                       size="xs"
                       variant="subtle"
-                      color="gray"
+                      color="var(--app-text-muted)"
                       onClick={() =>
                         setDraft({
                           entryType: selectedEntry.entry_type,

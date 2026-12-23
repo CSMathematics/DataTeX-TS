@@ -507,7 +507,7 @@ const FileHistory: React.FC<HistoryPanelProps & { refresh?: number }> = ({
 
       {error && (
         <Group gap="xs" wrap="nowrap" align="flex-start">
-          <Text size="xs" c="red" role="alert" style={{ flex: 1 }}>
+          <Text size="xs" c="var(--app-danger)" role="alert" style={{ flex: 1 }}>
             {error}
           </Text>
           <ActionIcon
@@ -567,7 +567,7 @@ const FileHistory: React.FC<HistoryPanelProps & { refresh?: number }> = ({
                   style={{
                     cursor: "pointer",
                     backgroundColor: isSelected
-                      ? "var(--mantine-color-blue-light)"
+                      ? "var(--mantine-primary-color-light)"
                       : undefined,
                   }}
                   onClick={() => handleEntryClick(entry)}
@@ -585,7 +585,7 @@ const FileHistory: React.FC<HistoryPanelProps & { refresh?: number }> = ({
                           {formatDate(entry.createdAt)}
                         </Text>
                         {entry.isManualSnapshot && (
-                          <Badge size="xs" variant="light" color="blue">
+                          <Badge size="xs" variant="light" color="var(--app-accent-color)">
                             {t("history.manualBadge", {
                               defaultValue: "Manual",
                             })}
@@ -600,7 +600,7 @@ const FileHistory: React.FC<HistoryPanelProps & { refresh?: number }> = ({
                       type="button"
                       variant="subtle"
                       size="xs"
-                      color="red"
+                      color="var(--app-danger)"
                       aria-label={t("history.deleteSnapshotLabel", {
                         defaultValue: "Delete snapshot",
                       })}
@@ -660,7 +660,7 @@ const FileHistory: React.FC<HistoryPanelProps & { refresh?: number }> = ({
               <Loader size="sm" aria-label={t("history.loadingDiff")} />
             </Stack>
           ) : diffError ? (
-            <Text size="xs" c="red" role="alert">
+            <Text size="xs" c="var(--app-danger)" role="alert">
               {diffError}
             </Text>
           ) : diffResult ? (
@@ -668,14 +668,14 @@ const FileHistory: React.FC<HistoryPanelProps & { refresh?: number }> = ({
               <Group gap="xs">
                 <Badge
                   size="xs"
-                  color="green"
+                  color="var(--app-success)"
                   leftSection={<FontAwesomeIcon icon={faPlus} aria-hidden="true" />}
                 >
                   {diffResult.stats.additions}
                 </Badge>
                 <Badge
                   size="xs"
-                  color="red"
+                  color="var(--app-danger)"
                   leftSection={<FontAwesomeIcon icon={faMinus} aria-hidden="true" />}
                 >
                   {diffResult.stats.deletions}
@@ -708,8 +708,8 @@ const FileHistory: React.FC<HistoryPanelProps & { refresh?: number }> = ({
                           style={{
                             color:
                               change.tag === "insert"
-                                ? "var(--mantine-color-green-6)"
-                                : "var(--mantine-color-red-6)",
+                                ? "var(--app-success)"
+                                : "var(--app-danger)",
                             userSelect: "none",
                           }}
                         >

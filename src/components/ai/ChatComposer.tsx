@@ -1693,7 +1693,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
               aria-busy={loading}
             >
               {loading ? (
-                <Loader size={14} color="white" />
+                <Loader size={14} color="var(--app-text-on-accent)" />
               ) : (
                 <IconArrowUp size={16} />
               )}

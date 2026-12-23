@@ -703,7 +703,7 @@ export function TikzWizard({ onInsert }: TikzWizardProps) {
     // Highlight selection
     const isSelected = el && selectedId === el.id;
     const selectionFilter = isSelected
-      ? "drop-shadow(0px 0px 4px rgba(51, 154, 240, 0.8))"
+      ? "drop-shadow(0px 0px 4px color-mix(in srgb, var(--app-accent-color) 80%, transparent))"
       : undefined;
 
     const commonProps = {
@@ -940,15 +940,15 @@ export function TikzWizard({ onInsert }: TikzWizardProps) {
               {selectedId && (
                 <Paper
                   p="xs"
-                  bg="blue.9"
-                  style={{ border: "1px solid var(--mantine-color-blue-7)" }}
+                  bg="var(--app-accent-color)"
+                  style={{ border: "1px solid var(--app-accent-color)" }}
                 >
                   <Group justify="space-between">
-                    <Text size="xs" fw={700} c="white">
+                    <Text size="xs" fw={700} c="var(--app-text-on-accent)">
                       EDITING SELECTION
                     </Text>
                     <ActionIcon
-                      color="red"
+                      color="var(--app-danger)"
                       size="xs"
                       onClick={() => handleRemoveElement(selectedId)}
                     >
@@ -1275,7 +1275,7 @@ export function TikzWizard({ onInsert }: TikzWizardProps) {
                 />
               }
               onClick={handleAddElement}
-              color="teal"
+              color="var(--app-success)"
               variant="light"
             >
               Add to Scene
@@ -1343,7 +1343,7 @@ export function TikzWizard({ onInsert }: TikzWizardProps) {
                   <path
                     d="M 20 0 L 0 0 0 20"
                     fill="none"
-                    stroke="#333"
+                    stroke="var(--app-border)"
                     strokeWidth="0.5"
                   />
                 </pattern>
@@ -1354,7 +1354,7 @@ export function TikzWizard({ onInsert }: TikzWizardProps) {
                 y1="150"
                 x2="300"
                 y2="150"
-                stroke="#555"
+                stroke="var(--app-border-strong)"
                 strokeWidth="1"
                 pointerEvents="none"
               />
@@ -1363,7 +1363,7 @@ export function TikzWizard({ onInsert }: TikzWizardProps) {
                 y1="0"
                 x2="150"
                 y2="300"
-                stroke="#555"
+                stroke="var(--app-border-strong)"
                 strokeWidth="1"
                 pointerEvents="none"
               />
@@ -1425,7 +1425,7 @@ export function TikzWizard({ onInsert }: TikzWizardProps) {
                       </Text>
                       <ActionIcon
                         size="xs"
-                        color="red"
+                        color="var(--app-danger)"
                         variant="subtle"
                         onClick={(e) => handleRemoveElement(el.id, e)}
                       >
@@ -1563,7 +1563,7 @@ export function TikzWizard({ onInsert }: TikzWizardProps) {
                 fontFamily: "monospace",
                 fontSize: 12,
                 backgroundColor: "var(--mantine-color-default-hover)",
-                color: "#d4d4d4",
+                color: "var(--app-text)",
                 border: 0,
                 borderRadius: 0,
                 height: "100%",

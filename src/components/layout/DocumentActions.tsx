@@ -313,7 +313,7 @@ export const DocumentActions: React.FC<DocumentActionsProps> = ({
             <>
               <Menu.Divider />
               <Menu.Item
-                color="red"
+                color="var(--app-danger)"
                 leftSection={
                   <FontAwesomeIcon icon={faTrash} style={{ width: 12 }} />
                 }

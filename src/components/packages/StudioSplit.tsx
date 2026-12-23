@@ -58,8 +58,8 @@ export function StudioSplit({ children, panel, showCode, canvas = false }: {
       {panel && <section className="studio-panel" hidden={narrow && view !== "code"}>
         {!narrow && <Group gap={3} className="studio-panel-actions">
           {!full && <Tooltip label={swap}><ActionIcon aria-label={swap} size="sm" variant="subtle"
-            color="gray" onClick={() => setReverse(!reverse)}><FontAwesomeIcon icon={faRightLeft} /></ActionIcon></Tooltip>}
-          <Tooltip label={expand}><ActionIcon aria-label={expand} size="sm" variant="subtle" color="gray"
+            color="var(--app-text-muted)" onClick={() => setReverse(!reverse)}><FontAwesomeIcon icon={faRightLeft} /></ActionIcon></Tooltip>}
+          <Tooltip label={expand}><ActionIcon aria-label={expand} size="sm" variant="subtle" color="var(--app-text-muted)"
             onClick={() => setFull(!full)}><FontAwesomeIcon icon={full ? faCompress : faExpand} /></ActionIcon></Tooltip>
         </Group>}
         {panel}

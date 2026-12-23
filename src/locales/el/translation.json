@@ -1716,7 +1716,24 @@
     "title": "Αρχική σελίδα",
     "comingSoon": "Έρχεται σύντομα.",
     "preambles": "Preambles",
-    "preamblesDesc": "Δες και επεξεργάσου κάθε preamble, μαζί με τα ενσωματωμένα πρότυπα."
+    "preamblesDesc": "Δες και επεξεργάσου κάθε preamble, μαζί με τα ενσωματωμένα πρότυπα.",
+    "useTemplate": "Χρήση προτύπου",
+    "previewTemplate": "Προεπισκόπηση προτύπου {{name}}",
+    "templatesDesc": "Περιηγηθείτε σε έτοιμα πρότυπα LaTeX και δημιουργήστε ένα έγγραφο.",
+    "newDatabase": "Νέα Βάση Δεδομένων",
+    "newDatabaseDesc": "Δημιουργήστε μια νέα βάση δεδομένων σε έναν φάκελο.",
+    "recentOpenedTitle": "Άνοιγμα έργου",
+    "recentOpenedMessage": "Φορτώθηκε το {{name}}.",
+    "recentOpenFailedTitle": "Αποτυχία ανοίγματος έργου",
+    "recentOpenFailedMessage": "{{path}}: {{message}}",
+    "folderNotFound": "Ο φάκελος δεν υπάρχει πλέον.",
+    "selectNewDatabaseFolder": "Επιλέξτε φάκελο για τη νέα βάση δεδομένων",
+    "databaseCreatedTitle": "Δημιουργία βάσης δεδομένων",
+    "databaseCreatedMessage": "Δημιουργήθηκε η βάση \"{{name}}\".",
+    "databaseCreateFailedTitle": "Αποτυχία δημιουργίας βάσης δεδομένων",
+    "databaseCreateFailedMessage": "{{message}}",
+    "databaseExistsTitle": "Η βάση δεδομένων υπάρχει ήδη",
+    "databaseExistsMessage": "Η \"{{name}}\" είναι ήδη καταχωρημένη για αυτόν τον φάκελο."
   },
   "statusBar": {
     "ready": "Έτοιμο",
@@ -2591,5 +2608,38 @@
       "deleteGroup": "Διαγραφή ομάδας",
       "deleteGroupDescription": "Διαγραφή ομάδας «{{name}}»; Τα {{count}} tags της θα μείνουν και θα γίνουν χωρίς ομάδα."
     }
+  },
+  "templateLibrary": {
+    "title": "Βιβλιοθήκη Προτύπων",
+    "searchPlaceholder": "Αναζήτηση προτύπων...",
+    "previewLanguage": "Γλώσσα προεπισκόπησης",
+    "languages": {
+      "el": "Ελληνικά",
+      "en": "English"
+    },
+    "categoriesLabel": "Κατηγορίες προτύπων",
+    "allCategories": "Όλα",
+    "categories": {
+      "education": "Εκπαίδευση",
+      "academic": "Ακαδημαϊκά",
+      "professional": "Επαγγελματικά",
+      "graphics": "Γραφικά"
+    },
+    "selectTemplate": "Επιλογή προτύπου {{name}}",
+    "thumbnailAlt": "Προεπισκόπηση {{name}}",
+    "pageCount_one": "{{count}} σελίδα",
+    "pageCount_other": "{{count}} σελίδες",
+    "packages": "Πακέτα: {{packages}}",
+    "pageAlt": "{{name}} — σελίδα {{page}}",
+    "noPreview": "Δεν υπάρχει διαθέσιμη προεπισκόπηση.",
+    "createDocument": "Δημιουργία εγγράφου",
+    "selectPrompt": "Επιλέξτε ένα πρότυπο για να δείτε την προεπισκόπηση.",
+    "noResults": "Δεν βρέθηκαν πρότυπα με αυτά τα φίλτρα.",
+    "clearFilters": "Καθαρισμός φίλτρων",
+    "savePdf": "Αποθήκευση PDF",
+    "documentDetails": "Στοιχεία εγγράφου",
+    "previewTab": "Προεπισκόπηση",
+    "codeTab": "Κώδικας LaTeX",
+    "viewModeLabel": "Προβολή λεπτομερειών"
   }
 }

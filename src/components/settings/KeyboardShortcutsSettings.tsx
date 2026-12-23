@@ -201,7 +201,7 @@ export const KeyboardShortcutsSettings: React.FC = () => {
         </div>
         <Button
           variant="subtle"
-          color="red"
+          color="var(--app-danger)"
           size="xs"
           leftSection={<FontAwesomeIcon icon={faRotateLeft} />}
           onClick={resetShortcuts}
@@ -234,7 +234,7 @@ export const KeyboardShortcutsSettings: React.FC = () => {
                       <Group gap="xs">
                         {renderKey(currentKeys)}
                         {isCustom && (
-                          <Badge size="xs" variant="dot" color="yellow">
+                          <Badge size="xs" variant="dot" color="var(--app-warning)">
                             {t("settings.shortcuts.modified")}
                           </Badge>
                         )}
@@ -254,7 +254,7 @@ export const KeyboardShortcutsSettings: React.FC = () => {
                           <ActionIcon
                             variant="subtle"
                             size="sm"
-                            color="red"
+                            color="var(--app-danger)"
                             onClick={() =>
                               handleResetOne(def.id, def.defaultKeys)
                             }
@@ -305,7 +305,7 @@ export const KeyboardShortcutsSettings: React.FC = () => {
             )}
           </Box>
 
-          {warning && <Text size="sm" c="red" role="alert">{warning}</Text>}
+          {warning && <Text size="sm" c="var(--app-danger)" role="alert">{warning}</Text>}
           <Group mt="md">
             <Button variant="default" onClick={handleCancelEdit}>
               {t("common.cancel")}
@@ -313,7 +313,7 @@ export const KeyboardShortcutsSettings: React.FC = () => {
             <Button
               onClick={handleSaveShortcut}
               disabled={!recordedKeys || !!warning}
-              color="blue"
+              color="var(--app-accent-color)"
             >
               {t("settings.shortcuts.editModal.save")}
             </Button>

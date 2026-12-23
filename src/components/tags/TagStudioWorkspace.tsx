@@ -179,7 +179,7 @@ const TagGroupPanel: React.FC<TagGroupPanelProps> = ({
                         width: 8,
                         height: 8,
                         borderRadius: "50%",
-                        backgroundColor: tag.color || "var(--mantine-color-gray-6)",
+                        backgroundColor: tag.color || "var(--app-icon-muted)",
                         flexShrink: 0,
                       }}
                     />
@@ -454,7 +454,7 @@ const TagDetailsPanel: React.FC<TagDetailsPanelProps> = ({
           <Button
             size="xs"
             variant="light"
-            color="gray"
+            color="var(--app-text-muted)"
             leftSection={<FontAwesomeIcon icon={faArchive} style={{ width: 12 }} aria-hidden="true" />}
             onClick={() => void handleArchiveClick()}
             disabled={busy}
@@ -487,7 +487,7 @@ const TagDetailsPanel: React.FC<TagDetailsPanelProps> = ({
             <Button
               size="xs"
               variant="light"
-              color="orange"
+              color="var(--app-warning)"
               leftSection={<FontAwesomeIcon icon={faLink} style={{ width: 12 }} aria-hidden="true" />}
               disabled={!mergeTarget || busy}
               onClick={requestMerge}
@@ -500,12 +500,12 @@ const TagDetailsPanel: React.FC<TagDetailsPanelProps> = ({
       <Divider
         label={t("tags.studio.danger", { defaultValue: "Danger zone" })}
         labelPosition="left"
-        color="red"
+        color="var(--app-danger)"
       />
       <Button
         size="xs"
         variant="light"
-        color="red"
+        color="var(--app-danger)"
         leftSection={<FontAwesomeIcon icon={faTrash} style={{ width: 12 }} aria-hidden="true" />}
         disabled={busy}
         onClick={requestDelete}
@@ -1077,7 +1077,7 @@ export const TagStudioWorkspace: React.FC<TagStudioWorkspaceProps> = ({
             <FontAwesomeIcon
               icon={faStar}
               aria-hidden="true"
-              style={{ width: 10, flexShrink: 0, color: "#f08c00" }}
+              style={{ width: 10, flexShrink: 0, color: "var(--app-warning)" }}
             />
           )}
           <span
@@ -1086,7 +1086,7 @@ export const TagStudioWorkspace: React.FC<TagStudioWorkspaceProps> = ({
               width: 10,
               height: 10,
               borderRadius: "50%",
-              backgroundColor: tag.color || "var(--mantine-color-gray-6)",
+              backgroundColor: tag.color || "var(--app-icon-muted)",
               flexShrink: 0,
             }}
           />
@@ -1122,7 +1122,7 @@ export const TagStudioWorkspace: React.FC<TagStudioWorkspaceProps> = ({
             <Menu.Target>
               <ActionIcon
                 variant="subtle"
-                color="gray"
+                color="var(--app-text-muted)"
                 size="md"
                 aria-label={t("tags.studio.actions", { defaultValue: "Tag actions" })}
               >
@@ -1269,14 +1269,14 @@ export const TagStudioWorkspace: React.FC<TagStudioWorkspaceProps> = ({
 
       {error && (
         <Alert
-          color="red"
+          color="var(--app-danger)"
           variant="light"
           title={t("common.error", { defaultValue: "Error" })}
           style={{ margin: "8px 12px", borderRadius: 8 }}
         >
           <Group justify="space-between" gap="sm" wrap="wrap">
             <Text size="sm">{error}</Text>
-            <Button size="xs" variant="subtle" color="red" onClick={() => void loadTags()}>
+            <Button size="xs" variant="subtle" color="var(--app-danger)" onClick={() => void loadTags()}>
               {t("common.refresh", { defaultValue: "Refresh" })}
             </Button>
           </Group>
@@ -1311,7 +1311,7 @@ export const TagStudioWorkspace: React.FC<TagStudioWorkspaceProps> = ({
                 search ? (
                   <ActionIcon
                     variant="subtle"
-                    color="gray"
+                    color="var(--app-text-muted)"
                     size="sm"
                     aria-label={t("common.clear", { defaultValue: "Clear" })}
                     onClick={() => setSearch("")}
@@ -1423,7 +1423,7 @@ export const TagStudioWorkspace: React.FC<TagStudioWorkspaceProps> = ({
                             style={{
                               width: 12,
                               flexShrink: 0,
-                              color: group.color || "var(--mantine-color-gray-6)",
+                              color: group.color || "var(--app-icon-muted)",
                             }}
                           />
                           <Text size="sm" fw={600} truncate style={{ flex: 1 }}>

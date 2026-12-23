@@ -167,7 +167,7 @@ export const HeaderContent: React.FC<HeaderProps> = ({
             <Menu.Target>
               <Button
                 variant="subtle"
-                color="gray"
+                color="var(--app-text-muted)"
                 size="compact-xs"
                 radius="sm"
                 fw={400}
@@ -366,7 +366,7 @@ export const HeaderContent: React.FC<HeaderProps> = ({
                 Batch Export to .dtex
               </Menu.Item>
               <Menu.Divider />
-              <Menu.Item color="red">{t("menu.file.exit")}</Menu.Item>
+              <Menu.Item color="var(--app-danger)">{t("menu.file.exit")}</Menu.Item>
             </Menu.Dropdown>
           </Menu>
 
@@ -375,7 +375,7 @@ export const HeaderContent: React.FC<HeaderProps> = ({
             <Menu.Target>
               <Button
                 variant="subtle"
-                color="gray"
+                color="var(--app-text-muted)"
                 size="compact-xs"
                 radius="sm"
                 fw={400}
@@ -457,7 +457,7 @@ export const HeaderContent: React.FC<HeaderProps> = ({
             <Menu.Target>
               <Button
                 variant="subtle"
-                color="gray"
+                color="var(--app-text-muted)"
                 size="compact-xs"
                 radius="sm"
                 fw={400}
@@ -486,7 +486,7 @@ export const HeaderContent: React.FC<HeaderProps> = ({
             <Menu.Target>
               <Button
                 variant="subtle"
-                color="gray"
+                color="var(--app-text-muted)"
                 size="compact-xs"
                 radius="sm"
                 fw={400}
@@ -629,7 +629,7 @@ export const HeaderContent: React.FC<HeaderProps> = ({
             <Menu.Target>
               <Button
                 variant="subtle"
-                color="gray"
+                color="var(--app-text-muted)"
                 size="compact-xs"
                 radius="sm"
                 fw={400}
@@ -657,7 +657,7 @@ export const HeaderContent: React.FC<HeaderProps> = ({
             <Menu.Target>
               <Button
                 variant="subtle"
-                color="gray"
+                color="var(--app-text-muted)"
                 size="compact-xs"
                 radius="sm"
                 fw={400}
@@ -710,7 +710,7 @@ export const HeaderContent: React.FC<HeaderProps> = ({
             <Menu.Target>
               <Button
                 variant="subtle"
-                color="gray"
+                color="var(--app-text-muted)"
                 size="compact-xs"
                 radius="sm"
                 fw={400}
@@ -737,7 +737,7 @@ export const HeaderContent: React.FC<HeaderProps> = ({
             <Menu.Target>
               <Button
                 variant="subtle"
-                color="gray"
+                color="var(--app-text-muted)"
                 size="compact-xs"
                 radius="sm"
                 fw={400}
@@ -818,7 +818,7 @@ export const HeaderContent: React.FC<HeaderProps> = ({
             <ActionIcon
               variant="subtle"
               size="sm"
-              color="gray.5"
+              color="var(--app-text-muted)"
               onClick={onToggleDatabasePosition}
             >
               <FontAwesomeIcon
@@ -864,7 +864,7 @@ export const HeaderContent: React.FC<HeaderProps> = ({
             <ActionIcon
               variant="subtle"
               size="sm"
-              color="blue" // Distinct color for AI
+              color="var(--app-accent-color)" // Distinct color for AI
               onClick={onToggleAI}
             >
               <IconSparkles2 stroke={1.5} />
@@ -876,7 +876,7 @@ export const HeaderContent: React.FC<HeaderProps> = ({
         <Group gap={0} ml="xs" mr="-xs" style={{ userSelect: "none" }}>
           <ActionIcon
             variant="subtle"
-            color="gray"
+            color="var(--app-text-muted)"
             size="md"
             onClick={() => getCurrentWindow().minimize()}
           >
@@ -884,7 +884,7 @@ export const HeaderContent: React.FC<HeaderProps> = ({
           </ActionIcon>
           <ActionIcon
             variant="subtle"
-            color="gray"
+            color="var(--app-text-muted)"
             size="md"
             onClick={() => getCurrentWindow().toggleMaximize()}
           >
@@ -892,14 +892,14 @@ export const HeaderContent: React.FC<HeaderProps> = ({
           </ActionIcon>
           <ActionIcon
             variant="subtle"
-            color="gray"
+            color="var(--app-text-muted)"
             aria-label={t("common.close", { defaultValue: "Close" })}
             onClick={() => getCurrentWindow().close()}
             size="md"
             className={classes.closeButton}
             vars={() => ({
               root: {
-                "--ai-hover": "var(--mantine-color-red-6)",
+                "--ai-hover": "var(--app-danger)",
                 "--ai-hover-color": "var(--mantine-color-white)",
               },
             })}

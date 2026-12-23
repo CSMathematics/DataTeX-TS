@@ -25,11 +25,11 @@
 }
 
 .danger {
-  background: var(--mantine-color-red-6);
+  background: var(--app-danger);
 }
 
 .danger:hover {
-  background: var(--mantine-color-red-7);
+  background: color-mix(in srgb, var(--app-danger) 85%, black);
 }
 
 /* Native disabled buttons swallow pointer events, so Tooltip needs a wrapper. */
@@ -61,7 +61,7 @@
 
 .main:hover:not(:disabled),
 .arrow:hover:not(:disabled) {
-  background: rgba(0, 0, 0, 0.14);
+  background: color-mix(in srgb, var(--app-text) 14%, transparent);
 }
 
 .main:disabled,
@@ -72,7 +72,7 @@
 
 .arrow {
   padding: 0 6px;
-  border-left: 1px solid rgba(255, 255, 255, 0.3);
+  border-left: 1px solid color-mix(in srgb, var(--app-text-on-accent) 30%, transparent);
 }
 
 /* Collection: light surface, so it reads as secondary to compile */
@@ -96,22 +96,22 @@
 }
 
 .secondary {
-  background: var(--mantine-color-blue-light);
-  color: var(--mantine-color-blue-light-color);
+  background: var(--mantine-primary-color-light);
+  color: var(--mantine-primary-color-light-color);
 }
 
 .secondary:hover {
-  background: var(--mantine-color-blue-light-hover);
+  background: var(--mantine-primary-color-light-hover);
 }
 
 .secondaryActive {
-  background: var(--mantine-color-blue-light);
-  color: var(--mantine-color-blue-light-color);
-  border-color: var(--mantine-color-blue-4);
+  background: var(--mantine-primary-color-light);
+  color: var(--mantine-primary-color-light-color);
+  border-color: var(--app-accent-color);
 }
 
 .secondaryActive:hover {
-  background: var(--mantine-color-blue-light-hover);
+  background: var(--mantine-primary-color-light-hover);
 }
 
 /* PDF toggle: view action, icon only */
@@ -125,7 +125,7 @@
   border: 1px solid transparent;
   border-radius: 6px;
   background: transparent;
-  color: var(--mantine-color-gray-4);
+  color: var(--app-text-muted);
   cursor: pointer;
   flex-shrink: 0;
 }
@@ -135,8 +135,8 @@
 }
 
 .iconButtonActive {
-  color: var(--mantine-color-blue-4);
-  border-color: var(--mantine-color-blue-4);
+  color: var(--app-accent-color);
+  border-color: var(--app-accent-color);
 }
 
 .main:focus-visible,
@@ -270,11 +270,11 @@
 /* Moving removes the file from the previous collection: warn, do not decorate.
    These palette steps stay legible (>= 4.5:1) on the hovered row. */
 .collectionActionMove {
-  color: var(--mantine-color-red-9);
+  color: var(--app-danger);
 }
 
 :where([data-mantine-color-scheme="dark"]) .collectionActionMove {
-  color: var(--mantine-color-red-2);
+  color: var(--app-danger);
 }
 
 .collectionEmpty {

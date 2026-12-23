@@ -22,6 +22,7 @@ export default defineConfig({
       "src/components/packages/**/*.test.{ts,tsx}",
       "src/components/preambles/**/*.test.{ts,tsx}",
       "src/components/tags/**/*.test.{ts,tsx}",
+      "src/components/templates/**/*.test.{ts,tsx}",
       "src/components/metadata/**/*.test.{ts,tsx}",
       "src/services/**/*.test.{ts,tsx}",
       "src/data/**/*.test.{ts,tsx}",

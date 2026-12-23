@@ -6,9 +6,10 @@
   --ai-text: var(--mantine-color-text);
   --ai-muted: var(--mantine-color-dimmed);
   --ai-accent: var(--mantine-primary-color-filled);
-  --ai-accent-contrast: var(--mantine-primary-color-contrast, #fff);
-  --ai-error: var(--mantine-color-error, #e03131);
-  --ai-success: var(--mantine-color-teal-6, #0ca678);
+  --ai-accent-contrast: var(--app-text-on-accent);
+  --ai-error: var(--app-danger);
+  --ai-success: var(--app-success);
+  --ai-warning: var(--app-warning);
 
   display: flex;
   flex-direction: column;

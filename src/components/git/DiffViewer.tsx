@@ -63,7 +63,7 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
         py="xs"
         style={{
           borderBottom: "1px solid var(--mantine-color-default-border)",
-          backgroundColor: "var(--mantine-color-dark-7)",
+          backgroundColor: "var(--app-surface)",
         }}
       >
         <Group gap="xs">
@@ -72,7 +72,7 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
           </Text>
           <Badge
             size="xs"
-            color="green"
+            color="var(--app-success)"
             leftSection={
               <FontAwesomeIcon icon={faPlus} style={{ fontSize: 8 }} />
             }
@@ -81,7 +81,7 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
           </Badge>
           <Badge
             size="xs"
-            color="red"
+            color="var(--app-danger)"
             leftSection={
               <FontAwesomeIcon icon={faMinus} style={{ fontSize: 8 }} />
             }
@@ -213,11 +213,11 @@ const UnifiedDiffView: React.FC<{ lines: DiffLine[] }> = ({ lines }) => {
 function getLineBackground(type: string): string | undefined {
   switch (type) {
     case "add":
-      return "rgba(0, 255, 0, 0.08)";
+      return "color-mix(in srgb, var(--app-success) 10%, transparent)";
     case "delete":
-      return "rgba(255, 0, 0, 0.08)";
+      return "color-mix(in srgb, var(--app-danger) 10%, transparent)";
     case "header":
-      return "rgba(100, 100, 255, 0.1)";
+      return "color-mix(in srgb, var(--app-info) 10%, transparent)";
     default:
       return undefined;
   }
@@ -226,11 +226,11 @@ function getLineBackground(type: string): string | undefined {
 function getLineBorderColor(type: string): string {
   switch (type) {
     case "add":
-      return "#51cf66";
+      return "var(--app-success)";
     case "delete":
-      return "#ff6b6b";
+      return "var(--app-danger)";
     case "header":
-      return "#748ffc";
+      return "var(--app-info)";
     default:
       return "transparent";
   }
@@ -239,11 +239,11 @@ function getLineBorderColor(type: string): string {
 function getLineColor(type: string): string | undefined {
   switch (type) {
     case "add":
-      return "#51cf66";
+      return "var(--app-success)";
     case "delete":
-      return "#ff6b6b";
+      return "var(--app-danger)";
     case "header":
-      return "#748ffc";
+      return "var(--app-info)";
     default:
       return undefined;
   }

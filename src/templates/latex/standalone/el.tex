@@ -1,0 +1,35 @@
+\documentclass[tikz,border=4mm]{standalone}
+\usepackage[table]{xcolor}
+\usepackage{amsmath, amssymb}
+\usepackage{pxfonts}
+\usepackage{nimbusserif}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\definecolor{accent}{HTML}{2563EB}
+\definecolor{accent2}{HTML}{DC2626}
+\definecolor{gridgray}{HTML}{CBD5E1}
+\definecolor{ink}{HTML}{1E293B}
+\begin{document}
+
+\begin{tikzpicture}
+    \begin{axis}[
+        axis lines = middle,
+        xlabel = {$x$},
+        ylabel = {$y$},
+        grid = both,
+        grid style = {gridgray, line width=0.4pt},
+        axis line style = {ink, line width=0.8pt},
+        width=10cm,
+        height=8cm,
+        legend pos = north west,
+        legend style = {draw=none, fill=none, font=\small},
+    ]
+    \addplot[domain=-3:3, samples=100, color=accent, line width=1.6pt] {x^2};
+    \addlegendentry{$f(x)=x^2$}
+
+    \addplot[domain=-3:3, samples=100, color=accent2, dashed, line width=1.4pt] {x+2};
+    \addlegendentry{$g(x)=x+2$}
+    \end{axis}
+\end{tikzpicture}
+
+\end{document}

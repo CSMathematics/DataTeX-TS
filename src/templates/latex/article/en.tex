@@ -1,0 +1,88 @@
+\documentclass[a4paper,11pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[table]{xcolor}
+\usepackage[english]{babel}
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{pxfonts}
+\usepackage{nimbusserif}
+
+\usepackage[top=2.2cm, bottom=2.2cm, left=2.4cm, right=2.4cm]{geometry}
+\usepackage{titlesec}
+\usepackage{tcolorbox}
+\usepackage{booktabs,tabularx}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{accent}{HTML}{1E3A8A}
+\definecolor{accent2}{HTML}{0F766E}
+\definecolor{soft}{HTML}{F4F7FB}
+\definecolor{ink}{HTML}{1E293B}
+\definecolor{muted}{HTML}{64748B}
+\color{ink}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.55em}
+\renewcommand{\arraystretch}{1.25}
+\setlist[itemize]{leftmargin=*, itemsep=2pt}
+\setlist[enumerate]{leftmargin=*, itemsep=2pt}
+\titleformat{\section}{\large\bfseries\color{accent}}{\thesection}{0.6em}{}
+\titlespacing*{\section}{0pt}{1.1em}{0.45em}
+\titleformat{\subsection}{\normalsize\bfseries\color{accent2}}{\thesubsection}{0.5em}{}
+
+\newtcolorbox{titlebox}[1][]{colback=accent, colframe=accent, coltext=white, arc=2mm, boxrule=0pt, left=6mm, right=6mm, top=4mm, bottom=4mm, #1}
+\newtcolorbox{infobox}[2][]{colback=soft, colframe=accent2, coltitle=accent, colbacktitle=soft, arc=1.5mm, boxrule=0.7pt, left=4mm, right=4mm, top=3mm, bottom=3mm, fonttitle=\bfseries, title={#2}, #1}
+
+\begin{document}
+\newtheorem{theorem}{Theorem}
+\begin{titlebox}
+\centering
+{\LARGE\bfseries <<TITLE>>}\\[4pt]
+{\large <<AUTHOR>>}\\[2pt]
+{\small\color{white!85!accent} <<EMAIL>> \quad\textbullet\quad <<DATE>>}
+\end{titlebox}
+
+\begin{infobox}{Abstract}
+In this paper we study a class of mathematical problems and present a new solution method. We describe the theoretical framework, the methodology and the main results.
+\end{infobox}
+
+\section{Introduction}
+The introduction sets the context of the problem and reviews the relevant literature. In this article we consider the equation
+\[
+  f(x) = \int_0^x g(t)\,dt,
+\]
+where $g$ is a continuous function.
+
+\section{Main Part}
+\begin{theorem}
+Let $X$ be a complete metric space and $T:X\to X$ a contraction. Then $T$ has a unique fixed point.
+\end{theorem}
+
+\begin{proof}
+We use the method of successive approximations $x_{n+1}=T(x_n)$ and show that the sequence is Cauchy.
+\end{proof}
+
+\section{Results}
+Table~\ref{tab:results} shows the values of the function at selected points.
+
+\begin{table}[h]
+\centering
+\begin{tabular}{ccc}
+\toprule
+\rowcolor{accent!12}\textbf{$x$} & \textbf{$f(x)$} & \textbf{$f'(x)$} \\
+\midrule
+$0$ & $0$ & $1$ \\
+$1$ & $1$ & $2$ \\
+$2$ & $4$ & $4$ \\
+\bottomrule
+\end{tabular}
+\caption{Selected values.}
+\label{tab:results}
+\end{table}
+
+\section{Conclusions}
+We summarise the findings and suggest directions for future research.
+
+\begin{thebibliography}{9}
+\bibitem{lamport} L. Lamport, \textit{\LaTeX: A Document Preparation System}, Addison-Wesley, 1994.
+\end{thebibliography}
+\end{document}

@@ -416,7 +416,7 @@ export const TabularrayWizard: React.FC<TabularrayWizardProps> = ({
             <ActionIcon
               variant="subtle"
               size="sm"
-              color="red"
+              color="var(--app-danger)"
               onClick={deleteRow}
             >
               <FontAwesomeIcon icon={faTrash} style={{ width: 14 }} />
@@ -440,7 +440,7 @@ export const TabularrayWizard: React.FC<TabularrayWizardProps> = ({
             <ActionIcon
               variant="subtle"
               size="sm"
-              color="red"
+              color="var(--app-danger)"
               onClick={deleteCol}
             >
               <FontAwesomeIcon
@@ -607,7 +607,7 @@ export const TabularrayWizard: React.FC<TabularrayWizardProps> = ({
           <table
             style={{
               borderCollapse: "collapse",
-              color: "var(--mantine-color-gray-3)",
+              color: "var(--app-text)",
             }}
           >
             <tbody>
@@ -626,12 +626,12 @@ export const TabularrayWizard: React.FC<TabularrayWizardProps> = ({
                         onMouseDown={() => handleMouseDown(r, c)}
                         onMouseEnter={() => handleMouseEnter(r, c)}
                         style={{
-                          border: "1px solid #444",
+                          border: "1px solid var(--app-border)",
                           padding: 0,
                           minWidth: 60,
                           height: 30,
                           backgroundColor: isSelected
-                            ? "rgba(51, 154, 240, 0.2)"
+                            ? "color-mix(in srgb, var(--app-accent-color) 20%, transparent)"
                             : cell.bgColor || "transparent",
                           color: cell.fgColor || "inherit",
                           textAlign:
@@ -668,7 +668,7 @@ export const TabularrayWizard: React.FC<TabularrayWizardProps> = ({
                             font: "inherit",
                             padding: "0 4px",
                             boxShadow: isActive
-                              ? "inset 0 0 0 2px #339af0"
+                              ? "inset 0 0 0 2px var(--app-accent-color)"
                               : "none",
                           }}
                         />

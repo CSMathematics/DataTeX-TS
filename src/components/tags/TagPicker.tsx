@@ -470,7 +470,7 @@ export const TagPicker: React.FC<TagPickerProps> = ({
                                   width: 10,
                                   height: 10,
                                   borderRadius: "50%",
-                                  backgroundColor: tag.color || "#868e96",
+                                  backgroundColor: tag.color || "var(--app-icon-muted)",
                                   flexShrink: 0,
                                 }}
                               />
@@ -520,7 +520,7 @@ export const TagPicker: React.FC<TagPickerProps> = ({
                     width: "100%",
                     padding: "4px 6px",
                     borderRadius: 4,
-                    color: "var(--mantine-color-blue-6)",
+                    color: "var(--app-accent-color)",
                     background: "transparent",
                     border: 0,
                     textAlign: "left",

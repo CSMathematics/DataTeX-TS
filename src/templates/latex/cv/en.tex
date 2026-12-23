@@ -1,0 +1,76 @@
+\documentclass[a4paper,11pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[table]{xcolor}
+\usepackage[english]{babel}
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{pxfonts}
+\usepackage{nimbusserif}
+
+\usepackage[top=1.8cm, bottom=1.8cm, left=2.2cm, right=2.2cm]{geometry}
+\usepackage{titlesec}
+\usepackage{tcolorbox}
+\usepackage{booktabs,tabularx}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{accent}{HTML}{1F4E79}
+\definecolor{accent2}{HTML}{0F766E}
+\definecolor{soft}{HTML}{F4F7FB}
+\definecolor{ink}{HTML}{1E293B}
+\definecolor{muted}{HTML}{64748B}
+\color{ink}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.55em}
+\renewcommand{\arraystretch}{1.25}
+\setlist[itemize]{leftmargin=*, itemsep=2pt}
+\setlist[enumerate]{leftmargin=*, itemsep=2pt}
+\titleformat{\section}{\large\bfseries\color{accent}}{\thesection}{0.6em}{}
+\titlespacing*{\section}{0pt}{1.1em}{0.45em}
+\titleformat{\subsection}{\normalsize\bfseries\color{accent2}}{\thesubsection}{0.5em}{}
+
+\newtcolorbox{titlebox}[1][]{colback=accent, colframe=accent, coltext=white, arc=2mm, boxrule=0pt, left=6mm, right=6mm, top=4mm, bottom=4mm, #1}
+\newtcolorbox{infobox}[2][]{colback=soft, colframe=accent2, coltitle=accent, colbacktitle=soft, arc=1.5mm, boxrule=0.7pt, left=4mm, right=4mm, top=3mm, bottom=3mm, fonttitle=\bfseries, title={#2}, #1}
+
+\newcommand{\cvsection}[1]{\vspace{0.7em}{\large\bfseries\color{accent} #1}\par\vspace{2pt}{\color{accent2}\rule{\textwidth}{0.8pt}}\vspace{4pt}}
+\begin{document}
+\thispagestyle{empty}
+\noindent{\color{accent}\rule{\textwidth}{3pt}}
+
+\vspace{0.6em}
+{\Huge\bfseries\color{accent} <<NAME>>}\\[4pt]
+{\large\color{accent2} <<ROLE>>}\\[6pt]
+{\small\color{muted} <<CONTACT>>}
+
+\cvsection{Profile}
+Student interested in mathematical modelling and mathematics education. Comfortable with programming and data analysis.
+
+\cvsection{Education}
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+\rowcolor{accent!12}\textbf{Period} & \textbf{Institution} \\
+\midrule
+2022 -- present & University, Department of Mathematics \\
+2019 -- 2022 & High School, Graduated with distinction \\
+\bottomrule
+\end{tabularx}
+
+\cvsection{Experience}
+\begin{itemize}
+    \item Tutoring mathematics to high-school students (2023 -- present).
+    \item Member of a student data-analysis group.
+\end{itemize}
+
+\cvsection{Skills}
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+\rowcolor{accent!12}\textbf{Area} & \textbf{Level} \\
+\midrule
+Languages & Greek (native), English (C1) \\
+Software & \LaTeX, Python, Excel \\
+\bottomrule
+\end{tabularx}
+
+\cvsection{Interests}
+Reading, hiking, volunteering.
+\end{document}

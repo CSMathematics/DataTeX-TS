@@ -96,7 +96,7 @@ export const EditorToolbar = React.memo<EditorToolbarProps>(({ editor }) => {
             <ActionIcon
               variant="subtle"
               size="sm"
-              color="gray.5"
+              color="var(--app-text-muted)"
               w={24}
               h={24}
               aria-label={optionsLabel}
@@ -167,7 +167,7 @@ export const EditorToolbar = React.memo<EditorToolbarProps>(({ editor }) => {
               <ActionIcon
                 variant="subtle"
                 size="sm"
-                color="gray.5"
+                color="var(--app-text-muted)"
                 onClick={() => wrapSelection("\\textbf{", "}")}
                 aria-label={t("editorToolbar.bold")}
               >
@@ -178,7 +178,7 @@ export const EditorToolbar = React.memo<EditorToolbarProps>(({ editor }) => {
               <ActionIcon
                 variant="subtle"
                 size="sm"
-                color="gray.5"
+                color="var(--app-text-muted)"
                 onClick={() => wrapSelection("\\textit{", "}")}
                 aria-label={t("editorToolbar.italic")}
               >
@@ -189,7 +189,7 @@ export const EditorToolbar = React.memo<EditorToolbarProps>(({ editor }) => {
               <ActionIcon
                 variant="subtle"
                 size="sm"
-                color="gray.5"
+                color="var(--app-text-muted)"
                 onClick={() => wrapSelection("\\underline{", "}")}
                 aria-label={t("editorToolbar.underline")}
               >
@@ -200,7 +200,7 @@ export const EditorToolbar = React.memo<EditorToolbarProps>(({ editor }) => {
               <ActionIcon
                 variant="subtle"
                 size="sm"
-                color="gray.5"
+                color="var(--app-text-muted)"
                 onClick={() => wrapSelection("\\st{", "}")}
                 aria-label={t("editorToolbar.strikethrough")}
               >
@@ -211,7 +211,7 @@ export const EditorToolbar = React.memo<EditorToolbarProps>(({ editor }) => {
               <ActionIcon
                 variant="subtle"
                 size="sm"
-                color="gray.5"
+                color="var(--app-text-muted)"
                 onClick={() => wrapSelection("\\text{", "}")}
                 aria-label={t("editorToolbar.text")}
               >
@@ -222,7 +222,7 @@ export const EditorToolbar = React.memo<EditorToolbarProps>(({ editor }) => {
               <ActionIcon
                 variant="subtle"
                 size="sm"
-                color="gray.5"
+                color="var(--app-text-muted)"
                 onClick={() => wrapSelection("\\hl{", "}")}
                 aria-label={t("editorToolbar.highlight")}
               >
@@ -233,7 +233,7 @@ export const EditorToolbar = React.memo<EditorToolbarProps>(({ editor }) => {
               <ActionIcon
                 variant="subtle"
                 size="sm"
-                color="gray.5"
+                color="var(--app-text-muted)"
                 onClick={() => wrapSelection("\\texttt{", "}")}
                 aria-label={t("editorToolbar.code")}
               >
@@ -283,7 +283,7 @@ export const EditorToolbar = React.memo<EditorToolbarProps>(({ editor }) => {
               <ActionIcon
                 variant="subtle"
                 size="sm"
-                color="gray.5"
+                color="var(--app-text-muted)"
                 onClick={() => wrapEnvironment("flushleft")}
                 aria-label={t("editorToolbar.alignLeft")}
               >
@@ -294,7 +294,7 @@ export const EditorToolbar = React.memo<EditorToolbarProps>(({ editor }) => {
               <ActionIcon
                 variant="subtle"
                 size="sm"
-                color="gray.5"
+                color="var(--app-text-muted)"
                 onClick={() => wrapEnvironment("center")}
                 aria-label={t("editorToolbar.alignCenter")}
               >
@@ -305,7 +305,7 @@ export const EditorToolbar = React.memo<EditorToolbarProps>(({ editor }) => {
               <ActionIcon
                 variant="subtle"
                 size="sm"
-                color="gray.5"
+                color="var(--app-text-muted)"
                 onClick={() => wrapEnvironment("flushright")}
                 aria-label={t("editorToolbar.alignRight")}
               >
@@ -317,7 +317,7 @@ export const EditorToolbar = React.memo<EditorToolbarProps>(({ editor }) => {
                 <ActionIcon
                   variant="subtle"
                   size="sm"
-                  color="gray.5"
+                  color="var(--app-text-muted)"
                   disabled
                   aria-disabled="true"
                   aria-label={t("editorToolbar.justify")}
@@ -347,7 +347,7 @@ export const EditorToolbar = React.memo<EditorToolbarProps>(({ editor }) => {
               <ActionIcon
                 variant="subtle"
                 size="sm"
-                color="gray.5"
+                color="var(--app-text-muted)"
                 onClick={() => wrapEnvironment("quote")}
                 aria-label={t("editorToolbar.quote")}
               >
@@ -358,7 +358,7 @@ export const EditorToolbar = React.memo<EditorToolbarProps>(({ editor }) => {
               <ActionIcon
                 variant="subtle"
                 size="sm"
-                color="gray.5"
+                color="var(--app-text-muted)"
                 onClick={() => insertText("\\dots")}
                 aria-label={t("editorToolbar.ellipsis")}
               >
@@ -369,7 +369,7 @@ export const EditorToolbar = React.memo<EditorToolbarProps>(({ editor }) => {
               <ActionIcon
                 variant="subtle"
                 size="sm"
-                color="gray.5"
+                color="var(--app-text-muted)"
                 onClick={() =>
                   insertText("\\begin{itemize}\n  \\item \n\\end{itemize}")
                 }
@@ -382,7 +382,7 @@ export const EditorToolbar = React.memo<EditorToolbarProps>(({ editor }) => {
               <ActionIcon
                 variant="subtle"
                 size="sm"
-                color="gray.5"
+                color="var(--app-text-muted)"
                 onClick={() =>
                   insertText("\\begin{enumerate}\n  \\item \n\\end{enumerate}")
                 }
@@ -412,7 +412,7 @@ export const EditorToolbar = React.memo<EditorToolbarProps>(({ editor }) => {
               <ActionIcon
                 variant="subtle"
                 size="sm"
-                color="gray.5"
+                color="var(--app-text-muted)"
                 onClick={() => wrapSelection("$", "$")}
                 aria-label={t("editorToolbar.inlineMath")}
               >
@@ -425,7 +425,7 @@ export const EditorToolbar = React.memo<EditorToolbarProps>(({ editor }) => {
               <ActionIcon
                 variant="subtle"
                 size="sm"
-                color="gray.5"
+                color="var(--app-text-muted)"
                 onClick={() => wrapSelection("\\[", "\\]")}
                 aria-label={t("editorToolbar.displayMath")}
               >
@@ -438,7 +438,7 @@ export const EditorToolbar = React.memo<EditorToolbarProps>(({ editor }) => {
               <ActionIcon
                 variant="subtle"
                 size="sm"
-                color="gray.5"
+                color="var(--app-text-muted)"
                 onClick={() => wrapSelection("_{", "}")}
                 aria-label={t("editorToolbar.subscript")}
               >
@@ -449,7 +449,7 @@ export const EditorToolbar = React.memo<EditorToolbarProps>(({ editor }) => {
               <ActionIcon
                 variant="subtle"
                 size="sm"
-                color="gray.5"
+                color="var(--app-text-muted)"
                 onClick={() => wrapSelection("^{", "}")}
                 aria-label={t("editorToolbar.superscript")}
               >
@@ -477,7 +477,7 @@ export const EditorToolbar = React.memo<EditorToolbarProps>(({ editor }) => {
               <ActionIcon
                 variant="subtle"
                 size="sm"
-                color="gray.5"
+                color="var(--app-text-muted)"
                 onClick={() => insertText("\\hspace{length}")}
                 aria-label={t("editorToolbar.horizontalSpace")}
               >
@@ -488,7 +488,7 @@ export const EditorToolbar = React.memo<EditorToolbarProps>(({ editor }) => {
               <ActionIcon
                 variant="subtle"
                 size="sm"
-                color="gray.5"
+                color="var(--app-text-muted)"
                 onClick={() => insertText("\\vspace{length}")}
                 aria-label={t("editorToolbar.verticalSpace")}
               >
@@ -516,7 +516,7 @@ export const EditorToolbar = React.memo<EditorToolbarProps>(({ editor }) => {
               <ActionIcon
                 variant="subtle"
                 size="sm"
-                color="gray.5"
+                color="var(--app-text-muted)"
                 onClick={() => wrapSelection("\\href{url}{", "}")}
                 aria-label={t("editorToolbar.link")}
               >
@@ -528,7 +528,7 @@ export const EditorToolbar = React.memo<EditorToolbarProps>(({ editor }) => {
                 <ActionIcon
                   variant="subtle"
                   size="sm"
-                  color="gray.5"
+                  color="var(--app-text-muted)"
                   disabled
                   aria-disabled="true"
                   aria-label={t("editorToolbar.unlink")}

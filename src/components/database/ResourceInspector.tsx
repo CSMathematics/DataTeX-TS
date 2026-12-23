@@ -1138,17 +1138,17 @@ const ResourceInspectorComponent = ({
                           </Badge>
                         )}
                       {resource.kind === "bibliography" && (
-                        <Badge size="sm" variant="light" color="blue">
+                        <Badge size="sm" variant="light" color="var(--app-accent-color)">
                           {bibliographyEntries.length}
                         </Badge>
                       )}
                       {canScanResourceCitations && citationScan && (
                         <>
-                          <Badge size="sm" variant="light" color="blue">
+                          <Badge size="sm" variant="light" color="var(--app-accent-color)">
                             {citationScan.total}
                           </Badge>
                           {citationScan.missing > 0 && (
-                            <Badge size="sm" variant="light" color="red">
+                            <Badge size="sm" variant="light" color="var(--app-danger)">
                               {citationScan.missing}{" "}
                               {t(
                                 "database.inspector.bibliography.missing",
@@ -1156,7 +1156,7 @@ const ResourceInspectorComponent = ({
                             </Badge>
                           )}
                           {citationScan.ambiguous > 0 && (
-                            <Badge size="sm" variant="light" color="yellow">
+                            <Badge size="sm" variant="light" color="var(--app-warning)">
                               {citationScan.ambiguous}{" "}
                               {t(
                                 "database.inspector.bibliography.ambiguous",
@@ -1224,7 +1224,7 @@ const ResourceInspectorComponent = ({
                       <Group gap="xs">
                         {resource.kind === "bibliography" ? (
                           <>
-                            <Badge size="sm" variant="light" color="blue">
+                            <Badge size="sm" variant="light" color="var(--app-accent-color)">
                               {t(
                                 "database.inspector.bibliography.filteredEntries",
                                 {
@@ -1236,14 +1236,14 @@ const ResourceInspectorComponent = ({
                               )}
                             </Badge>
                             {bibliographyImport && (
-                              <Badge size="sm" variant="light" color="gray">
+                              <Badge size="sm" variant="light" color="var(--app-text-muted)">
                                 SHA {bibliographyImport.source.content_hash.slice(0, 8)}
                               </Badge>
                             )}
                           </>
                         ) : citationScan ? (
                           <>
-                            <Badge size="sm" variant="light" color="green">
+                            <Badge size="sm" variant="light" color="var(--app-success)">
                               {citationScan.resolved}{" "}
                               {t(
                                 "database.inspector.bibliography.resolved",
@@ -1329,7 +1329,7 @@ const ResourceInspectorComponent = ({
                             )}
                           </Text>
                           {linkedBibliographySources.length === 0 ? (
-                            <Badge size="xs" variant="light" color="gray">
+                            <Badge size="xs" variant="light" color="var(--app-text-muted)">
                               {t(
                                 "database.inspector.bibliography.globalFallback",
                               )}
@@ -1340,7 +1340,7 @@ const ResourceInspectorComponent = ({
                                 key={source.id}
                                 size="sm"
                                 variant="light"
-                                color="blue"
+                                color="var(--app-accent-color)"
                                 rightSection={
                                   <Box
                                     component="button"
@@ -1438,7 +1438,7 @@ const ResourceInspectorComponent = ({
                           )}
                         />
                       ) : bibliographyError ? (
-                        <Alert color="red" variant="light">
+                        <Alert color="var(--app-danger)" variant="light">
                           <Text size="sm">{bibliographyError}</Text>
                         </Alert>
                       ) : !citationScan || citationScan.total === 0 ? (
@@ -1608,13 +1608,13 @@ const ResourceInspectorComponent = ({
                       )}
                     />
                   ) : bibliographyError ? (
-                    <Alert color="red" variant="light">
+                    <Alert color="var(--app-danger)" variant="light">
                       <Text size="sm">{bibliographyError}</Text>
                     </Alert>
                   ) : (
                     <>
                       {bibliographyImport?.diagnostics.length ? (
-                        <Alert color="yellow" variant="light">
+                        <Alert color="var(--app-warning)" variant="light">
                           <Stack gap={4}>
                             {bibliographyImport.diagnostics
                               .slice(0, 5)
@@ -1708,7 +1708,7 @@ const ResourceInspectorComponent = ({
                                     <Badge
                                       size="xs"
                                       variant="outline"
-                                      color="gray"
+                                      color="var(--app-text-muted)"
                                     >
                                       {entry.entry_type}
                                     </Badge>
@@ -1756,7 +1756,7 @@ const ResourceInspectorComponent = ({
                                       "—"}
                                   </Text>
                                 </Stack>
-                                <Badge size="xs" variant="outline" color="gray">
+                                <Badge size="xs" variant="outline" color="var(--app-text-muted)">
                                   @{selectedBibliographyEntry.entry_type}
                                 </Badge>
                               </Group>
@@ -1817,7 +1817,7 @@ const ResourceInspectorComponent = ({
                                           key={tag}
                                           size="xs"
                                           variant="light"
-                                          color="teal"
+                                          color="var(--app-success)"
                                         >
                                           {tag}
                                         </Badge>

@@ -6,9 +6,10 @@
   --ai-text: var(--mantine-color-text);
   --ai-muted: var(--mantine-color-dimmed);
   --ai-accent: var(--mantine-primary-color-filled);
-  --ai-accent-contrast: var(--mantine-primary-color-contrast, #fff);
-  --ai-error: var(--mantine-color-error, #e03131);
-  --ai-success: var(--mantine-color-teal-6, #0ca678);
+  --ai-accent-contrast: var(--app-text-on-accent);
+  --ai-error: var(--app-danger);
+  --ai-success: var(--app-success);
+  --ai-warning: var(--app-warning);
 
   display: flex;
   flex-direction: column;
@@ -638,13 +639,13 @@
 }
 
 .statusWarning {
-  border-color: color-mix(in srgb, var(--mantine-color-yellow-6, #f59f00), transparent 55%);
-  background: color-mix(in srgb, var(--mantine-color-yellow-6, #f59f00), transparent 90%);
+  border-color: color-mix(in srgb, var(--ai-warning), transparent 55%);
+  background: color-mix(in srgb, var(--ai-warning), transparent 90%);
   color: var(--ai-text);
 }
 
 .statusWarning .statusIcon {
-  color: var(--mantine-color-yellow-7, #e67700);
+  color: var(--ai-warning);
 }
 
 .actionRow {

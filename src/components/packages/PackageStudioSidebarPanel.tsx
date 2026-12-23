@@ -87,7 +87,7 @@ export const PackageStudioSidebarPanel: React.FC<
     <Stack gap="xs">
     <Group justify="space-between" gap="xs" wrap="nowrap">
     <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
-    <ThemeIcon size="sm" radius="sm" variant="light" color="blue">
+    <ThemeIcon size="sm" radius="sm" variant="light" color="var(--app-accent-color)">
     <FontAwesomeIcon icon={faWandMagicSparkles} />
     </ThemeIcon>
     <Box style={{ minWidth: 0 }}>
@@ -103,16 +103,16 @@ export const PackageStudioSidebarPanel: React.FC<
     </Text>
     </Box>
     </Group>
-    <Badge size="xs" variant="light" color="blue">
+    <Badge size="xs" variant="light" color="var(--app-accent-color)">
     {builders.length}
     </Badge>
     </Group>
 
     <Group gap={6}>
-    <Badge size="xs" variant="light" color="teal">
+    <Badge size="xs" variant="light" color="var(--app-success)">
     {nativeCount} native
     </Badge>
-    <Badge size="xs" variant="outline" color="gray">
+    <Badge size="xs" variant="outline" color="var(--app-text-muted)">
     Rust registry
     </Badge>
     </Group>
@@ -169,7 +169,7 @@ export const PackageStudioSidebarPanel: React.FC<
               textAlign: "left",
               background:
               builder.id === activeBuilderId
-              ? "var(--mantine-color-blue-light)"
+              ? "var(--mantine-primary-color-light)"
               : undefined,
             }}
             onClick={() => onOpenWorkspace(builder.id)}

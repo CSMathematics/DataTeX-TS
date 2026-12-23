@@ -456,7 +456,7 @@ const ThemeCard: React.FC<ThemeCardProps> = ({ theme, isCustom, selected, onClic
           <ActionIcon
             size="xs"
             variant="subtle"
-            color="red"
+            color="var(--app-danger)"
             onClick={onDelete}
             aria-label="Delete custom theme"
           >

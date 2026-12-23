@@ -46,7 +46,7 @@ export function DraftActions({ save, compile, stop, busy, finalized, missing }: 
         {t(missing ? "solution.missing" : finalized ? "solution.final" : "solution.draft")}
       </span>
       <Tooltip label={t("solution.save")}>
-        <ActionIcon size={24} variant="subtle" color="gray" disabled={!save || finalized || missing}
+        <ActionIcon size={24} variant="subtle" color="var(--app-text-muted)" disabled={!save || finalized || missing}
           aria-label={t("solution.save")} onClick={save}>
           <IconDeviceFloppy size={15} />
         </ActionIcon>
