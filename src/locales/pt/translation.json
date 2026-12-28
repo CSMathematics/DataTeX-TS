@@ -1,5 +1,6 @@
 {
   "creatorDrafts": { "title": "Rascunhos" },
+  "creator": { "fromSelection": "A partir dos arquivos .tex selecionados ({{count}})" },
   "pdfViewer": {
     "errors": {
       "missingLocalPath": "Este PDF não tem um caminho local.",
@@ -263,6 +264,10 @@
       "minimap": {
         "label": "Minimapa",
         "description": "Controla se o minimapa é exibido."
+      },
+      "spellCheck": {
+        "label": "Verificação ortográfica LaTeX",
+        "description": "Marca erros de ortografia em texto em inglês, ignorando comandos LaTeX, matemática, rótulos, citações e caminhos de arquivo."
       }
     },
     "editorBehavior": {
@@ -588,17 +593,6 @@
       "on": "Ligado",
       "off": "Desligado"
     },
-    "statusBar": {
-      "ready": "Pronto",
-      "wordCount": "Contagem de Palavras",
-      "spellCheck": "Verificação Ortográfica",
-      "connected": "Conectado",
-      "disconnected": "Desconectado",
-      "ln": "Ln",
-      "col": "Col",
-      "plainText": "Texto Simples",
-      "dbPrefix": "BD DataTex:"
-    },
     "search": {
       "placeholder": "Pesquisar em arquivos...",
       "replacePlaceholder": "Substituir...",
@@ -612,6 +606,75 @@
       "replaceError": "Falha na substituição: {{error}}",
       "errorPrefix": "Erro: {{error}}",
       "stats": "{{matches}} correspondências em {{files}} arquivos ({{duration}}ms)"
+    }
+  },
+  "statusBar": {
+    "ready": "Pronto",
+    "wordCount": "Contagem de Palavras",
+    "wordCountLoading": "A contar palavras…",
+    "wordCountFailed": "Falha na contagem de palavras: {{message}}",
+    "wordCountSaveFailed": "Não foi possível salvar o documento antes de contar as palavras.",
+    "spellCheck": "Verificação Ortográfica",
+    "spellCheckOn": "Ativo",
+    "spellCheckOff": "Inativo",
+    "spellChecking": "Verificando…",
+    "spellNoIssues": "Sem problemas",
+    "spellIssues_one": "{{count}} problema",
+    "spellIssues_other": "{{count}} problemas",
+    "spellMarkerMessage": "Possível erro ortográfico: \"{{word}}\"",
+    "spellMarkerSuggestions": "Sugestões: {{suggestions}}",
+    "spellMarkerNoSuggestions": "Sem sugestões",
+    "connected": "Conectado",
+    "connecting": "Conectando…",
+    "disconnected": "Desconectado",
+    "ln": "Ln",
+    "col": "Col",
+    "plainText": "Texto Simples",
+    "dbPrefix": "BD DataTex:",
+    "dbTooltip": "Banco de dados DataTex",
+    "dbPath": "Banco de dados: {{path}}",
+    "dbError": "Último erro: {{message}}",
+    "openDatabase": "Abrir o painel de banco de dados",
+    "saving": "Salvando…",
+    "saved": "Salvo",
+    "saveError": "Falha ao salvar",
+    "unsavedChanges": "Alterações não salvas",
+    "compiling": "Compilando…",
+    "compileError": "Erro de compilação",
+    "errorCount_one": "{{count}} erro",
+    "errorCount_other": "{{count}} erros",
+    "warningCount_one": "{{count}} aviso",
+    "warningCount_other": "{{count}} avisos",
+    "openLog": "Abrir o registro de compilação",
+    "goToLine": "Ir para a linha",
+    "moreActions": "Mais ações da barra de status",
+    "gitBranch": "Branch Git: {{branch}}",
+    "gitDirty": "Alterações não confirmadas",
+    "gitClean": "Árvore de trabalho limpa",
+    "openGit": "Abrir o painel Git",
+    "indexing": "Indexando {{current}}/{{total}}",
+    "indexingStarting": "Indexando…",
+    "indexingTitle": "Criando o índice de conhecimento de IA",
+    "activeTool": "Ferramenta Stoicheia ativa",
+    "objects_one": "{{count}} objeto",
+    "objects_other": "{{count}} objetos",
+    "latexPreview": "Pré-visualização LaTeX",
+    "instantPreview": "Pré-visualização instantânea",
+    "snapOn": "Snap ativado",
+    "snapOff": "Snap desativado",
+    "performance": {
+      "parseRoundTrip": "Ida e volta de análise",
+      "rustParse": "Análise Rust",
+      "rustGeometry": "Geometria Rust",
+      "rustViewport": "Viewport Rust",
+      "tsViewport": "Viewport TS",
+      "renderer": "Renderizador",
+      "compileRoundTrip": "Ida e volta de compilação",
+      "reportReady": "Finalizar e copiar relatório de desempenho",
+      "reportMissing": "Faltando: {{metrics}}",
+      "reportCopied": "Relatório de desempenho copiado",
+      "reportFailed": "Não foi possível copiar o relatório de desempenho",
+      "reportAction": "Finalizar e copiar relatório de desempenho do Stoicheia"
     }
   },
   "menu": {
@@ -739,6 +802,12 @@
   },
   "database": {
     "title": "Bases de Dados",
+    "favorites": {
+      "column": "Favoritos",
+      "add": "Adicionar aos favoritos: {{title}}",
+      "remove": "Remover dos favoritos: {{title}}",
+      "filter": "Mostrar apenas favoritos"
+    },
     "table": {
       "collectionsCount": "{{count}} bancos de dados",
       "filesCount": "{{shown}} / {{total}} arquivos",

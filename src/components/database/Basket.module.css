@@ -290,10 +290,67 @@
   user-select: none;
 }
 
+/* DatabaseView table favorite column: a narrow, low-noise star toggle. */
+.favoriteHeader {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--mantine-color-dimmed);
+  opacity: 0.55;
+}
+
+.favoriteBtn {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background-color: transparent;
+  color: var(--mantine-color-dimmed);
+  opacity: 0.3;
+  cursor: pointer;
+  transition: opacity 140ms ease, color 140ms ease, background-color 140ms ease;
+}
+
+.favoriteBtn[data-favorite="true"] {
+  color: var(--app-warning, #f0b429);
+  opacity: 1;
+}
+
+.favoriteBtn:focus-visible {
+  outline: 2px solid var(--app-focus-ring);
+  outline-offset: 1px;
+  opacity: 0.65;
+}
+
+.favoriteBtn[data-favorite="true"]:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  .favoriteBtn:hover {
+    background-color: var(--mantine-color-default-hover);
+    color: var(--mantine-color-text);
+    opacity: 0.8;
+  }
+
+  .favoriteBtn[data-favorite="true"]:hover {
+    color: var(--app-warning, #f0b429);
+    opacity: 1;
+  }
+
+  .basketTable tbody tr:hover .favoriteBtn:not([data-favorite="true"]) {
+    opacity: 0.65;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .basketAllBtn,
   .basketBtn,
-  .basketBtnLayer {
+  .basketBtnLayer,
+  .favoriteBtn {
     transition: none;
   }
 }

@@ -98,6 +98,7 @@ export function DraftOutput({ scope, draft, disabled, run, showReport, onClose, 
       ]} onChange={value => { setMode(value as Mode); setError(""); }}/>
     {mode === "insert" ? <Text size="sm" style={{ overflowWrap: "anywhere" }}>
       {targetTitle ? t("draftOutput.target", { title: targetTitle }) : t("database.basket.noTarget")}
+      {draft.settings && ` ${t("creator.page.insertHint")}`}
     </Text> : <>
       <Group gap="xs" align="end">
         <TextInput style={{ flex: "1 1 210px" }} label={t(mode === "single" ? "database.basket.newDoc.name" : "draftOutput.folder")}

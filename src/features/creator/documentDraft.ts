@@ -1,5 +1,6 @@
 import { v4 as uuid } from "uuid";
 import type { InsertBasketItem } from "../../stores/insertBasketStore";
+import { validSettings, type Layout, type DocumentSettings } from "./documentSettings";
 
 export interface ResourceRef {
   readonly database: string;
@@ -10,16 +11,21 @@ export interface ResourceRef {
   readonly snapshotId?: string;
 }
 
-const kinds = [
+export const nodeKinds = [
   "section", "subsection", "prompt", "exercise", "latex", "theory", "definition",
   "theorem", "proof", "example", "figure", "table", "pageBreak", "answerSpace",
 ] as const;
 
 export interface DocumentNode {
   readonly nodeId: string;
-  readonly kind: typeof kinds[number];
+  readonly kind: typeof nodeKinds[number];
   readonly title: string;
   readonly numbered: boolean;
+  readonly showTitle?: boolean;
+  readonly newPage?: boolean;
+  readonly keepWithNext?: boolean;
+  readonly answerStyle?: "lines" | "grid" | "blank";
+  readonly answerRows?: number;
   readonly visible: boolean;
   readonly resource?: ResourceRef;
   /** Local override; absence means use the saved resource. */
@@ -33,7 +39,8 @@ export interface DocumentDraft {
   readonly revision: number;
   readonly savedAt: number | null;
   readonly title: string;
-  readonly type: "worksheet" | "notes" | "exam";
+  readonly type: Layout;
+  readonly settings?: DocumentSettings;
   readonly template: string;
   readonly engine: "auto" | "pdflatex" | "xelatex" | "lualatex";
   readonly preamble: string;
@@ -42,16 +49,18 @@ export interface DocumentDraft {
   readonly root: readonly DocumentNode[];
 }
 
-type NewNode = Pick<DocumentNode, "kind"> & Partial<Omit<DocumentNode, "kind" | "nodeId" | "children">>;
+export type NewNode = Pick<DocumentNode, "kind"> & Partial<Omit<DocumentNode, "kind" | "nodeId" | "children">>;
+export type NodeChanges = Omit<NewNode, "kind" | "resource">;
 type Position = { parentId?: string; index?: number };
 export type DraftAction =
+  | { type: "configure"; title: string; layout: Layout; settings?: DocumentSettings; engine: DocumentDraft["engine"] }
   | { type: "append"; nodes: readonly DocumentNode[] }
   | ({ type: "add"; node: NewNode } & Position)
   | ({ type: "move"; nodeId: string } & Position)
   | { type: "duplicate" | "remove"; nodeId: string }
   | { type: "relink"; nodeId: string; resource: ResourceRef }
   | { type: "useSnapshot"; nodeId: string; latex: string }
-  | { type: "edit"; nodeId: string; changes: Partial<Pick<DocumentNode, "title" | "latex" | "numbered" | "visible">> }
+  | { type: "edit"; nodeId: string; changes: NodeChanges }
   | { type: "undo" }
   | { type: "redo" };
 
@@ -122,8 +131,8 @@ function insert(root: Nodes, node: DocumentNode, { parentId, index }: Position):
 
 export interface DraftHistory {
   readonly current: DocumentDraft;
-  readonly past: readonly Nodes[];
-  readonly future: readonly Nodes[];
+  readonly past: readonly DocumentDraft[];
+  readonly future: readonly DocumentDraft[];
 }
 
 export function startDraft(current: DocumentDraft): DraftHistory {
@@ -133,18 +142,24 @@ export function startDraft(current: DocumentDraft): DraftHistory {
 export function applyDraftAction(history: DraftHistory, action: DraftAction): DraftHistory {
   const { current, past, future } = history;
   const { root } = current;
-  const commit = (next: Nodes, previous: readonly Nodes[], following: readonly Nodes[] = []): DraftHistory => ({
-    current: { ...current, root: next, revision: current.revision + 1, savedAt: null },
+  const commit = (next: DocumentDraft, previous: readonly DocumentDraft[], following: readonly DocumentDraft[] = []): DraftHistory => ({
+    current: { ...next, revision: current.revision + 1, savedAt: null },
     past: previous.slice(-100),
     future: following,
   });
   if (action.type === "undo") {
-    return past.length ? commit(past[past.length - 1], past.slice(0, -1), [root, ...future]) : history;
+    return past.length ? commit(past[past.length - 1], past.slice(0, -1), [current, ...future]) : history;
   }
   if (action.type === "redo") {
-    return future.length ? commit(future[0], [...past, root], future.slice(1)) : history;
+    return future.length ? commit(future[0], [...past, current], future.slice(1)) : history;
   }
-  const change = (next: Nodes) => commit(next, [...past, root]);
+  if (action.type === "configure") {
+    if (action.title === current.title && action.layout === current.type && action.engine === current.engine
+      && action.settings === current.settings) return history;
+    return commit({ ...current, title: action.title, type: action.layout, template: action.layout,
+      engine: action.engine, settings: action.settings }, [...past, current]);
+  }
+  const change = (next: Nodes) => commit({ ...current, root: next }, [...past, current]);
   if (action.type === "append") return action.nodes.length ? change([...root, ...action.nodes.map(duplicate)]) : history;
   if (action.type === "add") return change(insert(root, createNode(action.node), action));
   const node = find(root, action.nodeId);
@@ -154,14 +169,11 @@ export function applyDraftAction(history: DraftHistory, action: DraftAction): Dr
       return change(replace(root, node, { ...node, resource: { ...action.resource } }));
     case "useSnapshot":
       if (!node.resource?.snapshotId || node.latex !== undefined) throw Error("No replaceable source");
-      return change(replace(root, node, { ...node, resource: undefined, latex: action.latex }));
+      return change(replace(root, node, { ...node, resource: undefined, showTitle: node.showTitle ?? false, latex: action.latex }));
     case "edit": {
-      const { title = node.title, numbered = node.numbered, visible = node.visible } = action.changes;
-      const latex = "latex" in action.changes ? action.changes.latex : node.latex;
-      if (title === node.title && numbered === node.numbered && visible === node.visible && latex === node.latex) {
-        return history;
-      }
-      return change(replace(root, node, { ...node, title, numbered, visible, latex }));
+      const keys = Object.keys(action.changes) as (keyof NodeChanges)[];
+      if (keys.every(key => node[key] === action.changes[key])) return history;
+      return change(replace(root, node, { ...node, ...action.changes }));
     }
     case "remove":
       return change(replace(root, node));
@@ -190,8 +202,13 @@ export function parseDraft(json: string): DocumentDraft {
     if (!record(node) || !identifier(node.nodeId) || ids.has(node.nodeId)) return false;
     ids.add(node.nodeId);
     const ref = node.resource;
-    return kinds.some(kind => node.kind === kind) && typeof node.title === "string"
+    return nodeKinds.some(kind => node.kind === kind) && typeof node.title === "string"
       && typeof node.numbered === "boolean" && typeof node.visible === "boolean"
+      && ["showTitle", "newPage", "keepWithNext"].every(key => node[key] === undefined || typeof node[key] === "boolean")
+      && (node.answerStyle === undefined || node.kind === "answerSpace" &&
+        ["lines", "grid", "blank"].some(style => node.answerStyle === style))
+      && (node.answerRows === undefined || node.kind === "answerSpace" && typeof node.answerRows === "number" &&
+        Number.isInteger(node.answerRows) && node.answerRows >= 1 && node.answerRows <= 60)
       && (node.latex === undefined || typeof node.latex === "string")
       && (ref === undefined || (record(ref) && identifier(ref.database) && identifier(ref.id)
         && identifier(ref.path) && identifier(ref.kind)
@@ -202,6 +219,7 @@ export function parseDraft(json: string): DocumentDraft {
   const assessment = draft.assessment;
   if (!identifier(draft.id) || !counter(draft.revision) || !counter(draft.savedAt)
     || typeof draft.title !== "string" || !identifier(draft.template) || !identifier(draft.preamble)
+    || (draft.settings !== undefined && (!validSettings(draft.settings) || draft.type !== draft.template || !identifier(draft.title)))
     || !["worksheet", "notes", "exam"].some(type => draft.type === type)
     || !["auto", "pdflatex", "xelatex", "lualatex"].some(engine => draft.engine === engine)
     || (assessment !== undefined && (!record(assessment) || !positive(assessment.totalPoints) || !positive(assessment.step)))

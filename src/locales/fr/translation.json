@@ -1,5 +1,6 @@
 {
   "creatorDrafts": { "title": "Brouillons" },
+  "creator": { "fromSelection": "À partir des fichiers .tex sélectionnés ({{count}})" },
   "pdfViewer": {
     "errors": {
       "missingLocalPath": "Ce PDF n'a pas de chemin local.",
@@ -263,6 +264,10 @@
       "minimap": {
         "label": "Minicarte",
         "description": "Contrôle si la minicarte est affichée."
+      },
+      "spellCheck": {
+        "label": "Vérification orthographique LaTeX",
+        "description": "Signale les fautes dans le texte anglais en ignorant les commandes LaTeX, les mathématiques, les étiquettes, les citations et les chemins de fichiers."
       }
     },
     "editorBehavior": {
@@ -714,6 +719,12 @@
   },
   "database": {
     "title": "Collections",
+    "favorites": {
+      "column": "Favoris",
+      "add": "Ajouter aux favoris : {{title}}",
+      "remove": "Retirer des favoris : {{title}}",
+      "filter": "Afficher uniquement les favoris"
+    },
     "table": {
       "collectionsCount": "{{count}} bases de données",
       "filesCount": "{{shown}} / {{total}} fichiers",
@@ -1057,13 +1068,71 @@
   "statusBar": {
     "ready": "Prêt",
     "wordCount": "Nombre Mots",
+    "wordCountLoading": "Comptage des mots…",
+    "wordCountFailed": "Échec du comptage des mots : {{message}}",
+    "wordCountSaveFailed": "Impossible d'enregistrer le document avant de compter les mots.",
     "spellCheck": "Vérif. Orthographe",
+    "spellCheckOn": "Activé",
+    "spellCheckOff": "Désactivé",
+    "spellChecking": "Vérification…",
+    "spellNoIssues": "Aucun problème",
+    "spellIssues_one": "{{count}} problème",
+    "spellIssues_other": "{{count}} problèmes",
+    "spellMarkerMessage": "Faute d'orthographe possible : \"{{word}}\"",
+    "spellMarkerSuggestions": "Suggestions : {{suggestions}}",
+    "spellMarkerNoSuggestions": "Aucune suggestion",
     "connected": "Connecté",
+    "connecting": "Connexion…",
     "disconnected": "Déconnecté",
     "ln": "Li",
     "col": "Col",
     "plainText": "Texte Brut",
-    "dbPrefix": "BD DataTex:"
+    "dbPrefix": "BD DataTex:",
+    "dbTooltip": "Base de données DataTex",
+    "dbPath": "Base de données : {{path}}",
+    "dbError": "Dernière erreur : {{message}}",
+    "openDatabase": "Ouvrir le panneau de base de données",
+    "saving": "Enregistrement…",
+    "saved": "Enregistré",
+    "saveError": "Échec de l'enregistrement",
+    "unsavedChanges": "Modifications non enregistrées",
+    "compiling": "Compilation…",
+    "compileError": "Erreur de compilation",
+    "errorCount_one": "{{count}} erreur",
+    "errorCount_other": "{{count}} erreurs",
+    "warningCount_one": "{{count}} avertissement",
+    "warningCount_other": "{{count}} avertissements",
+    "openLog": "Ouvrir le journal de compilation",
+    "goToLine": "Aller à la ligne",
+    "moreActions": "Plus d'actions de la barre d'état",
+    "gitBranch": "Branche Git : {{branch}}",
+    "gitDirty": "Modifications non validées",
+    "gitClean": "Arbre de travail propre",
+    "openGit": "Ouvrir le panneau Git",
+    "indexing": "Indexation {{current}}/{{total}}",
+    "indexingStarting": "Indexation…",
+    "indexingTitle": "Création de l'index de connaissances IA",
+    "activeTool": "Outil Stoicheia actif",
+    "objects_one": "{{count}} objet",
+    "objects_other": "{{count}} objets",
+    "latexPreview": "Aperçu LaTeX",
+    "instantPreview": "Aperçu instantané",
+    "snapOn": "Magnétisme activé",
+    "snapOff": "Magnétisme désactivé",
+    "performance": {
+      "parseRoundTrip": "Aller-retour d'analyse",
+      "rustParse": "Analyse Rust",
+      "rustGeometry": "Géométrie Rust",
+      "rustViewport": "Viewport Rust",
+      "tsViewport": "Viewport TS",
+      "renderer": "Rendu",
+      "compileRoundTrip": "Aller-retour de compilation",
+      "reportReady": "Terminer et copier le rapport de performances",
+      "reportMissing": "Manquant : {{metrics}}",
+      "reportCopied": "Rapport de performances copié",
+      "reportFailed": "Impossible de copier le rapport de performances",
+      "reportAction": "Terminer et copier le rapport de performances Stoicheia"
+    }
   },
   "search": {
     "placeholder": "Rechercher dans les fichiers...",

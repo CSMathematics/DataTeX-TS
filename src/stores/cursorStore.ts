@@ -4,6 +4,7 @@ interface CursorState {
   lineNumber: number;
   column: number;
   setCursor: (line: number, column: number) => void;
+  resetCursor: () => void;
 }
 
 export const useCursorStore = create<CursorState>((set) => ({
@@ -16,5 +17,12 @@ export const useCursorStore = create<CursorState>((set) => ({
       }
       return { lineNumber, column };
     });
+  },
+  resetCursor: () => {
+    set((state) =>
+      state.lineNumber === 1 && state.column === 1
+        ? state
+        : { lineNumber: 1, column: 1 },
+    );
   },
 }));

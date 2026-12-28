@@ -59,6 +59,14 @@ it.each([
   expect(await inspectPdf("Α.TEX")).toMatchObject({ status, pdfPath: "Α.pdf" });
 });
 
+it("displays a PDF figure directly without trying to read or rebuild a TeX source", () => {
+  render(<MantineProvider><ExercisePreview item={{ ...rows[0], path: "plot.pdf" }} mode="pdf"/></MantineProvider>);
+  expect(screen.getByText("plot.pdf")).toBeVisible();
+  expect(screen.queryByRole("button")).toBeNull();
+  expect(readTextFile).not.toHaveBeenCalled();
+  expect(stat).not.toHaveBeenCalled();
+});
+
 it("only shows a stale PDF on request, preserving the dirty-buffer and age warnings", async () => {
   useTabsStore.setState({ tabs: [{ id: "a.tex", title: "a", type: "editor", isDirty: true }] });
   vi.mocked(stat).mockResolvedValueOnce(file(4));

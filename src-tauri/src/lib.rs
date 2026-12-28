@@ -1268,6 +1268,126 @@ async fn create_collection_cmd(
     Ok(())
 }
 
+fn validate_new_database_name(value: &str) -> Result<&str, String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() || trimmed.contains(['/', '\\']) {
+        return Err("INVALID_NAME".to_string());
+    }
+    Ok(trimmed)
+}
+
+fn validate_new_database_folder_name(value: &str) -> Result<&str, String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty()
+        || trimmed == "."
+        || trimmed == ".."
+        || trimmed.contains(['/', '\\'])
+        || trimmed.contains('\0')
+    {
+        return Err("INVALID_FOLDER_NAME".to_string());
+    }
+    Ok(trimmed)
+}
+
+async fn create_database_at(
+    pool: &sqlx::SqlitePool,
+    name: &str,
+    description: Option<&str>,
+    parent_path: &str,
+    folder_name: &str,
+) -> Result<String, String> {
+    let name = validate_new_database_name(name)?;
+    let folder_name = validate_new_database_folder_name(folder_name)?;
+    let parent_path = parent_path.trim();
+    if parent_path.is_empty() {
+        return Err("PARENT_NOT_FOUND".to_string());
+    }
+
+    let existing_names: Vec<(String,)> = sqlx::query_as("SELECT name FROM collections")
+        .fetch_all(pool)
+        .await
+        .map_err(|error| error.to_string())?;
+    if existing_names
+        .iter()
+        .any(|(existing,)| existing.to_lowercase() == name.to_lowercase())
+    {
+        return Err("COLLECTION_NAME_EXISTS".to_string());
+    }
+
+    let parent = std::path::Path::new(parent_path);
+    match tokio::fs::metadata(parent).await {
+        Ok(metadata) if metadata.is_dir() => {}
+        _ => return Err("PARENT_NOT_FOUND".to_string()),
+    }
+
+    let target = parent.join(folder_name);
+    let target_path = target
+        .to_str()
+        .ok_or_else(|| "INVALID_PATH".to_string())?
+        .to_string();
+    match tokio::fs::create_dir(&target).await {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            return Err("FOLDER_EXISTS".to_string());
+        }
+        Err(error) => return Err(format!("CREATE_FOLDER_FAILED: {}", error)),
+    }
+
+    let description = description.map(str::trim).filter(|value| !value.is_empty());
+    let insert_result = sqlx::query(
+        "INSERT INTO collections (name, description, icon, type, path)
+         VALUES (?, ?, 'database', 'files', ?)",
+    )
+    .bind(name)
+    .bind(description)
+    .bind(&target_path)
+    .execute(pool)
+    .await;
+
+    if let Err(error) = insert_result {
+        if let Err(cleanup_error) = tokio::fs::remove_dir(&target).await {
+            eprintln!(
+                "Failed to remove new database folder after insert error: {}",
+                cleanup_error
+            );
+        }
+        let message = error.to_string();
+        return Err(if message.to_lowercase().contains("unique") {
+            "COLLECTION_NAME_EXISTS".to_string()
+        } else {
+            message
+        });
+    }
+
+    Ok(target_path)
+}
+
+#[tauri::command]
+async fn create_database_cmd(
+    name: String,
+    description: Option<String>,
+    parent_path: String,
+    folder_name: String,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    let pool = {
+        let db_guard = state.db_manager.lock().await;
+        db_guard
+            .as_ref()
+            .ok_or("Database not initialized")?
+            .pool
+            .clone()
+    };
+    create_database_at(
+        &pool,
+        &name,
+        description.as_deref(),
+        &parent_path,
+        &folder_name,
+    )
+    .await
+}
+
 #[tauri::command]
 async fn get_resources_by_collection_cmd(
     collection: String,
@@ -1871,6 +1991,179 @@ mod folder_import_tests {
             .await
             .expect("resource count");
         assert_eq!(count.0, 1);
+    }
+}
+
+#[cfg(test)]
+mod create_database_tests {
+    use super::*;
+    use sqlx::sqlite::SqlitePoolOptions;
+
+    struct TempRoot(std::path::PathBuf);
+
+    impl TempRoot {
+        fn new() -> Self {
+            let path = std::env::temp_dir().join(format!(
+                "datatex-new-database-{}",
+                Uuid::new_v4()
+            ));
+            fs::create_dir_all(&path).expect("temporary root");
+            Self(path)
+        }
+
+        fn as_str(&self) -> &str {
+            self.0.to_str().expect("utf-8 temporary root")
+        }
+    }
+
+    impl Drop for TempRoot {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    async fn test_pool() -> sqlx::SqlitePool {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .expect("in-memory database");
+        sqlx::query(
+            "CREATE TABLE collections (
+                name TEXT PRIMARY KEY NOT NULL,
+                description TEXT,
+                icon TEXT,
+                type TEXT NOT NULL,
+                path TEXT
+            )",
+        )
+        .execute(&pool)
+        .await
+        .expect("collections schema");
+        pool
+    }
+
+    #[tokio::test]
+    async fn creates_new_root_folder_and_collection() {
+        let temp = TempRoot::new();
+        let pool = test_pool().await;
+
+        let path = create_database_at(
+            &pool,
+            "  Analysis  ",
+            Some("  Notes for the course  "),
+            temp.as_str(),
+            "analysis-root",
+        )
+        .await
+        .expect("create database");
+
+        let expected_root = temp.0.join("analysis-root");
+        assert_eq!(path, expected_root.to_str().unwrap());
+        assert!(expected_root.is_dir());
+        let row: (String, Option<String>, Option<String>, String, String) = sqlx::query_as(
+            "SELECT name, description, icon, type, path FROM collections WHERE name = 'Analysis'",
+        )
+        .fetch_one(&pool)
+        .await
+        .expect("collection row");
+        assert_eq!(row.0, "Analysis");
+        assert_eq!(row.1.as_deref(), Some("Notes for the course"));
+        assert_eq!(row.2.as_deref(), Some("database"));
+        assert_eq!(row.3, "files");
+        assert_eq!(row.4, expected_root.to_str().unwrap());
+    }
+
+    #[tokio::test]
+    async fn rejects_an_existing_folder_without_creating_a_row() {
+        let temp = TempRoot::new();
+        let pool = test_pool().await;
+        fs::create_dir(temp.0.join("existing")).expect("existing folder");
+
+        let error = create_database_at(&pool, "Math", None, temp.as_str(), "existing")
+            .await
+            .expect_err("existing folder must fail");
+        assert_eq!(error, "FOLDER_EXISTS");
+        let count: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM collections")
+            .fetch_one(&pool)
+            .await
+            .expect("count");
+        assert_eq!(count.0, 0);
+    }
+
+    #[tokio::test]
+    async fn rejects_duplicate_collection_name_before_creating_the_folder() {
+        let temp = TempRoot::new();
+        let pool = test_pool().await;
+        sqlx::query("INSERT INTO collections (name, type) VALUES ('Math', 'files')")
+            .execute(&pool)
+            .await
+            .expect("existing collection");
+
+        let error = create_database_at(&pool, "math", None, temp.as_str(), "math")
+            .await
+            .expect_err("duplicate name must fail");
+        assert_eq!(error, "COLLECTION_NAME_EXISTS");
+        assert!(!temp.0.join("math").exists());
+        let count: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM collections")
+            .fetch_one(&pool)
+            .await
+            .expect("count");
+        assert_eq!(count.0, 1);
+    }
+
+    #[tokio::test]
+    async fn rejects_parent_traversal_folder_names() {
+        let temp = TempRoot::new();
+        let pool = test_pool().await;
+
+        for invalid in ["../escape", "nested/folder", "nested\\folder", ".", "..", " "] {
+            let error = create_database_at(&pool, "Math", None, temp.as_str(), invalid)
+                .await
+                .expect_err("invalid folder name must fail");
+            assert_eq!(error, "INVALID_FOLDER_NAME", "input: {invalid:?}");
+        }
+        let count: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM collections")
+            .fetch_one(&pool)
+            .await
+            .expect("count");
+        assert_eq!(count.0, 0);
+    }
+
+    #[tokio::test]
+    async fn rejects_a_missing_parent_directory() {
+        let temp = TempRoot::new();
+        let pool = test_pool().await;
+        let missing = temp.0.join("missing").join("parent");
+        let error = create_database_at(
+            &pool,
+            "Math",
+            None,
+            missing.to_str().unwrap(),
+            "math",
+        )
+        .await
+        .expect_err("missing parent must fail");
+        assert_eq!(error, "PARENT_NOT_FOUND");
+    }
+
+    #[tokio::test]
+    async fn removes_the_new_folder_when_the_insert_fails() {
+        let temp = TempRoot::new();
+        let pool = test_pool().await;
+        sqlx::query(
+            "CREATE TRIGGER fail_collection_insert BEFORE INSERT ON collections
+             BEGIN SELECT RAISE(ABORT, 'insert failed'); END;",
+        )
+        .execute(&pool)
+        .await
+        .expect("failure trigger");
+
+        let error = create_database_at(&pool, "Math", None, temp.as_str(), "math")
+            .await
+            .expect_err("insert must fail");
+        assert!(error.contains("insert failed"));
+        assert!(!temp.0.join("math").exists());
     }
 }
 
@@ -8043,6 +8336,7 @@ pub fn run() {
             // New Commands
             get_collections_cmd,
             create_collection_cmd,
+            create_database_cmd,
             get_resources_by_collection_cmd,
             get_resources_by_collections_cmd, // Batch version for performance
             get_preamble_resources_cmd,

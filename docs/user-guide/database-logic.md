@@ -63,9 +63,49 @@ Preview and insertion use files saved on disk. Save any edits you want included.
 
 The current selection and named sets are local to the database path. Legacy sets belong to the first database that opens them; the original stored list is preserved. If a storage warning appears, keep the application open until you have saved your work elsewhere.
 
+## Document Creator
+
+In builds with `VITE_DOCUMENT_CREATOR=1`, choose **File → Document Creator**. Enter a title and start a blank draft, use the basket, or open a recent draft. To start from an existing draft while keeping the original unchanged, open it and choose **History and copies → Duplicate**.
+
+The database has three shortcuts:
+
+- **Document Creator** on the basket bar opens the same workspace. **From basket** uses the basket order and leaves the basket intact.
+- In the table, select rows with Ctrl/Cmd or Shift. **Document Creator · From selected .tex files** uses only visible selected `.tex` rows in table order. Check the count before creating the draft.
+- **Drafts** opens the quick dialog. Use **Document Creator** inside an open draft to continue in the workspace with the same undo history.
+
+In **Structure**, choose an occurrence or use the up and down arrow keys. **Library** searches `.tex` files in loaded collections. Preview a file first, then choose **Add** to append it. **Properties** lets you exclude an occurrence from composition, duplicate it or remove it. Excluding a parent also excludes its children.
+
+**Exercise** shows the source PDF when available. **LaTeX** shows the saved source. A local recovery copy displays as text. Use **Full-width reading** to hide both side panels. In a narrow window, the side buttons switch between the preview, the list and properties.
+
+Choose **Document → Check composition** for diagnostics and the extracted bodies in order. Select a diagnostic to return to the occurrence. **Export** opens the same Document tab with the destination options. The full document PDF is not available yet.
+
+### Building a document
+
+Choose **Structure → Add item**. Start with a section and enter a plain-text title. Add a shared prompt **Inside** the section, then add exercises inside the prompt. **After** places the new item after the entire selected branch. **Properties** has arrows to reorder siblings, nest a branch under the previous item or move it out one level. A move, duplication or removal includes the children. **Undo** reverses the whole action.
+
+- Use sections and subsections for headings. Shared prompts, exercises, theory, definitions, theorems, proofs, examples and free LaTeX accept TeX in the content field. **Table** starts with a `tabular` example. **Image / TikZ** accepts TikZ code or an existing PNG, JPEG or PDF from a loaded collection. The generated `\includegraphics` uses the first page of a PDF.
+- In **Properties → Edit item**, choose **Edit a local copy of the saved source** to change one occurrence of an exercise. **Save** commits it to the draft. **Use original source → Save** resumes reading the library file. **Cancel** discards the form changes. Save any editor changes to disk before taking a local copy.
+- The list shows positions. In the output, LaTeX numbers sections and subsections. Other numbered items count separately by type, in document order, skipping excluded branches and unnumbered items. Linked exercises are numbered by default. Enable **Print title** to also print their title. Turn off numbering if the source already includes it.
+- **Start on a new page** inserts `\clearpage` before an item. A standalone **Page break** inserts `\newpage`. **Keep title with the start of the content** requests four lines of space using `needspace`. Large indivisible objects and explicit page breaks can still separate content from its title.
+- **Answer space** offers 1–60 rows of lines, a grid or blank space. Rows can continue on a new page. The preview illustrates the pattern; the actual width and page breaks depend on the LaTeX layout.
+
+Check the generated headings and bodies in **Document → Check composition** before exporting. Use a preamble and font that cover the characters in your titles and text.
+
+### Document settings and templates
+
+Choose **Practice worksheet**, **Lecture notes** or **Exam paper** when starting a draft or in **Document → Document settings**. Each layout prints the draft title and uses the visible items in **Structure**. Switching layouts preserves those items. **No template** keeps the title for the draft list and omits the generated title block and page settings.
+
+- **Details:** enter the subject, grade, class group, author and date as you want them printed. Choose a PNG, JPEG or PDF logo from a loaded collection. If the logo becomes unavailable, replace it or clear the field before exporting.
+- **Student:** enter one label per line, for example `Full name` and `Student number`. Each label gets a dotted line for the student to fill in. Leave the field blank to omit these lines. Use plain text for instructions and all document details.
+- **Page:** set the header, footer, page numbers, A4/A5/Letter paper, four margins in millimetres and text size. For a specific font, choose XeLaTeX, LuaLaTeX or Automatic. The computer compiling the file needs the font and the glyphs for your text.
+
+**Save** applies the form as one undoable change. To reuse the settings, expand **Save a personal template**, give it a unique name and choose **Save template**. This stores a separate copy on this device for the current database, including the date, logo reference and engine. The draft title and exercises stay out of the template. Saving the template is independent of saving or cancelling the draft settings.
+
+New files use the selected page settings. When inserting into an open document, the title, details, logo, student fields and instructions accompany the content. The destination keeps its page layout and fonts. Check that its preamble supports the characters you insert.
+
 ## Saving document drafts
 
-In builds with `VITE_DOCUMENT_CREATOR=1`, choose **Drafts** on the database bar. Enter a title and select **Blank draft** or **From basket**. The basket stays intact. **Append basket** creates another independent occurrence of each item, even if it already appears in the draft.
+**Append basket** creates another independent occurrence of each item, even if it already appears in the draft.
 
 Each change saves immediately in the active project database. Wait for **Saved** before quitting. After a restart, open the last committed version from **Recent drafts**. **History → Restore** creates a new revision. **Duplicate** and **Save as** open an independent copy with its own history. If another window saved first, **Save as** preserves your changes separately.
 

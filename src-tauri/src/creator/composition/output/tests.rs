@@ -84,6 +84,232 @@ fn files(plan: &Composition, destination: Destination) -> Files {
     files
 }
 
+fn configured(layout: &str) -> Value {
+    json!({
+        "revision":1, "engine":"auto", "preamble":"auto", "type":layout, "template":layout,
+        "title":"Α & Β_1", "settings":{
+            "subject":"Άλγεβρα", "grade":"Γ", "group":"Γ2", "author":"Ελένη", "date":"17/03",
+            "header":"Σχολείο", "footer":"Επιτυχία", "pageNumbers":true,
+            "studentFields":"Όνομα\nΤμήμα", "instructions":"50% \\input{bad}\nΓράψτε καθαρά",
+            "logoId":"", "paper":"A5", "margins":{"top":18,"bottom":19,"left":20,"right":21},
+            "font":"DejaVu Serif", "fontSize":12
+        },
+        "root":[{"nodeId":"a","kind":"latex","visible":true,"latex":"Only selected body"}]
+    })
+}
+
+#[test]
+fn templates_insert_only_the_selected_content_and_escape_all_front_matter() {
+    let temp = tempfile::tempdir().unwrap();
+    for (layout, accent) in [
+        ("worksheet", "0F766E"),
+        ("notes", "3730A3"),
+        ("exam", "1F4E79"),
+    ] {
+        let plan = analyze(&configured(layout), &HashMap::new(), "pdflatex", "auto").unwrap();
+        assert_eq!(plan.engine, "xelatex");
+        let out = files(
+            &plan,
+            Destination::Single {
+                path: temp.path().join("sheet.tex"),
+                collection: "math".into(),
+            },
+        );
+        assert_eq!(out.parts, ["Only selected body"]);
+        let doc = out.document;
+        assert!(doc.contains(accent));
+        assert!(doc.contains(r"\geometry{a5paper"));
+        assert!(doc.contains("left=20mm,right=21mm"));
+        assert!(doc.contains(r"\setmainfont{DejaVu Serif}"));
+        assert!(doc.contains(r"Α \& Β\_1"));
+        assert!(doc.contains(r"50\% \textbackslash{}input\{bad\}"));
+        assert_eq!(doc.matches(r"\dotfill").count(), 2);
+        assert_eq!(doc.matches("Only selected body").count(), 1);
+        assert!(
+            !doc.contains("<<")
+                && !doc.contains(r"\begin{enumerate}")
+                && !doc.contains(r"\chapter{")
+        );
+    }
+}
+
+#[test]
+fn greek_body_with_english_front_matter_gets_a_compatible_default_font() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut draft = configured("notes");
+    draft["title"] = json!("Notes");
+    for key in [
+        "subject",
+        "grade",
+        "group",
+        "author",
+        "header",
+        "footer",
+        "instructions",
+        "studentFields",
+        "font",
+    ] {
+        draft["settings"][key] = json!("");
+    }
+    draft["root"][0]["latex"] = json!("Θεώρημα");
+    for (engine, expected) in [
+        ("pdflatex", r"\usepackage{alphabeta}"),
+        ("xelatex", r"\IfFontExistsTF{DejaVu Serif}"),
+    ] {
+        let plan = analyze(&draft, &HashMap::new(), engine, "auto").unwrap();
+        let doc = files(
+            &plan,
+            Destination::Single {
+                path: temp.path().join("notes.tex"),
+                collection: "math".into(),
+            },
+        )
+        .document;
+        assert!(doc.contains(expected));
+        assert!(!doc.contains("babel-greek.ldf"));
+    }
+}
+
+#[test]
+fn editor_receives_front_matter_without_changing_the_target_page_style() {
+    let temp = tempfile::tempdir().unwrap();
+    let plan = analyze(&configured("notes"), &HashMap::new(), "xelatex", "auto").unwrap();
+    let source = r"\documentclass{article}\begin{document}X\end{document}";
+    let start = source.find('X').unwrap();
+    let Product::Editor { body, setup } = render(
+        &plan,
+        Destination::Insert {
+            path: temp.path().join("source.tex"),
+            source: source.into(),
+            start,
+            end: start,
+        },
+    )
+    .unwrap() else {
+        panic!()
+    };
+    assert!(body.contains("Άλγεβρα") && body.ends_with("Only selected body\n"));
+    let setup = setup.unwrap().replacement;
+    assert!(setup.contains("xcolor"));
+    for item in [
+        "fancyhdr",
+        "geometry",
+        "fontspec",
+        "setmainfont",
+        "pagestyle",
+    ] {
+        assert!(!setup.contains(item) && !body.contains(item));
+    }
+}
+
+#[test]
+fn logo_must_be_registered_and_participates_in_the_fingerprint_and_asset_copy() {
+    let temp = tempfile::tempdir().unwrap();
+    let logo = temp.path().join("σήμα 1.png");
+    fs::write(&logo, [0xff]).unwrap();
+    let mut draft = configured("worksheet");
+    draft["settings"]["logoId"] = json!("logo");
+    let missing = analyze(&draft, &HashMap::new(), "xelatex", "auto").unwrap();
+    assert!(missing.blocked && missing.diagnostics.iter().any(|d| d.code == "logo"));
+    let rows = HashMap::from([(
+        "logo".into(),
+        Resource {
+            id: "logo".into(),
+            kind: "figure".into(),
+            path: logo.display().to_string(),
+            folder: None,
+            preamble: None,
+            engine: None,
+            packages: json!([]),
+            metadata: None,
+        },
+    )]);
+    let plan = analyze(&draft, &rows, "xelatex", "auto").unwrap();
+    let product = files(
+        &plan,
+        Destination::Multiple {
+            folder: temp.path().join("out"),
+            collection: "math".into(),
+        },
+    );
+    assert_eq!(
+        product.assets[&logo.canonicalize().unwrap()],
+        "assets/001.png"
+    );
+    assert!(product.document.contains("{assets/001.png}"));
+    assert!(!product.document.contains("σήμα"));
+    fs::write(&logo, [0xff, 1]).unwrap();
+    assert_ne!(
+        plan.fingerprint,
+        analyze(&draft, &rows, "xelatex", "auto")
+            .unwrap()
+            .fingerprint
+    );
+}
+
+#[test]
+fn invalid_layout_options_are_rejected_and_incompatible_fonts_block_output() {
+    let mut draft = configured("exam");
+    draft["engine"] = json!("pdflatex");
+    assert!(
+        analyze(&draft, &HashMap::new(), "pdflatex", "auto")
+            .unwrap()
+            .blocked
+    );
+    for (key, value) in [
+        ("font", json!("bad}\\input{x}")),
+        ("paper", json!("invalid")),
+        ("fontSize", json!(0)),
+        ("margins", json!({"top":2,"bottom":10,"left":11,"right":12})),
+    ] {
+        let mut bad = draft.clone();
+        bad["settings"][key] = value;
+        assert!(validate_settings(&bad).is_err());
+    }
+}
+
+#[test]
+fn layout_prefix_is_shared_by_all_destinations_without_changing_dependency_offsets() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let mut plan = sheet(root);
+    plan.parts[0].prefix = "\\clearpage\n\\section{A}\n".into();
+    let path = root.join("out.tex");
+    let single = files(
+        &plan,
+        Destination::Single {
+            path: path.clone(),
+            collection: "math".into(),
+        },
+    );
+    let multiple = files(
+        &plan,
+        Destination::Multiple {
+            folder: root.join("multi"),
+            collection: "math".into(),
+        },
+    );
+    for output in [single, multiple] {
+        assert!(output.parts[0].starts_with(&plan.parts[0].prefix));
+        assert!(output.parts[0].contains(r"\includegraphics"));
+    }
+    let source = r"\documentclass{article}\begin{document}X\end{document}";
+    let start = source.find('X').unwrap();
+    let Product::Editor { body, .. } = render(
+        &plan,
+        Destination::Insert {
+            path,
+            source: source.into(),
+            start,
+            end: start,
+        },
+    )
+    .unwrap() else {
+        panic!()
+    };
+    assert!(body.starts_with(&plan.parts[0].prefix));
+}
+
 #[test]
 fn single_rebases_nested_paths_and_extracts_only_bodies() {
     let temp = tempfile::tempdir().unwrap();

@@ -49,6 +49,7 @@ import {
 import { writeText, readText } from "@tauri-apps/plugin-clipboard-manager";
 import { AppTab } from "./Sidebar";
 import { StartPage } from "./StartPage";
+import type { StartPageTool } from "./StartPage";
 import { EditorToolbar } from "./EditorToolbar";
 import { WorkspacePane } from "../workspace/WorkspacePane";
 import { SolutionEditor, SOLUTION_SCHEME, type SolutionSession } from "../workspace/SolutionEditor";
@@ -74,6 +75,15 @@ import {
 } from "../../services/perfMarks";
 import { configureLatexMonaco } from "../../services/latexMonaco";
 import { attachCitationDiagnostics } from "../../services/citationDiagnostics";
+import {
+  checkLatexSpelling,
+  isSpellcheckableDocument,
+  LATEX_SPELLCHECK_MARKER_OWNER,
+} from "../../services/latexSpellcheck";
+import {
+  publishSpellcheckStatus,
+  resetSpellcheckStatus,
+} from "../../stores/spellcheckStatus";
 
 /**
  * Model used while no editor tab is active. The editor is created once, before
@@ -166,7 +176,8 @@ interface EditorAreaProps {
   onOpenRecent?: (path: string) => void;
   onOpenDatabase?: () => void;
   onCreateDatabase?: () => void;
-  onOpenExamGenerator?: () => void;
+  onOpenFolderAsDatabase?: () => void;
+  onOpenTool?: (tool: StartPageTool) => void;
   editorSettings?: EditorSettings;
 
   // Log Panel Props
@@ -430,7 +441,8 @@ export const EditorArea = React.memo<EditorAreaProps>(
     onOpenRecent,
     onOpenDatabase,
     onCreateDatabase,
-    onOpenExamGenerator,
+    onOpenFolderAsDatabase,
+    onOpenTool,
     onOpenTemplateModal,
     editorSettings,
     logEntries,
@@ -439,7 +451,7 @@ export const EditorArea = React.memo<EditorAreaProps>(
     onJumpToLine,
     onCursorChange,
     onSyncTexForward,
-    spellCheckEnabled,
+    spellCheckEnabled = false,
     onOpenFileFromTable,
     onOpenFile,
     onOpenFileDialog,
@@ -704,6 +716,117 @@ export const EditorArea = React.memo<EditorAreaProps>(
       return () => disposable.dispose();
     }, [sourceEditor, monacoInstance]);
 
+    // LaTeX-aware spelling diagnostics. Markers are owned per model so parked
+    // editor tabs keep their results, and disabled spellcheck clears all of
+    // them instead of leaving stale squiggles behind.
+    React.useEffect(() => {
+      if (!sourceEditor || !monacoInstance) return undefined;
+      const owner = LATEX_SPELLCHECK_MARKER_OWNER;
+      const clearModelMarkers = (model: Monaco.editor.ITextModel | null) => {
+        if (model) monacoInstance.editor.setModelMarkers(model, owner, []);
+      };
+      const clearAllMarkers = () => {
+        for (const model of monacoInstance.editor.getModels()) {
+          monacoInstance.editor.setModelMarkers(model, owner, []);
+        }
+      };
+      if (!spellCheckEnabled) {
+        clearAllMarkers();
+        resetSpellcheckStatus();
+        return undefined;
+      }
+
+      let disposed = false;
+      let timer: number | undefined;
+      let runId = 0;
+
+      const runSpellcheck = async () => {
+        const model = sourceEditor.getModel();
+        if (!model || disposed) return;
+        const languageId = model.getLanguageId?.();
+        if (languageId && languageId !== "my-latex" && languageId !== "latex") {
+          clearModelMarkers(model);
+          publishSpellcheckStatus({ isChecking: false, issueCount: 0 });
+          return;
+        }
+        const source = model.getValue();
+        if (!isSpellcheckableDocument(source)) {
+          clearModelMarkers(model);
+          publishSpellcheckStatus({ isChecking: false, issueCount: 0 });
+          return;
+        }
+        const currentRunId = ++runId;
+        const versionId = model.getVersionId();
+        publishSpellcheckStatus({ isChecking: true });
+        try {
+          const issues = await checkLatexSpelling(source);
+          if (disposed || currentRunId !== runId) return;
+          const currentModel = sourceEditor.getModel();
+          if (currentModel !== model) return;
+          if (model.getVersionId() !== versionId) {
+            schedule(0);
+            return;
+          }
+          const markers = issues.map((issue) => {
+            const start = model.getPositionAt(issue.start);
+            const end = model.getPositionAt(issue.end);
+            const suggestionText =
+              issue.suggestions.length > 0
+                ? t("statusBar.spellMarkerSuggestions", {
+                    suggestions: issue.suggestions.join(", "),
+                  })
+                : t("statusBar.spellMarkerNoSuggestions");
+            return {
+              severity: monacoInstance.MarkerSeverity.Warning,
+              message: `${t("statusBar.spellMarkerMessage", { word: issue.word })}\n${suggestionText}`,
+              source: "DataTeX spell check",
+              startLineNumber: start.lineNumber,
+              startColumn: start.column,
+              endLineNumber: end.lineNumber,
+              endColumn: end.column,
+            };
+          });
+          monacoInstance.editor.setModelMarkers(model, owner, markers);
+          publishSpellcheckStatus({
+            isChecking: false,
+            issueCount: issues.length,
+          });
+        } catch (error) {
+          if (disposed) return;
+          console.warn("[DataTeX] Spell check failed:", error);
+          clearModelMarkers(model);
+          publishSpellcheckStatus({ isChecking: false, issueCount: 0 });
+        }
+      };
+
+      const schedule = (delay = 350) => {
+        window.clearTimeout(timer);
+        timer = window.setTimeout(() => {
+          void runSpellcheck();
+        }, delay);
+      };
+
+      const modelDisposable = sourceEditor.onDidChangeModel?.(() => {
+        const model = sourceEditor.getModel();
+        clearModelMarkers(model);
+        publishSpellcheckStatus({ isChecking: false, issueCount: 0 });
+        schedule(0);
+      });
+      const contentDisposable = sourceEditor.onDidChangeModelContent?.(() =>
+        schedule(),
+      );
+      schedule(250);
+
+      return () => {
+        disposed = true;
+        window.clearTimeout(timer);
+        modelDisposable?.dispose?.();
+        contentDisposable?.dispose?.();
+        clearAllMarkers();
+        resetSpellcheckStatus();
+      };
+    }, [sourceEditor, monacoInstance, spellCheckEnabled, t]);
+
     const handleEditorHostBeforeMount: typeof handleMonacoBeforeMount = (
       monaco,
     ) => {
@@ -927,23 +1050,10 @@ export const EditorArea = React.memo<EditorAreaProps>(
       }
     }, [sourceEditor, editorSettings, editorBehavior, accessibility]);
 
-    // Enable spellcheck on Monaco's hidden textarea.
-    React.useEffect(() => {
-      if (editorInstance) {
-        const domNode = editorInstance.getDomNode();
-        if (domNode) {
-          // Try to find the input area
-          const textArea = domNode.querySelector("textarea.inputarea");
-          if (textArea) {
-            textArea.setAttribute(
-              "spellcheck",
-              spellCheckEnabled ? "true" : "false",
-            );
-          }
-          // Attempt to enable spellcheck on the container as well.
-        }
-      }
-    }, [editorInstance, spellCheckEnabled]);
+    // Monaco renders text on a canvas and its hidden textarea is not a
+    // reliable browser spellcheck target. The previous spellcheck toggle only
+    // set an attribute on that textarea without visible results, so it was
+    // removed until a real LaTeX-aware checker is available.
 
     const handleCloseOthers = useCallback(
       (currentId: string) => {
@@ -1830,7 +1940,8 @@ export const EditorArea = React.memo<EditorAreaProps>(
               onOpenRecent={onOpenRecent!}
               onOpenDatabase={onOpenDatabase!}
               onCreateDatabase={onCreateDatabase}
-              onOpenExamGenerator={onOpenExamGenerator!}
+              onOpenFolderAsDatabase={onOpenFolderAsDatabase}
+              onOpenTool={onOpenTool}
               onOpenTemplateModal={onOpenTemplateModal!}
             />
           ) : activeFile?.type === "git-view" && activeFile.gitData ? (

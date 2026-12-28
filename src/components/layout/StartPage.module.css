@@ -85,6 +85,19 @@
   color: var(--app-text-secondary);
 }
 
+.splitLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 3fr);
+  gap: var(--mantine-spacing-xl);
+  align-items: start;
+}
+
+@media (max-width: 62em) {
+  .splitLayout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .logoContainer {
   transition: opacity 0.3s ease;
 }

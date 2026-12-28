@@ -32,6 +32,7 @@ import {
   faSort,
   faSortUp,
   faSortDown,
+  faStar,
   faTrash,
   faExternalLinkAlt,
   faFolderOpen,
@@ -61,7 +62,7 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 import { EmptyState } from "../ui";
 import { creatorEnabled, readerEnabled } from "../../features/creator/availability";
-import type { DraftTarget } from "../../services/basketEditor";
+import type { OpenCreator } from "../../features/creator/DraftHost";
 import type { BasketReport } from "../../services/quickInsert";
 import { useDatabaseStore, type Resource } from "../../stores/databaseStore";
 import { solutionColumns, solutionInfo, type OpenSolution } from "./solutionLinks";
@@ -70,6 +71,7 @@ import {
   useInsertBasketStore,
   type InsertBasketItem,
 } from "../../stores/insertBasketStore";
+import { useFavoriteResourceStore } from "../../stores/favoriteResourceStore";
 import { NewDocumentFromBasketModal } from "./NewDocumentFromBasketModal";
 import { BasketSetsModal } from "./BasketSetsModal";
 import styles from "./Basket.module.css";
@@ -90,7 +92,6 @@ import {
 } from "../../config/columnConfig";
 
 const ExerciseFeed = React.lazy(() => import("./ExerciseFeed"));
-const DraftsModal = React.lazy(() => import("../../features/creator/DraftsModal"));
 const BasketWorkspace = React.lazy(() => import("./InsertBasketPanel").then(module => ({ default: module.BasketWorkspace })));
 const VisualGraphView = React.lazy(() =>
   import("./VisualGraphView").then((module) => ({
@@ -107,7 +108,7 @@ interface DatabaseViewProps {
   insertTargetTitle?: string;
   /** Reads and inserts every basket item with a single editor undo step. */
   onAddToDocument?: (items: InsertBasketItem[]) => Promise<BasketReport | void>;
-  captureDraftTarget?: () => DraftTarget;
+  onOpenCreator?: OpenCreator;
   /** Opens the right panel on the basket list and preview. */
   onPreviewBasket?: () => void;
   /** Opens the Bibliography workspace filtered by the given tag name. */
@@ -129,7 +130,7 @@ export const DatabaseView = React.memo(
     canInsert,
     insertTargetTitle,
     onAddToDocument,
-    captureDraftTarget,
+    onOpenCreator,
     onPreviewBasket,
     onOpenBibliography,
   }: DatabaseViewProps) => {
@@ -158,6 +159,10 @@ export const DatabaseView = React.memo(
     );
     const deleteResource = useDatabaseStore((state) => state.deleteResource);
     const moveResource = useDatabaseStore((state) => state.moveResource);
+    const favoriteIds = useFavoriteResourceStore((state) => state.ids);
+    const toggleFavorite = useFavoriteResourceStore((state) => state.toggle);
+    const favoriteSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
+    const [favoritesOnly, setFavoritesOnly] = useState(false);
     const fullCollections = useDatabaseStore((state) => state.collections); // Get all collections for move list
 
     // Files picked for insertion, in the order the user added them.
@@ -168,7 +173,6 @@ export const DatabaseView = React.memo(
     const undo = useInsertBasketStore((state) => state.undo);
     const storageError = useInsertBasketStore((state) => state.storageError);
     const [setsOpen, setSetsOpen] = useState(false);
-    const [draftsOpen, setDraftsOpen] = useState(false);
     const scope = useInsertBasketStore(state => state.scope);
     const [workspace, setWorkspace] = useState<{ id?: string }>();
     const returnFocus = useRef<HTMLElement | null>(null);
@@ -502,6 +506,10 @@ export const DatabaseView = React.memo(
       // 0. Tag filter (AND / OR / NOT) runs before column filters.
       result = filterResourcesByTags(result, resourceTags, tagFilter);
 
+      if (favoritesOnly) {
+        result = result.filter((resource) => favoriteSet.has(resource.id));
+      }
+
       // 1. Global Search
       if (deferredGlobalSearch) {
         result = result.filter((resource) =>
@@ -548,6 +556,8 @@ export const DatabaseView = React.memo(
       getDisplayValue,
       tagFilter,
       resourceTags,
+      favoritesOnly,
+      favoriteSet,
     ]);
 
     // Runs after the rows are in the DOM, before the browser paints them.
@@ -576,6 +586,9 @@ export const DatabaseView = React.memo(
       }),
       [],
     );
+    const selectedTex = useMemo(() => creatorEnabled && selectedIds.size && viewMode === "table"
+      ? filteredData.filter(row => selectedIds.has(row.id) && /\.tex$/i.test(row.path)).map(toBasketItem)
+      : [], [filteredData, selectedIds, toBasketItem, viewMode]);
     // Only .tex files can be inserted. The rest stay visible but unselectable.
     const selectableVisibleIds = useMemo(
       () =>
@@ -948,6 +961,17 @@ export const DatabaseView = React.memo(
                       <FontAwesomeIcon icon={faFilter} style={{ width: 14 }} />
                     </ActionIcon>
                   </Tooltip>
+                  <Tooltip label={t("database.favorites.filter")}>
+                    <ActionIcon
+                      variant={favoritesOnly ? "filled" : "default"}
+                      size="md"
+                      aria-label={t("database.favorites.filter")}
+                      aria-pressed={favoritesOnly}
+                      onClick={() => setFavoritesOnly((prev) => !prev)}
+                    >
+                      <FontAwesomeIcon icon={faStar} style={{ width: 13, height: 13 }} />
+                    </ActionIcon>
+                  </Tooltip>
                 </>
               )}
 
@@ -959,6 +983,12 @@ export const DatabaseView = React.memo(
 
               {viewMode === "table" && selectedIds.size > 0 && (
                 <BulkTagMenu selectedIds={Array.from(selectedIds)} />
+              )}
+              {onOpenCreator && selectedTex.length > 0 && (
+                <Button size="compact-xs" variant="light" disabled={!scope}
+                  onClick={() => onOpenCreator("workspace", selectedTex)}>
+                  Document Creator · {t("creator.fromSelection", { count: selectedTex.length })}
+                </Button>
               )}
 
               {/* Column Visibility */}
@@ -1286,6 +1316,19 @@ export const DatabaseView = React.memo(
                 >
                   <Table.Thead>
                     <Table.Tr>
+                      <Table.Th
+                        style={{ width: 28, minWidth: 28, paddingInline: 2 }}
+                        aria-label={t("database.favorites.column")}
+                      >
+                        <Tooltip label={t("database.favorites.column")} openDelay={250}>
+                          <span className={styles.favoriteHeader} aria-hidden="true">
+                            <FontAwesomeIcon
+                              icon={faStar}
+                              style={{ width: 11, height: 11 }}
+                            />
+                          </span>
+                        </Tooltip>
+                      </Table.Th>
                       <Table.Th style={{ width: 44, minWidth: 44, whiteSpace: "nowrap" }}>
                         <div className={styles.basketColHeader}>
                           <Tooltip label={t("database.basket.selectAll")} openDelay={250}>
@@ -1418,6 +1461,10 @@ export const DatabaseView = React.memo(
                         .endsWith(".tex");
                       const orderInBasket = basketOrder.get(row.id);
                       const isInBasket = orderInBasket !== undefined;
+                      const isFavorite = favoriteSet.has(row.id);
+                      const favoriteLabel = isFavorite
+                        ? t("database.favorites.remove", { title: filename })
+                        : t("database.favorites.add", { title: filename });
 
                       return (
                         <Table.Tr
@@ -1481,6 +1528,27 @@ export const DatabaseView = React.memo(
                               : undefined,
                           }}
                         >
+                          <Table.Td style={{ width: 28, minWidth: 28, paddingInline: 2 }}>
+                            <Tooltip label={favoriteLabel} openDelay={250} withinPortal>
+                              <button
+                                type="button"
+                                className={styles.favoriteBtn}
+                                data-favorite={isFavorite || undefined}
+                                aria-pressed={isFavorite}
+                                aria-label={favoriteLabel}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  toggleFavorite(row.id);
+                                }}
+                              >
+                                <FontAwesomeIcon
+                                  icon={faStar}
+                                  aria-hidden="true"
+                                  style={{ width: 12, height: 12 }}
+                                />
+                              </button>
+                            </Tooltip>
+                          </Table.Td>
                           <Table.Td style={{ width: 44, minWidth: 44 }}>
                             {isTexFile ? (
                               <Tooltip
@@ -1675,14 +1743,16 @@ export const DatabaseView = React.memo(
               <FontAwesomeIcon icon={faLayerGroup} style={{ height: 14 }} />
             </ActionIcon>
           </Tooltip>
-          {creatorEnabled && (
+          {creatorEnabled && onOpenCreator && <>
+            <Button size="compact-xs" variant="light" disabled={!scope}
+              onClick={() => onOpenCreator("workspace")}>Document Creator</Button>
             <Tooltip label={t("creatorDrafts.title")}>
               <ActionIcon size="sm" variant="default" disabled={!scope}
-                aria-label={t("creatorDrafts.title")} onClick={() => setDraftsOpen(true)}>
+                aria-label={t("creatorDrafts.title")} onClick={() => onOpenCreator("quick")}>
                 <FontAwesomeIcon icon={faPenToSquare} style={{ height: 14 }} />
               </ActionIcon>
             </Tooltip>
-          )}
+          </>}
           <Tooltip label={t("database.basket.clear")}>
             <ActionIcon size="sm" color="var(--app-text-muted)" variant="subtle" disabled={!basketItems.length}
               aria-label={t("database.basket.clear")} onClick={clearBasket}>
@@ -1749,15 +1819,6 @@ export const DatabaseView = React.memo(
           </Stack>
         </Modal>}
         {setsOpen && <BasketSetsModal opened onClose={() => setSetsOpen(false)}/>}
-        {creatorEnabled && draftsOpen && scope && <React.Suspense fallback={<Text>{t("common.loading")}</Text>}>
-          <DraftsModal key={scope} scope={scope} items={basketItems} resources={allLoadedResources}
-            collections={fullCollections} targetTitle={canInsert ? insertTargetTitle : undefined}
-            captureTarget={canInsert ? captureDraftTarget : undefined} onCreated={path => {
-              void useDatabaseStore.getState().fetchResourcesForLoadedCollections();
-              onOpenFile?.(path);
-            }}
-            onClose={() => setDraftsOpen(false)}/>
-        </React.Suspense>}
         {workspace && <React.Suspense fallback={<Text>{t("common.loading")}</Text>}>
           <BasketWorkspace rows={workspace.id ? filteredData : undefined} initialId={workspace.id}
             onClose={() => setWorkspace(undefined)}/>

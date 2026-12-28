@@ -1,5 +1,6 @@
 {
   "creatorDrafts": { "title": "下書き" },
+  "creator": { "fromSelection": "選択した .tex ファイルから作成（{{count}} 件）" },
   "pdfViewer": {
     "errors": {
       "missingLocalPath": "この PDF にはローカルパスがありません。",
@@ -263,6 +264,10 @@
       "minimap": {
         "label": "ミニマップ",
         "description": "ミニマップを表示するかどうかを制御します。"
+      },
+      "spellCheck": {
+        "label": "LaTeX スペルチェック",
+        "description": "LaTeX コマンド、数式、ラベル、引用、ファイルパスを無視して英語テキストのスペルミスを指摘します。"
       }
     },
     "editorBehavior": {
@@ -588,17 +593,6 @@
       "on": "オン",
       "off": "オフ"
     },
-    "statusBar": {
-      "ready": "準備完了",
-      "wordCount": "文字数",
-      "spellCheck": "スペルチェック",
-      "connected": "接続済み",
-      "disconnected": "切断",
-      "ln": "行",
-      "col": "列",
-      "plainText": "プレーンテキスト",
-      "dbPrefix": "DataTex DB:"
-    },
     "search": {
       "placeholder": "ファイル内を検索...",
       "replacePlaceholder": "置換...",
@@ -612,6 +606,75 @@
       "replaceError": "置換に失敗しました: {{error}}",
       "errorPrefix": "エラー: {{error}}",
       "stats": "{{files}} ファイルで {{matches}} 件の一致 ({{duration}}ms)"
+    }
+  },
+  "statusBar": {
+    "ready": "準備完了",
+    "wordCount": "文字数",
+    "wordCountLoading": "単語をカウント中…",
+    "wordCountFailed": "単語数のカウントに失敗しました: {{message}}",
+    "wordCountSaveFailed": "単語数をカウントする前にドキュメントを保存できませんでした。",
+    "spellCheck": "スペルチェック",
+    "spellCheckOn": "オン",
+    "spellCheckOff": "オフ",
+    "spellChecking": "チェック中…",
+    "spellNoIssues": "問題なし",
+    "spellIssues_one": "{{count}} 件の問題",
+    "spellIssues_other": "{{count}} 件の問題",
+    "spellMarkerMessage": "スペルミスの可能性: \"{{word}}\"",
+    "spellMarkerSuggestions": "候補: {{suggestions}}",
+    "spellMarkerNoSuggestions": "候補なし",
+    "connected": "接続済み",
+    "connecting": "接続中…",
+    "disconnected": "切断",
+    "ln": "行",
+    "col": "列",
+    "plainText": "プレーンテキスト",
+    "dbPrefix": "DataTex DB:",
+    "dbTooltip": "DataTex データベース",
+    "dbPath": "データベース: {{path}}",
+    "dbError": "最後のエラー: {{message}}",
+    "openDatabase": "データベースパネルを開く",
+    "saving": "保存中…",
+    "saved": "保存済み",
+    "saveError": "保存に失敗しました",
+    "unsavedChanges": "未保存の変更",
+    "compiling": "コンパイル中…",
+    "compileError": "コンパイルエラー",
+    "errorCount_one": "{{count}} 件のエラー",
+    "errorCount_other": "{{count}} 件のエラー",
+    "warningCount_one": "{{count}} 件の警告",
+    "warningCount_other": "{{count}} 件の警告",
+    "openLog": "コンパイルログを開く",
+    "goToLine": "行へ移動",
+    "moreActions": "その他のステータスバー操作",
+    "gitBranch": "Git ブランチ: {{branch}}",
+    "gitDirty": "未コミットの変更",
+    "gitClean": "作業ツリーはクリーン",
+    "openGit": "Git パネルを開く",
+    "indexing": "インデックス作成中 {{current}}/{{total}}",
+    "indexingStarting": "インデックス作成中…",
+    "indexingTitle": "AI ナレッジインデックスを構築中",
+    "activeTool": "アクティブな Stoicheia ツール",
+    "objects_one": "{{count}} 個のオブジェクト",
+    "objects_other": "{{count}} 個のオブジェクト",
+    "latexPreview": "LaTeX プレビュー",
+    "instantPreview": "インスタントプレビュー",
+    "snapOn": "スナップ オン",
+    "snapOff": "スナップ オフ",
+    "performance": {
+      "parseRoundTrip": "解析ラウンドトリップ",
+      "rustParse": "Rust 解析",
+      "rustGeometry": "Rust ジオメトリ",
+      "rustViewport": "Rust ビューポート",
+      "tsViewport": "TS ビューポート",
+      "renderer": "レンダラー",
+      "compileRoundTrip": "コンパイルラウンドトリップ",
+      "reportReady": "パフォーマンスレポートを終了してコピー",
+      "reportMissing": "不足: {{metrics}}",
+      "reportCopied": "パフォーマンスレポートをコピーしました",
+      "reportFailed": "パフォーマンスレポートをコピーできませんでした",
+      "reportAction": "Stoicheia パフォーマンスレポートを終了してコピー"
     }
   },
   "menu": {
@@ -739,6 +802,12 @@
   },
   "database": {
     "title": "データベース",
+    "favorites": {
+      "column": "お気に入り",
+      "add": "お気に入りに追加: {{title}}",
+      "remove": "お気に入りから削除: {{title}}",
+      "filter": "お気に入りのみ表示"
+    },
     "table": {
       "collectionsCount": "{{count}} 件のデータベース",
       "filesCount": "{{shown}} / {{total}} ファイル",

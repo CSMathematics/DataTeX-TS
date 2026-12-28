@@ -1,5 +1,6 @@
 import { afterEach, expect, it } from "vitest";
 import { useInsertBasketStore } from "../../stores/insertBasketStore";
+import { defaults, personalTemplates, saveTemplate } from "./documentSettings";
 import {
   applyDraftAction, createDocumentDraft, parseDraft, serializeDraft, startDraft,
   type DraftAction, type DraftHistory,
@@ -122,4 +123,45 @@ it("rejects damaged data, duplicate IDs across levels and unsupported schemas", 
     expect(() => parseDraft(JSON.stringify({ ...draft, savedAt: 123, ...data }))).toThrow();
   }
   expect(() => parseDraft("{")).toThrow();
+});
+
+it("round-trips layout settings and rejects malformed answer spaces", () => {
+  const added = apply(startDraft(fixture()), { type: "add", node: {
+    kind: "answerSpace", answerRows: 60, answerStyle: "grid", newPage: true,
+  } });
+  const { nodeId } = added.current.root[2];
+  const updated = apply(added, { type: "edit", nodeId, changes: { answerRows: 3, answerStyle: "lines" } });
+  const restored = parseDraft(serializeDraft(updated.current));
+  expect(restored.root[2]).toMatchObject({ nodeId, answerRows: 3, answerStyle: "lines", newPage: true });
+  expect(apply(updated, { type: "undo" }).current.root).toEqual(added.current.root);
+  for (const changes of [{ answerRows: 0 }, { answerRows: 61 }, { answerRows: 1.2 }, { answerStyle: "bad" },
+    { kind: "exercise" }, { showTitle: "false" }, { newPage: null }, { keepWithNext: 1 }]) {
+    expect(() => parseDraft(JSON.stringify({ ...restored, root: [{ ...restored.root[2], ...changes }] }))).toThrow();
+  }
+});
+
+it("preserves document settings and tree identity across edits, history and reload", () => {
+  const initial = startDraft(fixture());
+  const settings = { ...defaults("exam", "Όνομα"), subject: "Άλγεβρα", logoId: "logo" };
+  const configured = apply(initial, { type: "configure", layout: "exam", title: "Τεστ", settings, engine: "xelatex" });
+  expect(configured.current.root).toBe(initial.current.root);
+  expect(parseDraft(serializeDraft(configured.current))).toMatchObject({
+    type: "exam", template: "exam", settings, title: "Τεστ", revision: 1,
+  });
+  const undone = apply(configured, { type: "remove", nodeId: initial.current.root[0].nodeId }, { type: "undo" }, { type: "undo" });
+  expect(undone.current).toEqual({ ...initial.current, revision: 4 });
+  expect(apply(undone, { type: "redo" }).current).toEqual({ ...configured.current, revision: 5 });
+  for (const bad of [{ font: "\\input{external}" }, { paper: "A0" }, { margins: { ...settings.margins, left: 3 } },
+    { logoId: 5 }, { fontSize: 91 }, { pageNumbers: "true" }]) {
+    expect(() => parseDraft(JSON.stringify({ ...configured.current, savedAt: 123, settings: { ...settings, ...bad } }))).toThrow();
+  }
+});
+
+it("keeps personal templates database-local and independent of exercises and titles", () => {
+  const template = { ...fixture(), name: "Τμήμα Β", layout: "notes" as const, settings: defaults("notes", "") };
+  expect(saveTemplate("math", template)).toBe(true);
+  expect(saveTemplate("math", { ...template, name: " Τμήμα Β " })).toBe(false);
+  template.settings.subject = "Changed";
+  expect(personalTemplates("math")).toEqual([{ name: "Τμήμα Β", layout: "notes", settings: defaults("notes", ""), engine: "auto" }]);
+  expect(personalTemplates("different")).toEqual([]);
 });

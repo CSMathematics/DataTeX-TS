@@ -310,6 +310,14 @@ fn render(plan: &Composition, destination: Destination) -> Result<Product, Strin
         assets: BTreeMap::new(),
     };
     renderer.local_modules()?;
+    let mut front = String::new();
+    if let Some(page) = &plan.page {
+        if let Some(path) = &page.logo {
+            let logo = renderer.asset(path)?;
+            front.push_str(&format!("\\par\\noindent\\includegraphics[width=.24\\linewidth,height=14mm,keepaspectratio]{{{logo}}}\\par\\smallskip\n"));
+        }
+        front.push_str(&page.front);
+    }
     let mut parts = Vec::new();
     let mut preambles = vec![];
     if plan.preamble_owner.is_empty() && plan.preamble_path.is_some() {
@@ -327,7 +335,8 @@ fn render(plan: &Composition, destination: Destination) -> Result<Product, Strin
             line: part.body_line,
         };
         let text = renderer.rewrite(&part.body, &origin, 0)?;
-        parts.push(text.trim().to_owned());
+        // Generated headings must not shift source line numbers during dependency resolution.
+        parts.push(format!("{}{}", part.prefix, text.trim()));
         if !part.preamble.is_empty() {
             let origin = Origin {
                 path: part.preamble_path.clone(),
@@ -348,7 +357,7 @@ fn render(plan: &Composition, destination: Destination) -> Result<Product, Strin
         }
         let original = &source[..boundary];
         let proposed = merge_setup(plan, original, &preambles, true)?;
-        let mut body = format!("{}\n", parts.join("\n\n"));
+        let mut body = format!("{front}{}\n", parts.join("\n\n"));
         let mut setup = minimal_source_edit(original, &proposed);
         if source.contains("\r\n") {
             let crlf = |s: &str| s.replace("\r\n", "\n").replace('\n', "\r\n");
@@ -381,7 +390,7 @@ fn render(plan: &Composition, destination: Destination) -> Result<Product, Strin
         parts.join("\n\n")
     };
     let document = format!(
-        "% !TeX program = {}\n{}\n\n\\begin{{document}}\n\n{body}\n\n\\end{{document}}\n",
+        "% !TeX program = {}\n{}\n\n\\begin{{document}}\n\n{front}{body}\n\n\\end{{document}}\n",
         plan.engine,
         preamble.trim_end()
     );
@@ -565,7 +574,13 @@ fn merge_setup(
         return Err("draft_preamble".into());
     }
     let mut requirements = vec![];
-    for (name, options) in &plan.required {
+    let mut required = plan.required.clone();
+    if let Some(page) = plan.page.as_ref().filter(|_| !editor) {
+        for name in &page.packages {
+            required.entry((*name).into()).or_default();
+        }
+    }
+    for (name, options) in &required {
         if let Some(current) = analysis.declarations.iter().find(|d| {
             matches!(
                 d.kind,
@@ -629,6 +644,10 @@ fn merge_setup(
         if name.starts_with("tikz:") && !result.contains(code) {
             result.push_str(&format!("\n{code}\n"));
         }
+    }
+    if let Some(page) = plan.page.as_ref().filter(|_| !editor) {
+        result.push('\n');
+        result.push_str(&page.setup);
     }
     Ok(result)
 }

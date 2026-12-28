@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   Group,
   Text,
@@ -7,18 +7,27 @@ import {
   Box,
   ActionIcon,
   Tooltip,
+  Modal,
 } from "@mantine/core";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faSave,
   faFolderOpen,
   faFileCirclePlus,
-  faFilePdf,
   faTableList,
   faColumns,
   faImage,
   faFileCode,
   faDatabase,
+  faFolderPlus,
+  faBookOpen,
+  faBoxOpen,
+  faTags,
+  faWrench,
+  faFileExport,
+  faBook,
+  faKeyboard,
+  faCircleInfo,
 } from "@fortawesome/free-solid-svg-icons";
 import {
   IconLayoutSidebarRightCollapseFilled,
@@ -33,13 +42,41 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { IconSparkles2 } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { DataTeXLogo } from "../icons/DataTeXLogo";
+import { PRIMARY_COMPILE_ENGINES } from "../../utils/compileEngines";
 import classes from "./Header.module.css";
 
+export type HeaderWorkspacePaneId = "source" | "pdf" | "solution" | "solutionPdf";
+
+export interface HeaderWorkspaceLayoutMenu {
+  mode: "editor" | "solution";
+  presets: { id: string; active: boolean }[];
+  panes: { id: HeaderWorkspacePaneId; visible: boolean }[];
+  onApplyPreset: (id: string) => void;
+  onReset: () => void;
+  onTogglePane: (pane: HeaderWorkspacePaneId) => void;
+}
+
+const PACKAGE_STUDIO_BUILDERS = [
+  { id: "geometry", label: "Geometry" },
+  { id: "code-highlighting", label: "Code Highlighting" },
+  { id: "xcolor", label: "Xcolor Palette" },
+  { id: "fancyhdr", label: "Fancyhdr" },
+  { id: "enumitem", label: "Enumitem Lists" },
+  { id: "graphicx", label: "Graphicx Figures" },
+  { id: "tables", label: "Table Workbench" },
+  { id: "math", label: "AMS Math Tools" },
+  { id: "siunitx", label: "Siunitx Units" },
+] as const;
+
 interface HeaderProps {
+  creatorActive?: boolean;
+  onOpenCreator?: () => void;
+  creatorReady?: boolean;
   onNewFile: () => void;
   onNewFromTemplate?: () => void;
   onSaveFile?: () => void;
   onOpenFile?: () => void;
+  onOpenFolder?: () => void;
   // Database panel props
   showDatabasePanel?: boolean;
   onToggleDatabasePanel?: () => void;
@@ -70,11 +107,24 @@ interface HeaderProps {
   onOpenWizard?: (wizard: string) => void;
   onOpenSettings?: () => void;
   onOpenDatabase?: () => void;
+  onCreateDatabase?: () => void;
   onAddCollection?: () => void;
   onRefreshDatabase?: () => void;
   onCompile?: () => void;
   onStopCompile?: () => void;
+  compileEngine?: string;
+  onSelectCompileEngine?: (engine: string) => void;
+  onOpenBuildLog?: () => void;
   onOpenPreambleLibrary?: () => void;
+  onOpenBibliography?: () => void;
+  onOpenPackageStudio?: (builderId?: string) => void;
+  onOpenTagStudio?: () => void;
+  canSolve?: boolean;
+  solving?: boolean;
+  onToggleSolution?: () => void;
+  workspaceLayout?: HeaderWorkspaceLayoutMenu;
+  shortcuts?: Record<string, string>;
+  onOpenShortcuts?: () => void;
   onInsertImage?: () => void;
   onToggleAI?: () => void;
   onExportDtex?: () => void;
@@ -93,10 +143,12 @@ interface HeaderProps {
 }
 
 export const HeaderContent: React.FC<HeaderProps> = ({
+  creatorActive, onOpenCreator, creatorReady,
   onNewFile,
   onNewFromTemplate,
   onSaveFile,
   onOpenFile,
+  onOpenFolder,
   // Database panel props
   showDatabasePanel,
   onToggleDatabasePanel,
@@ -127,11 +179,24 @@ export const HeaderContent: React.FC<HeaderProps> = ({
   onOpenWizard,
   onOpenSettings,
   onOpenDatabase,
+  onCreateDatabase,
   onAddCollection,
   onRefreshDatabase,
   onCompile,
   onStopCompile,
+  compileEngine,
+  onSelectCompileEngine,
+  onOpenBuildLog,
   onOpenPreambleLibrary,
+  onOpenBibliography,
+  onOpenPackageStudio,
+  onOpenTagStudio,
+  canSolve = false,
+  solving = false,
+  onToggleSolution,
+  workspaceLayout,
+  shortcuts,
+  onOpenShortcuts,
   onInsertImage,
   onToggleAI,
   onExportDtex,
@@ -148,8 +213,48 @@ export const HeaderContent: React.FC<HeaderProps> = ({
   onOpenRecent,
 }) => {
   const { t } = useTranslation();
+  const [aboutOpen, setAboutOpen] = useState(false);
+
+  const shortcutFor = (action: string, fallback: string) =>
+    shortcuts?.[action] || fallback;
+
+  const renderShortcut = (label: string) => (
+    <Text size="xs" c="dimmed">
+      {label}
+    </Text>
+  );
+
+  const renderToggleRight = (active: boolean, shortcut?: string) => (
+    <Group gap={6} wrap="nowrap">
+      {shortcut && (
+        <Text size="xs" c="dimmed">
+          {shortcut}
+        </Text>
+      )}
+      <Text size="xs" aria-hidden={!active}>
+        {active ? "✓" : ""}
+      </Text>
+    </Group>
+  );
+
+  const handleOpenDocumentation = () => {
+    window.open(
+      "https://www.latex-project.org/help/documentation/",
+      "_blank",
+      "noopener,noreferrer",
+    );
+  };
+
+  const handleExit = () => {
+    try {
+      void getCurrentWindow().close();
+    } catch (error) {
+      console.error("Failed to close window:", error);
+    }
+  };
 
   return (
+    <>
     <Group
       h="100%"
       px="md"
@@ -161,11 +266,13 @@ export const HeaderContent: React.FC<HeaderProps> = ({
         <Group gap={0} mr="lg" style={{ userSelect: "none" }}>
           <DataTeXLogo size={24} color="var(--mantine-primary-color-filled)" />
         </Group>
+        {creatorActive ? <Text size="sm" fw={600} data-tauri-drag-region>{t("menu.file.documentCreator", { defaultValue: "Document Creator" })}</Text> :
         <Group gap={0} visibleFrom="sm">
           {/* FILE MENU */}
           <Menu shadow="md" width={220}>
             <Menu.Target>
               <Button
+                data-file-menu
                 variant="subtle"
                 color="var(--app-text-muted)"
                 size="compact-xs"
@@ -193,6 +300,10 @@ export const HeaderContent: React.FC<HeaderProps> = ({
               >
                 {t("menu.file.newFile")}
               </Menu.Item>
+              {onOpenCreator && <Menu.Item disabled={!creatorReady} onClick={onOpenCreator}
+                leftSection={<FontAwesomeIcon icon={faFileCode} style={{ width: 14, height: 14 }} />}>
+                {t("menu.file.documentCreator", { defaultValue: "Document Creator" })}
+              </Menu.Item>}
               <Menu.Item
                 leftSection={
                   <FontAwesomeIcon
@@ -201,11 +312,7 @@ export const HeaderContent: React.FC<HeaderProps> = ({
                   />
                 }
                 onClick={onNewFromTemplate}
-                rightSection={
-                  <Text size="xs" c="dimmed">
-                    Ctrl+Shift+N
-                  </Text>
-                }
+                rightSection={renderShortcut(shortcutFor("file.newTemplate", "Ctrl+Shift+N"))}
               >
                 {t("menu.file.newFromTemplate")}
               </Menu.Item>
@@ -217,31 +324,25 @@ export const HeaderContent: React.FC<HeaderProps> = ({
                   />
                 }
                 onClick={onOpenFile}
-                rightSection={
-                  <Text size="xs" c="dimmed">
-                    Ctrl+Shift+O
-                  </Text>
-                }
+                rightSection={renderShortcut("Ctrl+Shift+O")}
               >
                 {t("menu.file.openFile")}
               </Menu.Item>
+              {onOpenFolder && (
+                <Menu.Item
+                  leftSection={
+                    <FontAwesomeIcon
+                      icon={faFolderOpen}
+                      style={{ width: 14, height: 14 }}
+                    />
+                  }
+                  onClick={onOpenFolder}
+                  rightSection={renderShortcut("Ctrl+O")}
+                >
+                  {t("menu.file.openFolder", { defaultValue: "Open Folder..." })}
+                </Menu.Item>
+              )}
               <Menu.Divider />
-              <Menu.Item
-                leftSection={
-                  <FontAwesomeIcon
-                    icon={faFolderOpen}
-                    style={{ width: 14, height: 14 }}
-                  />
-                }
-                onClick={onOpenDatabase}
-                rightSection={
-                  <Text size="xs" c="dimmed">
-                    Ctrl+O
-                  </Text>
-                }
-              >
-                {t("menu.file.open")}
-              </Menu.Item>
               <Menu.Item
                 leftSection={
                   <FontAwesomeIcon
@@ -250,11 +351,7 @@ export const HeaderContent: React.FC<HeaderProps> = ({
                   />
                 }
                 onClick={onSaveFile}
-                rightSection={
-                  <Text size="xs" c="dimmed">
-                    Ctrl+S
-                  </Text>
-                }
+                rightSection={renderShortcut(shortcutFor("file.save", "Ctrl+S"))}
               >
                 {t("menu.file.save")}
               </Menu.Item>
@@ -267,106 +364,104 @@ export const HeaderContent: React.FC<HeaderProps> = ({
                 }
                 onClick={onSaveAs}
                 disabled={!onSaveAs}
-                rightSection={
-                  <Text size="xs" c="dimmed">
-                    Ctrl+Shift+S
-                  </Text>
-                }
+                rightSection={renderShortcut("Ctrl+Shift+S")}
               >
                 {t("menu.file.saveAs")}
               </Menu.Item>
               <Menu.Item
                 leftSection={<IconX style={{ width: 14, height: 14 }} />}
                 onClick={onCloseFile}
-                rightSection={
-                  <Text size="xs" c="dimmed">
-                    Ctrl+W
-                  </Text>
-                }
+                rightSection={renderShortcut(shortcutFor("file.closeTab", "Ctrl+W"))}
               >
                 {t("menu.file.closeFile")}
               </Menu.Item>
               <Menu.Divider />
-              {/* Open Recent Submenu */}
               {recentProjects && recentProjects.length > 0 && (
-                <Menu.Item
-                  leftSection={
-                    <FontAwesomeIcon
-                      icon={faFolderOpen}
-                      style={{ width: 14, height: 14 }}
-                    />
-                  }
-                  // rightSection={<IconChevronRight size={12} />} // Mantine Menu doesn't support nested hover well without trigger
-                >
-                  <Menu trigger="hover" position="right-start">
-                    <Menu.Target>
-                      <Group justify="space-between" w="100%">
-                        <Text size="sm">{t("menu.file.openRecent")}</Text>
+                <Menu.Sub withinPortal>
+                  <Menu.Sub.Target>
+                    <Menu.Sub.Item
+                      leftSection={
                         <FontAwesomeIcon
-                          icon={faFolderOpen} // Placeholder for right arrow if needed, but Group helps
-                          style={{ width: 10, height: 10, opacity: 0 }}
+                          icon={faFolderOpen}
+                          style={{ width: 14, height: 14 }}
                         />
-                      </Group>
-                    </Menu.Target>
-                    <Menu.Dropdown className={classes.dropdown}>
-                      {recentProjects.map((path) => (
-                        <Menu.Item
-                          key={path}
-                          onClick={() => onOpenRecent && onOpenRecent(path)}
-                        >
-                          {path.split(/[/\\]/).pop()}
-                        </Menu.Item>
-                      ))}
-                    </Menu.Dropdown>
-                  </Menu>
-                </Menu.Item>
+                      }
+                    >
+                      {t("menu.file.openRecent")}
+                    </Menu.Sub.Item>
+                  </Menu.Sub.Target>
+                  <Menu.Sub.Dropdown className={classes.dropdown}>
+                    {recentProjects.map((path) => (
+                      <Menu.Item
+                        key={path}
+                        onClick={() => onOpenRecent && onOpenRecent(path)}
+                      >
+                        {path.split(/[/\\]/).pop()}
+                      </Menu.Item>
+                    ))}
+                  </Menu.Sub.Dropdown>
+                </Menu.Sub>
               )}
               <Menu.Divider />
-              <Menu.Item
-                leftSection={
-                  <FontAwesomeIcon
-                    icon={faFilePdf}
-                    style={{ width: 14, height: 14 }}
-                  />
-                }
-              >
-                {t("menu.file.exportPdf")}
-              </Menu.Item>
-              <Menu.Item
-                leftSection={
-                  <FontAwesomeIcon
-                    icon={faFileCirclePlus}
-                    style={{ width: 14, height: 14 }}
-                  />
-                }
-                onClick={onExportDtex}
-              >
-                Export to .dtex
-              </Menu.Item>
-              <Menu.Item
-                leftSection={
-                  <FontAwesomeIcon
-                    icon={faFileCode}
-                    style={{ width: 14, height: 14 }}
-                  />
-                }
-                onClick={onExportToTex}
-              >
-                Export to .tex
-              </Menu.Item>
-              <Menu.Item
-                leftSection={
-                  <FontAwesomeIcon
-                    icon={faDatabase}
-                    style={{ width: 14, height: 14 }}
-                  />
-                }
-                onClick={onBatchExport}
-              >
-                Batch Export to .dtex
-              </Menu.Item>
+              <Menu.Sub withinPortal>
+                <Menu.Sub.Target>
+                  <Menu.Sub.Item
+                    leftSection={
+                      <FontAwesomeIcon
+                        icon={faFileExport}
+                        style={{ width: 14, height: 14 }}
+                      />
+                    }
+                  >
+                    {t("menu.file.export", { defaultValue: "Export" })}
+                  </Menu.Sub.Item>
+                </Menu.Sub.Target>
+                <Menu.Sub.Dropdown className={classes.dropdown}>
+                  <Menu.Item
+                    leftSection={
+                      <FontAwesomeIcon
+                        icon={faFileCirclePlus}
+                        style={{ width: 14, height: 14 }}
+                      />
+                    }
+                    onClick={onExportDtex}
+                    disabled={!onExportDtex}
+                  >
+                    {t("menu.file.exportDtex", { defaultValue: "Export to .dtex" })}
+                  </Menu.Item>
+                  <Menu.Item
+                    leftSection={
+                      <FontAwesomeIcon
+                        icon={faFileCode}
+                        style={{ width: 14, height: 14 }}
+                      />
+                    }
+                    onClick={onExportToTex}
+                    disabled={!onExportToTex}
+                  >
+                    {t("menu.file.exportTex", { defaultValue: "Export to .tex" })}
+                  </Menu.Item>
+                  <Menu.Item
+                    leftSection={
+                      <FontAwesomeIcon
+                        icon={faDatabase}
+                        style={{ width: 14, height: 14 }}
+                      />
+                    }
+                    onClick={onBatchExport}
+                    disabled={!onBatchExport}
+                  >
+                    {t("menu.file.batchExportDtex", { defaultValue: "Batch Export to .dtex" })}
+                  </Menu.Item>
+                </Menu.Sub.Dropdown>
+              </Menu.Sub>
               <Menu.Divider />
-              <Menu.Item color="var(--app-danger)">{t("menu.file.exit")}</Menu.Item>
+              <Menu.Item
+                color="var(--app-danger)"
+                onClick={handleExit}
+              >
+                {t("menu.file.exit")}
+              </Menu.Item>
             </Menu.Dropdown>
           </Menu>
 
@@ -426,13 +521,13 @@ export const HeaderContent: React.FC<HeaderProps> = ({
               <Menu.Divider />
               <Menu.Item
                 onClick={onFind}
-                rightSection={<Text size="xs">Ctrl+F</Text>}
+                rightSection={renderShortcut(shortcutFor("editor.find", "Ctrl+F"))}
               >
                 {t("menu.edit.find")}
               </Menu.Item>
               <Menu.Item
                 onClick={onReplace}
-                rightSection={<Text size="xs">Ctrl+H</Text>}
+                rightSection={renderShortcut(shortcutFor("editor.replace", "Ctrl+H"))}
               >
                 {t("menu.edit.replace")}
               </Menu.Item>
@@ -602,6 +697,67 @@ export const HeaderContent: React.FC<HeaderProps> = ({
               >
                 {t("menu.view.spellCheck")}
               </Menu.Item>
+              {workspaceLayout && (
+                <>
+                  <Menu.Divider />
+                  <Menu.Sub withinPortal>
+                    <Menu.Sub.Target>
+                      <Menu.Sub.Item
+                        leftSection={
+                          <FontAwesomeIcon
+                            icon={faColumns}
+                            style={{ width: 14, height: 14 }}
+                          />
+                        }
+                      >
+                        {t("menu.view.workspaceLayout", {
+                          defaultValue: "Workspace Layout",
+                        })}
+                      </Menu.Sub.Item>
+                    </Menu.Sub.Target>
+                    <Menu.Sub.Dropdown className={classes.dropdown}>
+                      {workspaceLayout.presets.map((preset) => (
+                        <Menu.Item
+                          key={preset.id}
+                          onClick={() => workspaceLayout.onApplyPreset(preset.id)}
+                          rightSection={
+                            <Text size="xs">{preset.active ? "✓" : ""}</Text>
+                          }
+                        >
+                          {t(`workspace.presets.${preset.id}`, {
+                            defaultValue: preset.id,
+                          })}
+                        </Menu.Item>
+                      ))}
+                      <Menu.Divider />
+                      <Menu.Item onClick={workspaceLayout.onReset}>
+                        {t("menu.view.resetLayout", {
+                          defaultValue: "Reset Layout",
+                        })}
+                      </Menu.Item>
+                      <Menu.Divider />
+                      {workspaceLayout.panes.map((pane) => (
+                        <Menu.Item
+                          key={pane.id}
+                          onClick={() => workspaceLayout.onTogglePane(pane.id)}
+                          rightSection={
+                            <Text size="xs">{pane.visible ? "✓" : ""}</Text>
+                          }
+                        >
+                          {t(
+                            `workspace.${
+                              workspaceLayout.mode === "solution"
+                                ? "pair"
+                                : "single"
+                            }.${pane.id}`,
+                            { defaultValue: pane.id },
+                          )}
+                        </Menu.Item>
+                      ))}
+                    </Menu.Sub.Dropdown>
+                  </Menu.Sub>
+                </>
+              )}
               <Menu.Divider />
               <Menu.Item
                 onClick={onZoomIn}
@@ -625,7 +781,7 @@ export const HeaderContent: React.FC<HeaderProps> = ({
           </Menu>
 
           {/* DATABASE MENU */}
-          <Menu shadow="md" width={220}>
+          <Menu shadow="md" width={260}>
             <Menu.Target>
               <Button
                 variant="subtle"
@@ -639,16 +795,181 @@ export const HeaderContent: React.FC<HeaderProps> = ({
               </Button>
             </Menu.Target>
             <Menu.Dropdown className={classes.dropdown}>
-              <Menu.Item onClick={onOpenDatabase}>
+              {onCreateDatabase && (
+                <Menu.Item
+                  leftSection={
+                    <FontAwesomeIcon
+                      icon={faFolderPlus}
+                      style={{ width: 14, height: 14 }}
+                    />
+                  }
+                  onClick={onCreateDatabase}
+                  rightSection={renderShortcut(
+                    shortcutFor("start.newDatabase", "Ctrl+Alt+N"),
+                  )}
+                >
+                  {t("menu.database.newDatabase", {
+                    defaultValue: "New Database...",
+                  })}
+                </Menu.Item>
+              )}
+              <Menu.Item
+                leftSection={
+                  <FontAwesomeIcon
+                    icon={faFolderOpen}
+                    style={{ width: 14, height: 14 }}
+                  />
+                }
+                onClick={onOpenDatabase}
+                rightSection={renderShortcut(
+                  shortcutFor("start.openFolderAsDatabase", "Ctrl+Alt+O"),
+                )}
+              >
                 {t("menu.database.open")}
               </Menu.Item>
               <Menu.Item onClick={onAddCollection}>
-                {t("menu.database.addCollection")}
+                {t("menu.database.addFolder", {
+                  defaultValue: "Add Folder to Workspace...",
+                })}
               </Menu.Item>
               <Menu.Divider />
               <Menu.Item onClick={onRefreshDatabase}>
                 {t("menu.database.refresh")}
               </Menu.Item>
+            </Menu.Dropdown>
+          </Menu>
+
+          {/* WORKSPACES MENU */}
+          <Menu shadow="md" width={250}>
+            <Menu.Target>
+              <Button
+                data-workspaces-menu
+                variant="subtle"
+                color="var(--app-text-muted)"
+                size="compact-xs"
+                radius="sm"
+                fw={400}
+                style={{ fontSize: 12 }}
+              >
+                {t("menu.workspaces.label", { defaultValue: "Workspaces" })}
+              </Button>
+            </Menu.Target>
+            <Menu.Dropdown className={classes.dropdown}>
+              <Menu.Item
+                leftSection={
+                  <FontAwesomeIcon
+                    icon={faFileCode}
+                    style={{ width: 14, height: 14 }}
+                  />
+                }
+                onClick={onToggleSolution}
+                disabled={!canSolve || !onToggleSolution}
+                rightSection={renderToggleRight(
+                  solving,
+                  shortcutFor("editor.toggleSolution", "Ctrl+Alt+S"),
+                )}
+              >
+                {t("menu.workspaces.solutionMode", {
+                  defaultValue: "Solution Mode",
+                })}
+              </Menu.Item>
+              <Menu.Divider />
+              {onOpenBibliography && (
+                <Menu.Item
+                  leftSection={
+                    <FontAwesomeIcon
+                      icon={faBookOpen}
+                      style={{ width: 14, height: 14 }}
+                    />
+                  }
+                  onClick={onOpenBibliography}
+                >
+                  {t("menu.workspaces.bibliography", {
+                    defaultValue: "Bibliography",
+                  })}
+                </Menu.Item>
+              )}
+              {onOpenPackageStudio && (
+                <Menu.Sub withinPortal>
+                  <Menu.Sub.Target>
+                    <Menu.Sub.Item
+                      leftSection={
+                        <FontAwesomeIcon
+                          icon={faBoxOpen}
+                          style={{ width: 14, height: 14 }}
+                        />
+                      }
+                    >
+                      {t("menu.workspaces.packageStudio", {
+                        defaultValue: "Package Studio",
+                      })}
+                    </Menu.Sub.Item>
+                  </Menu.Sub.Target>
+                  <Menu.Sub.Dropdown className={classes.dropdown}>
+                    <Menu.Item onClick={() => onOpenPackageStudio()}>
+                      {t("menu.workspaces.openPackageStudio", {
+                        defaultValue: "Open Package Studio",
+                      })}
+                    </Menu.Item>
+                    <Menu.Divider />
+                    {PACKAGE_STUDIO_BUILDERS.map((builder) => (
+                      <Menu.Item
+                        key={builder.id}
+                        onClick={() => onOpenPackageStudio(builder.id)}
+                      >
+                        {t(`menu.workspaces.builders.${builder.id}`, {
+                          defaultValue: builder.label,
+                        })}
+                      </Menu.Item>
+                    ))}
+                  </Menu.Sub.Dropdown>
+                </Menu.Sub>
+              )}
+              {onOpenPackageStudio && (
+                <Menu.Item
+                  leftSection={
+                    <FontAwesomeIcon
+                      icon={faImage}
+                      style={{ width: 14, height: 14 }}
+                    />
+                  }
+                  onClick={() => onOpenPackageStudio("graphics-studio")}
+                >
+                  {t("menu.workspaces.graphicsStudio", {
+                    defaultValue: "Graphics Studio",
+                  })}
+                </Menu.Item>
+              )}
+              {onOpenTagStudio && (
+                <Menu.Item
+                  leftSection={
+                    <FontAwesomeIcon
+                      icon={faTags}
+                      style={{ width: 14, height: 14 }}
+                    />
+                  }
+                  onClick={onOpenTagStudio}
+                >
+                  {t("menu.workspaces.tagStudio", {
+                    defaultValue: "Tag Studio",
+                  })}
+                </Menu.Item>
+              )}
+              {onOpenPreambleLibrary && (
+                <Menu.Item
+                  leftSection={
+                    <FontAwesomeIcon
+                      icon={faFileCode}
+                      style={{ width: 14, height: 14 }}
+                    />
+                  }
+                  onClick={onOpenPreambleLibrary}
+                >
+                  {t("menu.workspaces.preambles", {
+                    defaultValue: "Preambles",
+                  })}
+                </Menu.Item>
+              )}
             </Menu.Dropdown>
           </Menu>
 
@@ -667,39 +988,49 @@ export const HeaderContent: React.FC<HeaderProps> = ({
               </Button>
             </Menu.Target>
             <Menu.Dropdown className={classes.dropdown}>
-              <Menu.Label>{t("menu.tools.wizards")}</Menu.Label>
-              <Menu.Item onClick={() => onOpenWizard && onOpenWizard("table")}>
-                {t("menu.tools.tableWizard")}
-              </Menu.Item>
-              <Menu.Item onClick={() => onOpenWizard && onOpenWizard("tikz")}>
-                {t("menu.tools.tikzWizard")}
-              </Menu.Item>
-              <Menu.Item
-                onClick={() => onOpenWizard && onOpenWizard("fancyhdr")}
-              >
-                {t("menu.tools.fancyhdrWizard")}
-              </Menu.Item>
-              <Menu.Item
-                onClick={() => onOpenWizard && onOpenWizard("pstricks")}
-              >
-                {t("menu.tools.pstricksWizard")}
-              </Menu.Item>
-              <Menu.Item
-                onClick={() => onOpenWizard && onOpenWizard("graphicx")}
-              >
-                {t("menu.tools.graphicxWizard")}
-              </Menu.Item>
-              <Menu.Item
-                onClick={() => onOpenWizard && onOpenWizard("math")}
-              >
-                {t("menu.tools.mathWizard")}
-              </Menu.Item>
+              {onOpenWizard && (
+                <Menu.Sub withinPortal>
+                  <Menu.Sub.Target>
+                    <Menu.Sub.Item
+                      leftSection={
+                        <FontAwesomeIcon
+                          icon={faWrench}
+                          style={{ width: 14, height: 14 }}
+                        />
+                      }
+                    >
+                      {t("menu.tools.wizards")}
+                    </Menu.Sub.Item>
+                  </Menu.Sub.Target>
+                  <Menu.Sub.Dropdown className={classes.dropdown}>
+                    <Menu.Item onClick={() => onOpenWizard("table")}>
+                      {t("menu.tools.tableWizard")}
+                    </Menu.Item>
+                    <Menu.Item onClick={() => onOpenWizard("tikz")}>
+                      {t("menu.tools.tikzWizard")}
+                    </Menu.Item>
+                    <Menu.Item onClick={() => onOpenWizard("fancyhdr")}>
+                      {t("menu.tools.fancyhdrWizard")}
+                    </Menu.Item>
+                    <Menu.Item onClick={() => onOpenWizard("pstricks")}>
+                      {t("menu.tools.pstricksWizard")}
+                    </Menu.Item>
+                    <Menu.Item onClick={() => onOpenWizard("graphicx")}>
+                      {t("menu.tools.graphicxWizard")}
+                    </Menu.Item>
+                    <Menu.Item onClick={() => onOpenWizard("math")}>
+                      {t("menu.tools.mathWizard")}
+                    </Menu.Item>
+                  </Menu.Sub.Dropdown>
+                </Menu.Sub>
+              )}
               <Menu.Divider />
-              <Menu.Item onClick={onOpenPreambleLibrary}>
-                {t("menu.tools.preambles", { defaultValue: "Preambles" })}
-              </Menu.Item>
-              <Menu.Divider />
-              <Menu.Item onClick={onOpenSettings}>
+              <Menu.Item
+                onClick={onOpenSettings}
+                rightSection={renderShortcut(
+                  shortcutFor("view.openSettings", "Ctrl+,"),
+                )}
+              >
                 {t("menu.tools.settings")}
               </Menu.Item>
             </Menu.Dropdown>
@@ -722,18 +1053,58 @@ export const HeaderContent: React.FC<HeaderProps> = ({
             <Menu.Dropdown className={classes.dropdown}>
               <Menu.Item
                 onClick={onCompile}
-                rightSection={<Text size="xs">F5</Text>}
+                rightSection={renderShortcut(
+                  shortcutFor("compilation.build", "F5"),
+                )}
               >
                 {t("menu.build.compile")}
               </Menu.Item>
               <Menu.Item onClick={onStopCompile}>
                 {t("menu.build.stop")}
               </Menu.Item>
+              {(onOpenBuildLog || (compileEngine && onSelectCompileEngine)) && (
+                <Menu.Divider />
+              )}
+              {onOpenBuildLog && (
+                <Menu.Item onClick={onOpenBuildLog}>
+                  {t("menu.build.showLog", {
+                    defaultValue: "Show Build Log",
+                  })}
+                </Menu.Item>
+              )}
+              {compileEngine && onSelectCompileEngine && (
+                <Menu.Sub withinPortal>
+                  <Menu.Sub.Target>
+                    <Menu.Sub.Item>
+                      {t("menu.build.engine", {
+                        defaultValue: "Compiler Engine",
+                      })}
+                    </Menu.Sub.Item>
+                  </Menu.Sub.Target>
+                  <Menu.Sub.Dropdown className={classes.dropdown}>
+                    {PRIMARY_COMPILE_ENGINES.filter(
+                      (engine) => !solving || engine.id !== "pythontex",
+                    ).map((engine) => (
+                      <Menu.Item
+                        key={engine.id}
+                        onClick={() => onSelectCompileEngine(engine.id)}
+                        rightSection={
+                          <Text size="xs">
+                            {compileEngine === engine.id ? "✓" : ""}
+                          </Text>
+                        }
+                      >
+                        {t(engine.labelKey)}
+                      </Menu.Item>
+                    ))}
+                  </Menu.Sub.Dropdown>
+                </Menu.Sub>
+              )}
             </Menu.Dropdown>
           </Menu>
 
           {/* HELP MENU */}
-          <Menu shadow="md" width={200}>
+          <Menu shadow="md" width={220}>
             <Menu.Target>
               <Button
                 variant="subtle"
@@ -747,12 +1118,49 @@ export const HeaderContent: React.FC<HeaderProps> = ({
               </Button>
             </Menu.Target>
             <Menu.Dropdown className={classes.dropdown}>
-              <Menu.Item>{t("menu.help.about")}</Menu.Item>
+              <Menu.Item
+                leftSection={
+                  <FontAwesomeIcon
+                    icon={faCircleInfo}
+                    style={{ width: 14, height: 14 }}
+                  />
+                }
+                onClick={() => setAboutOpen(true)}
+              >
+                {t("menu.help.about")}
+              </Menu.Item>
+              <Menu.Item
+                leftSection={
+                  <FontAwesomeIcon
+                    icon={faBook}
+                    style={{ width: 14, height: 14 }}
+                  />
+                }
+                onClick={handleOpenDocumentation}
+              >
+                {t("menu.help.documentation", {
+                  defaultValue: "Documentation",
+                })}
+              </Menu.Item>
+              <Menu.Item
+                leftSection={
+                  <FontAwesomeIcon
+                    icon={faKeyboard}
+                    style={{ width: 14, height: 14 }}
+                  />
+                }
+                onClick={onOpenShortcuts}
+                disabled={!onOpenShortcuts}
+              >
+                {t("menu.help.shortcuts", {
+                  defaultValue: "Keyboard Shortcuts",
+                })}
+              </Menu.Item>
             </Menu.Dropdown>
           </Menu>
-        </Group>
+        </Group>}
       </Group>
-      <Box
+      {!creatorActive && <Box
         style={{
           position: "absolute",
           left: "50%",
@@ -762,8 +1170,9 @@ export const HeaderContent: React.FC<HeaderProps> = ({
         <Text size="sm" c="dimmed" fw={700}>
           DataTeX
         </Text>
-      </Box>
+      </Box>}
       <Group gap={3}>
+        {!creatorActive && <>
         {/* Left Sidebar (Outline) Toggle */}
         {onToggleLeftSidebar && (
           <Tooltip
@@ -872,6 +1281,7 @@ export const HeaderContent: React.FC<HeaderProps> = ({
           </Tooltip>
         )}
 
+        </>}
         {/* Window Controls */}
         <Group gap={0} ml="xs" mr="-xs" style={{ userSelect: "none" }}>
           <ActionIcon
@@ -909,5 +1319,22 @@ export const HeaderContent: React.FC<HeaderProps> = ({
         </Group>
       </Group>
     </Group>
+    <Modal
+      opened={aboutOpen}
+      onClose={() => setAboutOpen(false)}
+      title={t("menu.help.about")}
+      centered
+    >
+      <Text fw={600} size="sm">
+        DataTeX
+      </Text>
+      <Text size="sm" c="dimmed" mt="xs">
+        {t("menu.help.aboutDescription", {
+          defaultValue:
+            "A modern LaTeX editor with a local database, package studios, solutions and AI assistance.",
+        })}
+      </Text>
+    </Modal>
+    </>
   );
 };

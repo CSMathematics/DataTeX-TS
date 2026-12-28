@@ -68,6 +68,7 @@ export function CodePreview({ items }: { items: InsertBasketItem[] }) {
     <div className={styles.viewport}>
       <Suspense fallback={<LoadingState message={t("common.loading")} />}>
         {ready ? <CodeEditor value={code} language="my-latex" beforeMount={configureLatexMonaco}
+          onMount={editor => editor.layout()}
           theme={theme} options={{ readOnly: true, minimap: { enabled: false }, lineNumbers: "on",
             scrollBeyondLastLine: false, wordWrap: "on", fontSize: 14, automaticLayout: true }}/>
           : !error && <LoadingState message={t("common.loading")} />}
@@ -247,6 +248,10 @@ export function ExercisePreview({ item, mode, comparison }: {
     finally { setBuilding(false); }
   };
   const warning = dirty && <Text role="status" size="sm">{t("database.basket.unsaved")}</Text>;
+  if (/\.pdf$/i.test(item.path)) return <div className={styles.viewport}>
+    <PdfViewerContainer pdfPath={item.path} pdfUrl={localPdfUrl(item.path, 0)}
+      documentKey={`basket:${item.path}`} viewMemory={memory} comparison={comparison}/>
+  </div>;
   if (showCode) return <>{warning}<CodePreview key={item.path} items={[item]}/></>;
   if (!info || info.pdfPath !== item.path.replace(/\.tex$/i, ".pdf")) return <LoadingState message={t("common.loading")} />;
   const ready = info.status === "ready";

@@ -34,6 +34,79 @@ fn issues(plan: &Composition) -> Vec<(&str, &str, usize)> {
 }
 
 #[test]
+fn layout_counts_only_included_numbered_occurrences_and_escapes_titles() {
+    let d = draft(json!([
+        {"nodeId":"s","kind":"section","title":"A & B_2","numbered":true,"visible":true,
+         "newPage":true,"keepWithNext":true,"latex":"Intro","children":[
+           {"nodeId":"a","kind":"exercise","visible":true,"latex":"A","numbered":true,
+            "title":"a.tex","resource":{"id":"a"}},
+           {"nodeId":"h","visible":false,"children":[{"nodeId":"x","kind":"exercise","numbered":true,"visible":true}]},
+           {"nodeId":"b","kind":"exercise","visible":true,"latex":"B","numbered":false,"showTitle":false,"title":"B"},
+           {"nodeId":"c","kind":"example","visible":true,"latex":"C","numbered":true,"title":"50%"},
+           {"nodeId":"d","kind":"exercise","visible":true,"latex":"D","numbered":true,"keepWithNext":true,
+            "title":"\\input{a} #1 $ ^ ~","showTitle":true}
+        ]}
+    ]));
+    let plan = analyze(&d, &HashMap::new(), "xelatex", "auto").unwrap();
+    assert!(issues(&plan).is_empty());
+    assert_eq!(plan.parts.len(), 5);
+    assert!(plan.required.contains_key("needspace"));
+    assert_eq!(
+        plan.parts[0].prefix,
+        "\\clearpage\n\\Needspace{4\\baselineskip}\n\\section{A \\& B\\_2}\n"
+    );
+    assert_eq!(plan.parts[0].body, "Intro");
+    assert!(plan.parts[1].prefix.contains(r"\textbf{1.}"));
+    assert!(plan.parts[2].prefix.is_empty());
+    assert!(plan.parts[3].prefix.contains(r"\textbf{1. 50\%}"));
+    assert!(plan.parts[4].prefix.contains(r"\textbf{2. \textbackslash{}input\{a\} \#1 \$ \textasciicircum{} \textasciitilde{}}\par\nobreak"));
+}
+
+#[test]
+fn local_edits_cannot_bypass_the_file_size_limit() {
+    let d = draft(json!([local("q", &"x".repeat(Analyzer::MAX_FILE + 1))]));
+    let plan = analyze(&d, &HashMap::new(), "xelatex", "auto").unwrap();
+    assert!(plan.blocked);
+    assert_eq!(issues(&plan), vec![("limit", "q", 1)]);
+}
+
+#[test]
+fn answer_rows_are_breakable_and_preserve_explicit_page_breaks() {
+    let d = draft(json!([
+        {"nodeId":"p","visible":true,"kind":"pageBreak"},
+        {"nodeId":"l","visible":true,"kind":"answerSpace"},
+        {"nodeId":"g","visible":true,"kind":"answerSpace","answerStyle":"grid","answerRows":60},
+        {"nodeId":"b","visible":true,"kind":"answerSpace","answerStyle":"blank","answerRows":1,"newPage":true}
+    ]));
+    let plan = analyze(&d, &HashMap::new(), "xelatex", "auto").unwrap();
+    assert!(!plan.blocked);
+    assert_eq!(plan.parts[0].body, r"\newpage");
+    assert_eq!(plan.parts[1].body.matches(r"\vskip8mm").count(), 5);
+    assert_eq!(plan.parts[2].body.matches(r"\leaders").count(), 60);
+    assert_eq!(plan.parts[2].body.matches(r"\penalty0").count(), 60);
+    assert_eq!(plan.parts[3].prefix, "\\clearpage\n");
+    assert!(!plan.parts[3].body.contains(r"\hrule"));
+}
+
+#[test]
+fn registered_figure_uses_the_library_path_without_reading_binary_as_tex() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("σχήμα 1.png");
+    fs::write(&path, [0xff, 0x00]).unwrap();
+    let rows = HashMap::from([("q".into(), resource(&path))]);
+    let d = draft(
+        json!([{"nodeId":"f","kind":"figure","visible":true,"resource":{"id":"q","path":"wrong.jpg"}}]),
+    );
+    let plan = analyze(&d, &rows, "xelatex", "auto").unwrap();
+    assert!(issues(&plan).is_empty());
+    assert!(plan.files.is_empty());
+    assert_eq!(plan.dependencies[0].path, path.canonicalize().unwrap());
+    assert!(plan.required.contains_key("graphicx"));
+    fs::remove_file(path).unwrap();
+    assert!(analyze(&d, &rows, "xelatex", "auto").unwrap().blocked);
+}
+
+#[test]
 fn separates_greek_body_preserving_offsets_and_ignores_inactive_commands() {
     let pre = "\\documentclass{article}\r\n% \\begin{document}\r\n\\usepackage{fontspec}\r\n";
     let body = r"Τιμή 20\% \label{ε}

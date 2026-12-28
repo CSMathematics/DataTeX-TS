@@ -22,9 +22,11 @@ const renderStartPage = (
     onOpenPreambleLibrary: vi.fn(),
     onOpenDatabase: vi.fn(),
     onCreateDatabase: vi.fn(),
+    onOpenFolderAsDatabase: vi.fn(),
     onOpenTemplateModal: vi.fn(),
     onOpenFile: vi.fn(),
     onOpenRecent: vi.fn(),
+    onOpenTool: vi.fn(),
   };
   render(
     <MantineProvider>
@@ -65,11 +67,63 @@ describe("StartPage actions", () => {
     expect(handlers.onCreateDatabase).toHaveBeenCalledTimes(1);
   });
 
+  it("opens a folder as a database from the database tools section", () => {
+    const handlers = renderStartPage();
+    fireEvent.click(
+      screen.getByRole("button", { name: /Open Folder as Database/i }),
+    );
+    expect(handlers.onOpenFolderAsDatabase).toHaveBeenCalledTimes(1);
+  });
+
   it("opens a recent project when its row is clicked", () => {
     const handlers = renderStartPage({
       recentProjects: ["/workspace/calculus"],
     });
     fireEvent.click(screen.getByRole("button", { name: /calculus/i }));
     expect(handlers.onOpenRecent).toHaveBeenCalledWith("/workspace/calculus");
+  });
+
+  it("keeps secondary tools behind More tools and hides the unwired exam generator", () => {
+    const handlers = renderStartPage();
+    expect(screen.queryByRole("button", { name: /Bibliography/i })).toBeNull();
+    expect(screen.queryByText(/Exam Generator/i)).toBeNull();
+
+    const toggle = screen.getByRole("button", { name: /More tools/i });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+
+    fireEvent.click(screen.getByRole("button", { name: /^Bibliography/i }));
+    expect(handlers.onOpenTool).toHaveBeenCalledWith("bibliography");
+
+    fireEvent.click(screen.getByRole("button", { name: /^Search/i }));
+    expect(handlers.onOpenTool).toHaveBeenCalledWith("search");
+  });
+
+  it("lists all recent projects up to the visible limit", () => {
+    const handlers = renderStartPage({
+      recentProjects: [
+        "/workspace/one",
+        "/workspace/two",
+        "/workspace/three",
+        "/workspace/four",
+        "/workspace/five",
+        "/workspace/six",
+      ],
+    });
+    for (const name of ["one", "two", "three", "four", "five"]) {
+      expect(screen.getByRole("button", { name: new RegExp(name) })).toBeInTheDocument();
+    }
+    expect(screen.queryByRole("button", { name: /six/i })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /two/i }));
+    expect(handlers.onOpenRecent).toHaveBeenCalledWith("/workspace/two");
+  });
+
+  it("shows shortcut hints for the primary actions", () => {
+    renderStartPage();
+    expect(screen.getByText("Ctrl+Shift+N")).toBeInTheDocument();
+    expect(screen.getByText("Ctrl+Alt+N")).toBeInTheDocument();
+    expect(screen.getByText("Ctrl+Alt+O")).toBeInTheDocument();
   });
 });

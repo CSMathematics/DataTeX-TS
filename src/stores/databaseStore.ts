@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { invoke } from "@tauri-apps/api/core";
 import i18n from "../i18n";
 import { useSettingsStore } from "./settingsStore";
+import { useFavoriteResourceStore } from "./favoriteResourceStore";
 import { markPerf } from "../services/perfMarks";
 import type { SolutionLink } from "../components/database/solutionLinks";
 
@@ -68,7 +69,12 @@ export interface CollectionStats {
   lastModified?: string | null;
 }
 
-interface DatabaseState {
+export type DatabaseConnectionStatus =
+  | "connecting"
+  | "connected"
+  | "disconnected";
+
+export interface DatabaseState {
   collections: Collection[];
   resources: Resource[];
   activeCollection: string | null;
@@ -76,6 +82,10 @@ interface DatabaseState {
   isLoading: boolean;
   error: string | null;
   loadedCollections: string[];
+  connectionStatus: DatabaseConnectionStatus;
+  dbPath: string | null;
+  lastConnectionError: string | null;
+  refreshConnectionStatus: () => Promise<void>;
 
   allLoadedResources: Resource[];
   /** Aggregates per loaded collection, keyed by collection name. They are read
@@ -92,6 +102,12 @@ interface DatabaseState {
     path: string,
   ) => Promise<void>;
   createCollection: (name: string, path: string) => Promise<void>;
+  createDatabase: (input: {
+    name: string;
+    description?: string;
+    parentPath: string;
+    folderName: string;
+  }) => Promise<void>;
   selectResource: (id: string | null) => void;
   toggleCollectionLoaded: (name: string) => Promise<void>;
   setLoadedCollections: (collections: string[]) => Promise<void>;
@@ -213,18 +229,48 @@ export const useDatabaseStore = create<DatabaseState>((set, get) => ({
   loadedCollections: [],
   allLoadedResources: [],
   collectionStats: {},
+  connectionStatus: "connecting",
+  dbPath: null,
+  lastConnectionError: null,
+
+  refreshConnectionStatus: async () => {
+    if (get().connectionStatus !== "connected") {
+      set({ connectionStatus: "connecting", lastConnectionError: null });
+    }
+    try {
+      const dbPath = await invoke<string>("get_db_path");
+      set({ dbPath });
+    } catch {
+      // The path probe is best-effort; the collections query below is the
+      // actual connectivity check.
+    }
+    await get().fetchCollections();
+  },
 
   fetchCollections: async () => {
     set({ isLoading: true, error: null });
     try {
       const collections = await invoke<Collection[]>("get_collections_cmd");
-      set({ collections, isLoading: false });
+      const dbPath = await invoke<string>("get_db_path").catch(() => null);
+      set((state) => ({
+        collections,
+        isLoading: false,
+        connectionStatus: "connected",
+        dbPath: dbPath ?? state.dbPath,
+        lastConnectionError: null,
+      }));
       // Warm the rows of the first collection so its first click does not pay
       // the query. Runs after the set, so it never delays this render.
       const firstCollection = collections[0]?.name;
       if (firstCollection) void prefetchResources([firstCollection]);
     } catch (err: any) {
-      set({ error: err.toString(), isLoading: false });
+      const message = typeof err === "string" ? err : err?.toString?.() ?? String(err);
+      set({
+        error: message,
+        isLoading: false,
+        connectionStatus: "disconnected",
+        lastConnectionError: message,
+      });
     }
   },
 
@@ -455,10 +501,41 @@ export const useDatabaseStore = create<DatabaseState>((set, get) => ({
     }
   },
 
+  createDatabase: async ({ name, description, parentPath, folderName }) => {
+    invalidateResourcesCache();
+    set({ isLoading: true, error: null });
+    try {
+      await invoke("create_database_cmd", {
+        name,
+        description,
+        parentPath,
+        folderName,
+      });
+      await get().fetchCollections();
+      set({ isLoading: false });
+    } catch (err: any) {
+      set({
+        error: typeof err === "string" ? err : err?.toString?.() ?? String(err),
+        isLoading: false,
+      });
+    }
+  },
+
   deleteCollection: async (name: string) => {
     invalidateResourcesCache();
     set({ isLoading: true, error: null });
     try {
+      // Clean up favorites of the collection's resources, even if it was not loaded.
+      try {
+        const rows = await invoke<Resource[]>("get_resources_by_collection_cmd", {
+          collection: name,
+        });
+        useFavoriteResourceStore
+          .getState()
+          .removeMany(rows.map((row) => row.id));
+      } catch {
+        // Best effort: deleting the collection must still proceed.
+      }
       // Call the backend command to delete the collection
       await invoke("delete_collection_cmd", { collectionName: name });
 
@@ -500,6 +577,7 @@ export const useDatabaseStore = create<DatabaseState>((set, get) => ({
 
   removeResourceLocal: (id) => {
     invalidateResourcesCache();
+    useFavoriteResourceStore.getState().remove(id);
     ++loadedResourcesRequest;
     set(({ resources, allLoadedResources, activeResourceId }) => ({
       resources: resources.filter((row) => row.id !== id),

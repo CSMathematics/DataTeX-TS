@@ -90,6 +90,14 @@ pub(crate) struct Source {
     kind: String,
 }
 
+fn is_figure_path(path: &str) -> bool {
+    path.rsplit_once('.').is_some_and(|(_, ext)| {
+        ["png", "jpg", "jpeg", "pdf"]
+            .iter()
+            .any(|e| ext.eq_ignore_ascii_case(e))
+    })
+}
+
 // Never read a file path supplied in a draft. Resolve identities against SQLite,
 // including collections that are currently hidden in the database view.
 async fn sources(pool: &SqlitePool, ids: &HashSet<String>) -> Result<Vec<Source>, String> {
@@ -105,7 +113,7 @@ async fn sources(pool: &SqlitePool, ids: &HashSet<String>) -> Result<Vec<Source>
     .map_err(message)?;
     let mut available = Vec::new();
     for row in rows {
-        if is_tex_path(&row.path)
+        if (is_tex_path(&row.path) || is_figure_path(&row.path))
             && tokio::fs::metadata(&row.path)
                 .await
                 .is_ok_and(|m| m.is_file())
@@ -200,6 +208,16 @@ fn validate_nodes<'a>(
             || !node["title"].is_string()
             || !node["visible"].is_boolean()
             || !node["numbered"].is_boolean()
+            || ["showTitle", "newPage", "keepWithNext"]
+                .iter()
+                .any(|field| node.get(*field).is_some_and(|v| !v.is_boolean()))
+            || node.get("answerStyle").is_some_and(|v| {
+                node["kind"] != "answerSpace"
+                    || !matches!(v.as_str(), Some("lines" | "grid" | "blank"))
+            })
+            || node.get("answerRows").is_some_and(|v| {
+                node["kind"] != "answerSpace" || !v.as_u64().is_some_and(|n| (1..=60).contains(&n))
+            })
             || !node["children"].is_array()
             || node.get("latex").is_some_and(|v| !v.is_string())
         {
@@ -243,6 +261,7 @@ async fn save(
     let id = identifier(&draft["id"])?.to_owned();
     identifier(&draft["template"])?;
     identifier(&draft["preamble"])?;
+    composition::validate_settings(&draft)?;
     if draft["schemaVersion"] != 1
         || !draft["title"].is_string()
         || !matches!(identifier(&draft["type"])?, "worksheet" | "notes" | "exam")
@@ -268,6 +287,9 @@ async fn save(
     let mut captured = HashMap::new();
     let mut contents = HashMap::new();
     for source in sources(pool, &ids).await? {
+        if !is_tex_path(&source.path) {
+            continue;
+        }
         if let Some(text) = read_small_source(&source.path).await {
             let hash = hash_content(&text);
             contents.entry(hash.clone()).or_insert(text);
@@ -341,6 +363,29 @@ mod tests {
             .unwrap();
         DatabaseManager::init_schema(&pool).await.unwrap();
         pool
+    }
+
+    #[test]
+    fn validates_optional_layout_fields_before_saving() {
+        let mut nodes = sample("db", 0)["root"].take();
+        let valid = |nodes: &mut Value| {
+            validate_nodes(nodes, "db", &mut HashSet::new(), &mut vec![]).is_ok()
+        };
+        nodes[0]["answerRows"] = json!(5);
+        assert!(!valid(&mut nodes));
+        nodes[0]["kind"] = json!("answerSpace");
+        nodes[0]["answerStyle"] = json!("grid");
+        assert!(valid(&mut nodes));
+        for invalid in [json!(0), json!(61), json!(1.5), json!("5")] {
+            nodes[0]["answerRows"] = invalid;
+            assert!(!valid(&mut nodes));
+        }
+        nodes[0]["answerRows"] = json!(60);
+        nodes[0]["answerStyle"] = json!("unknown");
+        assert!(!valid(&mut nodes));
+        nodes[0]["answerStyle"] = json!("blank");
+        nodes[0]["newPage"] = json!("false");
+        assert!(!valid(&mut nodes));
     }
 
     #[tokio::test]

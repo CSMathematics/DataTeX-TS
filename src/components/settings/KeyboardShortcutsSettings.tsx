@@ -52,6 +52,18 @@ const SHORTCUT_DEFINITIONS: ShortcutDef[] = [
     defaultKeys: "Ctrl+Shift+N",
   },
   {
+    id: "start.newDatabase",
+    category: "General",
+    description: "Create a new database",
+    defaultKeys: "Ctrl+Alt+N",
+  },
+  {
+    id: "start.openFolderAsDatabase",
+    category: "General",
+    description: "Open a folder as a database",
+    defaultKeys: "Ctrl+Alt+O",
+  },
+  {
     id: "view.openSettings",
     category: "General",
     description: "Open Settings",

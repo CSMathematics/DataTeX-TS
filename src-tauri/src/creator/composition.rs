@@ -1,5 +1,7 @@
 //! Read-only preparation of a specific draft revision. No TeX execution or writes.
+mod layout;
 pub(crate) mod output;
+mod page;
 #[cfg(test)]
 mod tests;
 mod tex;
@@ -39,6 +41,7 @@ pub(crate) struct Composition {
     engine: String,
     preamble: String,
     preamble_path: Option<PathBuf>,
+    page: Option<page::Page>,
     parts: Vec<Part>,
     packages: BTreeMap<String, Vec<String>>,
     definitions: BTreeMap<String, String>,
@@ -54,6 +57,7 @@ pub(crate) struct Composition {
 struct Part {
     node_id: String,
     path: Option<PathBuf>,
+    prefix: String,
     body: String,
     body_line: usize,
     preamble: String,
@@ -219,10 +223,16 @@ async fn prepare(
     }
     let mut nodes = Vec::new();
     visible(&draft["root"], &mut nodes);
-    let ids = nodes
+    let mut ids: HashSet<_> = nodes
         .iter()
         .filter_map(|n| n["resource"]["id"].as_str().map(str::to_owned))
         .collect();
+    if let Some(id) = draft["settings"]["logoId"]
+        .as_str()
+        .filter(|id| !id.is_empty())
+    {
+        ids.insert(id.into());
+    }
     let mut library = resources(pool, &ids).await?;
     let selected = identifier(&draft["preamble"])?;
     let mut preambles: HashSet<_> = library
@@ -260,6 +270,10 @@ fn engine_name(value: &str) -> Option<&str> {
     matches!(file, "xelatex" | "lualatex" | "pdflatex").then_some(file)
 }
 
+pub(super) fn validate_settings(draft: &Value) -> Result<(), &'static str> {
+    page::settings(draft).map(|_| ())
+}
+
 fn analyze(
     draft: &Value,
     library: &HashMap<String, Resource>,
@@ -276,6 +290,16 @@ fn analyze(
         line: 1,
     };
     let selected = identifier(&draft["preamble"])?;
+    let settings = page::settings(draft)?;
+    if let Some(settings) = &settings {
+        a.package(&document, "xcolor", &[]);
+        if draft["settings"]["logoId"] != "" {
+            a.package(&document, "graphicx", &[]);
+        }
+        if settings.uses_font() {
+            a.native = Some(document.clone());
+        }
+    }
     let mut builtins = vec![];
     if selected != "auto" {
         if selected.starts_with("builtin:") {
@@ -290,6 +314,7 @@ fn analyze(
         }
     }
     let document_images = a.images.clone();
+    let mut numbers = HashMap::new();
     for node in nodes {
         let row = node["resource"]["id"]
             .as_str()
@@ -300,6 +325,20 @@ fn analyze(
             line: 1,
         };
         let local = node["latex"].as_str();
+        let kind = node["kind"].as_str().unwrap_or_default();
+        let section = matches!(kind, "section" | "subsection");
+        let mut heading = layout::heading(node, &mut numbers);
+        let mut prefix = String::new();
+        if node["newPage"] == true && kind != "pageBreak" {
+            prefix.push_str("\\clearpage\n");
+        }
+        if !heading.is_empty() && node["keepWithNext"] == true {
+            a.package(&origin, "needspace", &[]);
+            prefix.push_str("\\Needspace{4\\baselineskip}\n");
+        }
+        if section && node["title"].as_str().is_none_or(|s| s.trim().is_empty()) {
+            a.issue(&origin, "empty", kind);
+        }
         let mut root = None;
         if let Some(row) = row {
             origin.path = Some(PathBuf::from(&row.path));
@@ -311,8 +350,24 @@ fn analyze(
                 a.package(&origin, name, &[]);
             }
         }
+        let image = row.filter(|r| kind == "figure" && super::is_figure_path(&r.path));
         let text: Arc<str> = if let Some(text) = local {
+            if !a.accept_text(&origin, text.len(), kind) {
+                continue;
+            }
             Arc::from(text)
+        } else if let Some(image) = image {
+            let name = Path::new(&image.path)
+                .file_name()
+                .and_then(|n| n.to_str())
+                .ok_or(INVALID)?;
+            if name.trim() != name
+                || name.contains(['\\', '"', '#', '%', '{', '}', '$', '^', '~', '\r', '\n'])
+            {
+                a.issue(&origin, "dynamic", name);
+                continue;
+            }
+            Arc::from(format!("\\noindent\\includegraphics[width=\\linewidth,height=.7\\textheight,keepaspectratio]{{{name}}}\\par"))
         } else if let Some(row) = row.filter(|r| is_tex_path(&r.path)) {
             let Some(source) = a.read(&origin, Path::new(&row.path)) else {
                 continue;
@@ -332,20 +387,20 @@ fn analyze(
             );
             continue;
         } else {
-            match node["kind"].as_str() {
-                Some("pageBreak") => Arc::from("\\newpage"),
-                Some("section" | "subsection") => Arc::from(format!(
-                    "\\{}{}{{{}}}",
-                    identifier(&node["kind"])?,
-                    if node["numbered"] == true { "" } else { "*" },
-                    node["title"].as_str().unwrap_or_default()
-                )),
+            match kind {
+                "pageBreak" => Arc::from("\\newpage"),
+                "answerSpace" => Arc::from(layout::answer_space(node)),
+                "section" | "subsection" => Arc::from(std::mem::take(&mut heading)),
                 _ => {
                     a.issue(&origin, "empty", "");
                     continue;
                 }
             }
         };
+        if !heading.is_empty() {
+            prefix.push_str(&heading);
+            prefix.push('\n');
+        }
         if let Some(engine) = tex::program(&text) {
             a.hint(&origin, engine);
         }
@@ -370,8 +425,13 @@ fn analyze(
         } else {
             None
         };
-        a.images.clone_from(&document_images);
-        if bounds.is_none() && (row.is_some() || local.is_some()) {
+        // A registered figure must not fall back to a namesake in \graphicspath.
+        if image.is_some() {
+            a.images.clear();
+        } else {
+            a.images.clone_from(&document_images);
+        }
+        if bounds.is_none() && image.is_none() && (row.is_some() || local.is_some()) {
             let assigned = preambles::external_selection(
                 row.and_then(|r| r.preamble.clone()),
                 (selected == "auto").then(|| default_pre.into()),
@@ -416,6 +476,7 @@ fn analyze(
         a.plan.parts.push(Part {
             node_id: origin.node_id,
             path: origin.path,
+            prefix,
             body: body.to_owned(),
             body_line,
             preamble,
@@ -475,9 +536,21 @@ fn analyze(
     // Optional packages in the automatic fallback must not leak into an existing editor.
     a.plan.required.clone_from(&a.plan.packages);
     if a.plan.preamble.is_empty() {
-        let content = preambles::auto_fragment_preamble(&a.plan.engine);
+        // A complete document needs unconditional package declarations. The
+        // fragment fallback guards alphabeta behind a distribution-specific file.
+        let content = if settings.is_some() {
+            preambles::with_engine(
+                preambles::get("builtin:article").ok_or(INVALID)?,
+                &a.plan.engine,
+            )
+        } else {
+            preambles::auto_fragment_preamble(&a.plan.engine)
+        };
         a.scan(&document, &content, None, true);
         a.plan.preamble = content;
+    }
+    if let Some(settings) = settings {
+        settings.apply(draft, &mut a, library, &document)?;
     }
     for reference in a
         .plan
@@ -604,11 +677,24 @@ impl Analyzer {
         }
     }
 
+    const LIMIT: usize = 32 * 1024 * 1024;
+    const MAX_FILE: usize = 4 * 1024 * 1024;
+
+    // Local edits and repeated inputs share the same composition budget.
+    fn accept_text(&mut self, origin: &Origin, size: usize, name: &str) -> bool {
+        if self.bytes > Self::LIMIT {
+            return false;
+        }
+        self.bytes += size;
+        if size > Self::MAX_FILE || self.bytes > Self::LIMIT {
+            self.issue(origin, "limit", name);
+            return false;
+        }
+        true
+    }
+
     fn read(&mut self, origin: &Origin, path: &Path) -> Option<Arc<str>> {
-        // Account for repeated inputs too: a small include graph can expand exponentially.
-        const LIMIT: usize = 32 * 1024 * 1024;
-        const MAX_FILE: u64 = 4 * 1024 * 1024;
-        if self.bytes > LIMIT {
+        if self.bytes > Self::LIMIT {
             return None;
         }
         let text = if let Some(text) = self.plan.files.get(path) {
@@ -617,21 +703,15 @@ impl Analyzer {
             let mut text = String::new();
             if !path.is_file()
                 || fs::File::open(path)
-                    .and_then(|f| f.take(MAX_FILE + 1).read_to_string(&mut text))
+                    .and_then(|f| f.take(Self::MAX_FILE as u64 + 1).read_to_string(&mut text))
                     .is_err()
             {
                 self.issue(origin, "missing", path.display().to_string());
                 return None;
             }
-            if text.len() > MAX_FILE as usize {
-                self.issue(origin, "limit", path.display().to_string());
-                return None;
-            }
             Arc::<str>::from(text)
         };
-        self.bytes += text.len();
-        if self.bytes > LIMIT {
-            self.issue(origin, "limit", path.display().to_string());
+        if !self.accept_text(origin, text.len(), &path.to_string_lossy()) {
             return None;
         }
         self.plan.files.insert(path.to_owned(), text.clone());

@@ -21,7 +21,6 @@ import {
   Alert,
 } from "@mantine/core";
 import { invoke } from "@tauri-apps/api/core";
-import { useTypedMetadataStore } from "../../stores/typedMetadataStore";
 import { useTabsStore } from "../../stores/useTabsStore";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
@@ -84,6 +83,7 @@ interface DatabaseSidebarProps {
   onNavigate?: (view: string) => void;
   onExportDtex?: (resourceId?: string) => void;
   onExportToTex?: (resourceId?: string) => void;
+  onCreateDatabase?: () => void;
 }
 
 /** One figure of the collection statistics block. */
@@ -110,6 +110,7 @@ export const DatabaseSidebar = ({
   onOpenFileNode,
   onExportDtex,
   onExportToTex,
+  onCreateDatabase,
 }: DatabaseSidebarProps) => {
   markPerf("db:sidebar:render");
   const { t } = useTranslation();
@@ -148,8 +149,6 @@ export const DatabaseSidebar = ({
   );
   const selectResource = useDatabaseStore((state) => state.selectResource);
   const activeResourceId = useDatabaseStore((state) => state.activeResourceId);
-  const createCollection = useDatabaseStore((state) => state.createCollection);
-
   const addFolderToCollection = useDatabaseStore(
     (state) => state.addFolderToCollection,
   );
@@ -334,42 +333,6 @@ export const DatabaseSidebar = ({
     },
     [t],
   );
-
-  // Handler for creating new collection
-  const handleCreateCollection = useCallback(async () => {
-    // Open native directory selection dialog
-    // Use dynamic import for Tauri generic compatibility if needed, or assume standard
-    try {
-      const { open } = await import("@tauri-apps/plugin-dialog");
-      const selected = await open({
-        directory: true,
-        multiple: false,
-        title: "Select Database Folder",
-      });
-      if (selected && typeof selected === "string") {
-        const name = selected.split(/[/\\]/).pop() || "New Database";
-        // We could ask for a name override, but simplest is folder name.
-        const ok = await runMutation(
-          () => createCollection(name, selected),
-          "database.createCollectionFailed",
-          "Could not create the collection: {{message}}",
-        );
-        if (ok) {
-          // Refresh lookup data for the new collection (or clear it)
-          useTypedMetadataStore.getState().clearAllLookupData();
-          useTypedMetadataStore.getState().loadAllLookupData();
-        }
-      }
-    } catch (err) {
-      console.error("Failed to pick folder:", err);
-      setTreeError(
-        t("database.createCollectionFailed", {
-          defaultValue: "Could not create the collection: {{message}}",
-          message: err instanceof Error ? err.message : String(err),
-        }),
-      );
-    }
-  }, [createCollection, runMutation, t]);
 
   // --- Build file tree from resources (FETCH FROM RUST) ---
 
@@ -1035,7 +998,7 @@ export const DatabaseSidebar = ({
       {
         icon: faPlus,
         tooltip: t("database.createCollection"),
-        onClick: () => handleCreateCollection(),
+        onClick: () => onCreateDatabase?.(),
       },
       {
         icon: faSearch,
@@ -1078,11 +1041,11 @@ export const DatabaseSidebar = ({
   }, [
     activeView,
     fetchCollections,
-    handleCreateCollection,
     handleImport,
     t,
     isToggleExpanded,
     handleToggleExpand,
+    onCreateDatabase,
   ]);
 
   // The Mantine tree data: roots limited to loaded collections, then filtered

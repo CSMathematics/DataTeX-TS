@@ -1,7 +1,8 @@
 import { MantineProvider } from "@mantine/core";
 import { invoke } from "@tauri-apps/api/core";
+import { readTextFile } from "@tauri-apps/plugin-fs";
 import { ask, open, save } from "@tauri-apps/plugin-dialog";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import DraftsModal from "./DraftsModal";
 import { DraftOutput, type OutputHost } from "./DraftOutput";
@@ -9,6 +10,10 @@ import { applyDraftAction, createDocumentDraft, parseDraft, serializeDraft, star
 import { copyDraft, loadDraft, restoreDraft, saveDraft } from "./draftStorage";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/plugin-fs", () => ({ readTextFile: vi.fn() }));
+vi.mock("../../components/database/ExercisePreview", () => ({
+  ExercisePreview: ({ item, mode }: { item: { path: string }; mode: string }) => <div>{mode}:{item.path}</div>,
+}));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn(), open: vi.fn(), save: vi.fn() }));
 vi.mock("../../stores/settingsStore", () => ({
   useSettingsStore: { getState: () => ({ settings: {
@@ -91,6 +96,8 @@ it("never edits on cancellation, changed input or a blocked analysis", async () 
 });
 afterEach(() => {
   cleanup();
+  localStorage.clear();
+  vi.unstubAllGlobals();
   vi.resetAllMocks();
 });
 
@@ -222,4 +229,247 @@ it("rejects a stale composition result and leaves the saved draft intact", async
   expect(screen.queryByText("composition.clear")).toBeNull();
   expect(screen.getByText("creatorDrafts.saved")).toBeInTheDocument();
   expect(ipc.mock.calls.filter(([cmd]) => cmd === "save_draft_cmd")).toHaveLength(1);
+});
+
+const other = { ...source, id: "other", path: "β.tex" };
+function workspace(initiallyExpanded = true) {
+  const guard = { current: null };
+  const onClose = vi.fn();
+  const onExpand = vi.fn();
+  const session = (expanded: boolean, changed = false) => <MantineProvider env="test">
+    <DraftsModal {...basket} resources={[source, other].map(r => ({ ...r, content_hash: undefined }))} workspace={expanded} guard={guard}
+      selection={[other, source]} changed={changed} onExpand={onExpand} onClose={onClose}/>
+  </MantineProvider>;
+  const result = render(session(initiallyExpanded));
+  return { onClose, onExpand, guard, show: (changed = false) => result.rerender(session(true, changed)) };
+}
+async function createSelection() {
+  const input = screen.getByLabelText("creatorDrafts.name");
+  await waitFor(() => expect(input).toBeEnabled());
+  fireEvent.change(input, { target: { value: "Δείγμα" } });
+  fireEvent.click(screen.getByText("creator.fromSelection"));
+}
+function saveAndRead() {
+  ipc.mockImplementationOnce(async (_, args) => (args as { payload: string }).payload)
+    .mockResolvedValueOnce([source, other]);
+}
+it("saves a named template without saving the draft until Apply, then reuses it with an empty root", async () => {
+  ipc.mockResolvedValueOnce([]);
+  saveAndRead();
+  const host = workspace();
+  await createSelection();
+  await screen.findByText("pdf:β.tex");
+  ipc.mockResolvedValueOnce(["DejaVu Serif"]);
+  fireEvent.click(screen.getByLabelText("creator.page.settings"));
+  const dialog = within(screen.getByRole("dialog"));
+  expect(host.guard.current).toBe("pending");
+  expect(dialog.getByLabelText("creator.page.template")).toHaveValue("");
+  fireEvent.change(dialog.getByLabelText("creator.page.template"), { target: { value: "exam" } });
+  fireEvent.change(dialog.getByLabelText("creator.page.subject"), { target: { value: "Ανάλυση" } });
+  fireEvent.click(dialog.getByText("creator.page.personal"));
+  fireEvent.change(dialog.getByLabelText("creator.page.name"), { target: { value: "Γ2" } });
+  fireEvent.click(dialog.getByText("creator.page.store"));
+  await dialog.findByText("creator.page.saved");
+  expect(ipc.mock.calls.filter(([cmd]) => cmd === "save_draft_cmd")).toHaveLength(1);
+  fireEvent.click(dialog.getByText("common.cancel"));
+  expect(host.guard.current).toBeNull();
+  ipc.mockResolvedValueOnce([]);
+  fireEvent.click(screen.getByLabelText("creatorDrafts.recent"));
+  const picker = await screen.findByLabelText("creator.page.template");
+  fireEvent.change(picker, { target: { value: "personal:Γ2" } });
+  fireEvent.change(screen.getByLabelText("creatorDrafts.name"), { target: { value: "Νέο" } });
+  ipc.mockImplementationOnce(async (_, args) => (args as { payload: string }).payload);
+  fireEvent.click(screen.getByText("creatorDrafts.blank"));
+  await screen.findByText("creatorDrafts.saved");
+  const saved = parseDraft((ipc.mock.calls[ipc.mock.calls.length - 1][1] as { payload: string }).payload);
+  expect(saved).toMatchObject({ title: "Νέο", type: "exam", root: [], settings: { subject: "Ανάλυση" } });
+});
+
+it("keeps the document plain until configured and validates page options before committing", async () => {
+  ipc.mockResolvedValueOnce([]);
+  saveAndRead();
+  const host = workspace();
+  await createSelection();
+  await screen.findByText("pdf:β.tex");
+  ipc.mockResolvedValueOnce([]);
+  fireEvent.click(screen.getByLabelText("creator.page.settings"));
+  const dialog = within(screen.getByRole("dialog"));
+  const change = (key: string, value: string) =>
+    fireEvent.change(dialog.getByLabelText(`creator.page.${key}`, { selector: "input,select" }), { target: { value } });
+  change("template", "notes");
+  fireEvent.click(dialog.getByText("creator.page.page"));
+  expect(dialog.getByLabelText("creator.page.left")).toHaveValue(24);
+  change("left", "9");
+  const save = await dialog.findByRole("button", { name: "common.save" });
+  expect(save).toBeDisabled();
+  change("left", "17");
+  change("font", "DejaVu Serif");
+  change("engine", "pdflatex");
+  expect(save).toBeDisabled();
+  change("engine", "xelatex");
+  saveAndRead();
+  fireEvent.click(save);
+  await waitFor(() => expect(host.guard.current).toBeNull());
+  const saves = ipc.mock.calls.filter(([cmd]) => cmd === "save_draft_cmd");
+  expect(saves).toHaveLength(2);
+  expect(parseDraft((saves[1][1] as { payload: string }).payload)).toMatchObject({
+    revision: 1, type: "notes", engine: "xelatex", settings: { font: "DejaVu Serif", margins: { left: 17 } },
+  });
+});
+it("adds nested answer space, moves it out and undoes the move as one revision", async () => {
+  ipc.mockResolvedValueOnce([]);
+  saveAndRead();
+  const host = workspace();
+  await createSelection();
+  await screen.findByText("pdf:β.tex");
+  fireEvent.click(screen.getByText("creator.addNode"));
+  const dialog = within(screen.getByRole("dialog"));
+  expect(host.guard.current).toBe("pending");
+  expect(dialog.getByLabelText("creator.kind").children).toHaveLength(14);
+  fireEvent.change(dialog.getByLabelText("creator.kind"), { target: { value: "answerSpace" } });
+  fireEvent.change(dialog.getByLabelText("creator.position"), { target: { value: "child" } });
+  fireEvent.change(dialog.getByLabelText("creator.pattern"), { target: { value: "grid" } });
+  fireEvent.click(dialog.getByLabelText("creator.newPage"));
+  const latest = () => {
+    const saves = ipc.mock.calls.filter(([cmd]) => cmd === "save_draft_cmd");
+    return parseDraft((saves[saves.length - 1][1] as { payload: string }).payload);
+  };
+  async function commit(button: HTMLElement) {
+    saveAndRead();
+    fireEvent.click(button);
+    await waitFor(() => expect(host.guard.current).toBeNull());
+  }
+  await commit(dialog.getByText("creator.add"));
+  const added = latest().root[0].children[0];
+  expect(added).toMatchObject({ kind: "answerSpace", answerStyle: "grid", answerRows: 5, newPage: true });
+  expect(screen.getByText("creator.grid · 5")).toBeVisible();
+  await commit(screen.getByLabelText("creator.outdent"));
+  expect(latest().root[1]).toEqual(added);
+  await commit(screen.getByLabelText("database.basket.undo"));
+  expect(latest().root[0].children[0]).toEqual(added);
+  expect(latest().revision).toBe(3);
+});
+
+it("edits a saved source locally, cancels cleanly and can return to the original", async () => {
+  ipc.mockResolvedValueOnce([]);
+  saveAndRead();
+  const host = workspace();
+  await createSelection();
+  await screen.findByText("pdf:β.tex");
+  vi.mocked(readTextFile).mockResolvedValueOnce("Original");
+  fireEvent.click(screen.getByText("creator.editNode"));
+  fireEvent.click(screen.getByText("creator.editSource"));
+  const body = await screen.findByDisplayValue("Original");
+  expect(readTextFile).toHaveBeenCalledWith("β.tex");
+  fireEvent.change(body, { target: { value: "New" } });
+  fireEvent.click(screen.getByLabelText("creator.numbered"));
+  saveAndRead();
+  fireEvent.click(screen.getByText("common.save"));
+  await waitFor(() => expect(host.guard.current).toBeNull());
+  expect(screen.getByText("New")).toBeVisible();
+  const draft = parseDraft((ipc.mock.calls[3][1] as { payload: string }).payload);
+  expect(draft.root[0]).toMatchObject({ resource: { id: "other" }, latex: "New", numbered: false });
+  expect(draft.root[1].latex).toBeUndefined();
+  fireEvent.click(screen.getByText("creator.editNode"));
+  fireEvent.click(screen.getByText("creator.resetSource"));
+  fireEvent.click(screen.getByText("common.cancel"));
+  expect(screen.getByText("New")).toBeVisible();
+  expect(ipc).toHaveBeenCalledTimes(5);
+  fireEvent.click(screen.getByText("creator.editNode"));
+  fireEvent.click(screen.getByText("creator.resetSource"));
+  saveAndRead();
+  fireEvent.click(screen.getByText("common.save"));
+  await waitFor(() => expect(host.guard.current).toBeNull());
+  expect(screen.getByText("pdf:β.tex")).toBeVisible();
+});
+it("keeps the selected occurrence through code, document diagnostics, and library insertion", async () => {
+  ipc.mockResolvedValueOnce([]);
+  saveAndRead();
+  workspace();
+  await createSelection();
+  await screen.findByText("pdf:β.tex");
+  fireEvent.click(screen.getByLabelText("database.basket.next"));
+  fireEvent.click(screen.getByText("LaTeX"));
+  expect(screen.getByText("code:α.tex")).toBeInTheDocument();
+  const draft = parseDraft((ipc.mock.calls[1][1] as { payload: string }).payload);
+  expect(draft.root.map(n => n.resource?.id)).toEqual(["other", "q"]);
+  const origin = { nodeId: draft.root[0].nodeId, path: other.path, line: 1 };
+  ipc.mockResolvedValueOnce({ ...plan, parts: [{ ...origin, body: "Body" }], packages: {}, definitions: {},
+    diagnostics: [{ origin, code: "label", detail: "q:one" }] }).mockResolvedValueOnce([other, source]);
+  fireEvent.click(screen.getByText("composition.document"));
+  fireEvent.click(screen.getByText("composition.check"));
+  await screen.findByText("Body");
+  fireEvent.click(screen.getByRole("button", { name: "1. β.tex" }));
+  await screen.findByText("pdf:β.tex");
+  fireEvent.click(screen.getByText("creator.library"));
+  fireEvent.change(screen.getByLabelText("common.search"), { target: { value: "α" } });
+  expect(screen.getByText("pdf:α.tex")).toBeInTheDocument();
+  expect(ipc.mock.calls.filter(([cmd]) => cmd === "save_draft_cmd")).toHaveLength(1);
+  saveAndRead();
+  const center = screen.getByRole("region", { name: "database.basket.preview" });
+  fireEvent.click(within(center).getByText("creator.add"));
+  await screen.findByText("3/3 · α.tex");
+  const saved = parseDraft((ipc.mock.calls[5][1] as { payload: string }).payload);
+  expect(saved.root[2].nodeId).not.toBe(saved.root[1].nodeId);
+  expect(saved.root[2].resource?.id).toBe("q");
+});
+
+it("expands quick drafts with undo intact and guards failed edits across a database switch", async () => {
+  ipc.mockResolvedValueOnce([]);
+  saveAndRead();
+  const host = workspace(false);
+  await createSelection();
+  await screen.findByText("creatorDrafts.saved");
+  saveAndRead();
+  fireEvent.click(screen.getByText("creatorDrafts.append"));
+  await waitFor(() => expect(screen.getByText("database.basket.undo")).toBeEnabled());
+  fireEvent.click(screen.getByText("Document Creator"));
+  expect(host.onExpand).toHaveBeenCalledOnce();
+  host.show();
+  expect(screen.getByText("1/3 · β.tex")).toBeInTheDocument();
+  ipc.mockRejectedValueOnce("disk full");
+  fireEvent.click(screen.getByLabelText("database.basket.undo"));
+  await screen.findByText("disk full");
+  expect(host.guard.current).toBe("pending");
+  host.show(true);
+  expect(screen.getByText("creatorDrafts.changed")).toBeInTheDocument();
+  expect(screen.getByLabelText("creatorDrafts.recent")).toBeDisabled();
+  expect(screen.queryByText("pdf:β.tex")).toBeNull();
+  vi.mocked(ask).mockResolvedValueOnce(false);
+  fireEvent.click(screen.getByLabelText("common.close"));
+  await waitFor(() => expect(host.guard.current).toBe("pending"));
+  expect(ask).toHaveBeenCalledWith("creatorDrafts.discard", { kind: "warning" });
+  expect(host.onClose).not.toHaveBeenCalled();
+  host.show();
+  saveAndRead();
+  fireEvent.click(screen.getByText("creatorDrafts.retry"));
+  await waitFor(() => expect(host.guard.current).toBeNull());
+  expect(screen.getByText("1/2 · β.tex")).toBeInTheDocument();
+});
+
+it("keeps the preview and keyboard selection when switching panels on a narrow screen", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.startsWith("(max-width:"), addEventListener() {}, removeEventListener() {},
+  }));
+  ipc.mockResolvedValueOnce([]);
+  saveAndRead();
+  workspace();
+  await createSelection();
+  await screen.findByText("pdf:β.tex");
+  expect(screen.queryAllByRole("complementary")).toHaveLength(0);
+  fireEvent.click(screen.getByRole("button", { name: "creator.structure" }));
+  const list = within(screen.getByRole("complementary"));
+  const first = list.getByRole("button", { current: true });
+  expect(first).toHaveFocus();
+  fireEvent.keyDown(first, { key: "ArrowDown" });
+  const second = list.getByRole("button", { current: true });
+  expect(second).toHaveFocus();
+  expect(second).toHaveTextContent("α.tex");
+  fireEvent.click(second);
+  const preview = screen.getByText("pdf:α.tex");
+  fireEvent.click(screen.getByRole("button", { name: "creator.properties" }));
+  expect(preview).not.toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "creator.back" }));
+  expect(preview).toBeVisible();
+  expect(ipc).toHaveBeenCalledTimes(3);
 });

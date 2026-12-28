@@ -15,6 +15,10 @@ import {
   faTrash,
 } from "@fortawesome/free-solid-svg-icons";
 import classes from "./DocumentActions.module.css";
+import {
+  AUX_COMPILE_ENGINES,
+  PRIMARY_COMPILE_ENGINES,
+} from "../../utils/compileEngines";
 
 export interface DocumentCollection {
   name: string;
@@ -37,19 +41,6 @@ interface DocumentActionsProps {
   showPdf?: boolean;
   onTogglePdf?: () => void;
 }
-
-const PRIMARY_ENGINES = [
-  { id: "pdflatex", labelKey: "editorActionBar.enginePdfLaTeX" },
-  { id: "xelatex", labelKey: "editorActionBar.engineXeLaTeX" },
-  { id: "lualatex", labelKey: "editorActionBar.engineLuaLaTeX" },
-  { id: "pythontex", labelKey: "editorActionBar.enginePythonTeX" },
-];
-
-const AUX_ENGINES = [
-  { id: "latex", labelKey: "editorActionBar.engineLaTeX" },
-  { id: "bibtex", labelKey: "editorActionBar.engineBibTeX" },
-  { id: "biber", labelKey: "editorActionBar.engineBiber" },
-];
 
 interface EngineItemProps {
   id: string;
@@ -188,7 +179,7 @@ export const DocumentActions: React.FC<DocumentActionsProps> = ({
           </Menu.Target>
           <Menu.Dropdown bg="var(--mantine-color-default)">
             <Menu.Label>{t("editorActionBar.selectEngineLabel")}</Menu.Label>
-            {PRIMARY_ENGINES.filter((engine) => !solution || engine.id !== "pythontex").map((engine) => (
+            {PRIMARY_COMPILE_ENGINES.filter((engine) => !solution || engine.id !== "pythontex").map((engine) => (
               <EngineItem
                 key={engine.id}
                 id={engine.id}
@@ -198,7 +189,7 @@ export const DocumentActions: React.FC<DocumentActionsProps> = ({
               />
             ))}
             {!solution && <Menu.Divider />}
-            {!solution && AUX_ENGINES.map((engine) => (
+            {!solution && AUX_COMPILE_ENGINES.map((engine) => (
               <EngineItem
                 key={engine.id}
                 id={engine.id}

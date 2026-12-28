@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Container,
@@ -13,6 +13,8 @@ import {
   ScrollArea,
   Box,
   Badge,
+  Button,
+  Kbd,
   useComputedColorScheme,
 } from "@mantine/core";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -24,12 +26,17 @@ import {
   faClock,
   faExternalLinkAlt,
   faDatabase,
-  faFileSignature,
   faFolderOpen,
   faFolderPlus,
   faLayerGroup,
+  faBookOpen,
+  faBoxOpen,
+  faTags,
+  faSearch,
+  faCog,
 } from "@fortawesome/free-solid-svg-icons";
 
+import { useSettingsStore } from "../../stores/settingsStore";
 import classes from "./StartPage.module.css";
 
 /** How many recent projects the start page lists before it gets noisy. */
@@ -61,11 +68,64 @@ const QUICK_LINKS: { titleKey: string; url: string }[] = [
   { titleKey: "startPage.tikzExamples", url: "https://texample.net/tikz/examples/" },
 ];
 
+export type StartPageTool =
+  | "preambles"
+  | "bibliography"
+  | "packages"
+  | "tags"
+  | "settings"
+  | "search";
+
+const MORE_TOOLS: {
+  tool: StartPageTool;
+  icon: IconDefinition;
+  labelKey: string;
+  defaultLabel: string;
+}[] = [
+  {
+    tool: "preambles",
+    icon: faWandMagicSparkles,
+    labelKey: "startPage.preambles",
+    defaultLabel: "Preambles",
+  },
+  {
+    tool: "bibliography",
+    icon: faBookOpen,
+    labelKey: "sidebar.bibliography",
+    defaultLabel: "Bibliography",
+  },
+  {
+    tool: "packages",
+    icon: faBoxOpen,
+    labelKey: "sidebar.packages",
+    defaultLabel: "Packages",
+  },
+  {
+    tool: "tags",
+    icon: faTags,
+    labelKey: "sidebar.tags",
+    defaultLabel: "Tags",
+  },
+  {
+    tool: "settings",
+    icon: faCog,
+    labelKey: "sidebar.settings",
+    defaultLabel: "Settings",
+  },
+  {
+    tool: "search",
+    icon: faSearch,
+    labelKey: "sidebar.search",
+    defaultLabel: "Search",
+  },
+];
+
 interface ActionCardProps {
   icon: IconDefinition;
   color: string;
   title: string;
   description: string;
+  shortcut?: string;
   onClick?: () => void;
 }
 
@@ -76,6 +136,7 @@ const ActionCard: React.FC<ActionCardProps> = ({
   color,
   title,
   description,
+  shortcut,
   onClick,
 }) => {
   const disabled = !onClick;
@@ -86,6 +147,7 @@ const ActionCard: React.FC<ActionCardProps> = ({
       onClick={onClick}
       disabled={disabled}
       aria-disabled={disabled}
+      aria-keyshortcuts={shortcut || undefined}
       className={
         disabled
           ? `${classes.actionCard} ${classes.actionCardDisabled}`
@@ -110,9 +172,16 @@ const ActionCard: React.FC<ActionCardProps> = ({
             />
           </ThemeIcon>
           <Stack gap={4} style={{ flex: 1, minWidth: 0 }}>
-            <Text size="md" fw={700}>
-              {title}
-            </Text>
+            <Group justify="space-between" align="flex-start" gap="xs" wrap="nowrap">
+              <Text size="md" fw={700}>
+                {title}
+              </Text>
+              {shortcut && (
+                <Kbd size="xs" style={{ flexShrink: 0 }}>
+                  {shortcut}
+                </Kbd>
+              )}
+            </Group>
             <Text size="xs" c="dimmed">
               {description}
             </Text>
@@ -123,15 +192,22 @@ const ActionCard: React.FC<ActionCardProps> = ({
   );
 };
 
-interface QuickLinkProps {
+interface MoreToolsItemProps {
+  icon: IconDefinition;
   title: string;
-  url: string;
+  onClick: () => void;
+  external?: boolean;
 }
 
-const QuickLink: React.FC<QuickLinkProps> = ({ title, url }) => (
+const MoreToolsItem: React.FC<MoreToolsItemProps> = ({
+  icon,
+  title,
+  onClick,
+  external = false,
+}) => (
   <UnstyledButton
     type="button"
-    onClick={() => openExternal(url)}
+    onClick={onClick}
     className={classes.quickLink}
     style={{ width: "100%" }}
   >
@@ -139,7 +215,7 @@ const QuickLink: React.FC<QuickLinkProps> = ({ title, url }) => (
       <Group gap="xs" wrap="nowrap">
         <ThemeIcon variant="transparent" size="sm" color="var(--app-text-muted)">
           <FontAwesomeIcon
-            icon={faExternalLinkAlt}
+            icon={external ? faExternalLinkAlt : icon}
             aria-hidden="true"
             style={{ width: 14, height: 14 }}
           />
@@ -183,13 +259,10 @@ interface StartPageProps {
   onOpenRecent?: (path: string) => void;
   onOpenDatabase: () => void;
   onCreateDatabase?: () => void;
-  /**
-   * Optional until the exam generator ships: when omitted the card renders
-   * disabled instead of looking clickable and doing nothing.
-   */
-  onOpenExamGenerator?: () => void;
+  onOpenFolderAsDatabase?: () => void;
   onOpenTemplateModal: (templateId?: string) => void;
   onOpenFile?: () => void;
+  onOpenTool?: (tool: StartPageTool) => void;
 }
 
 export const StartPage: React.FC<StartPageProps> = ({
@@ -199,11 +272,14 @@ export const StartPage: React.FC<StartPageProps> = ({
   onOpenRecent,
   onOpenDatabase,
   onCreateDatabase,
-  onOpenExamGenerator,
+  onOpenFolderAsDatabase,
   onOpenTemplateModal,
   onOpenFile,
+  onOpenTool,
 }) => {
   const { t } = useTranslation();
+  const shortcuts = useSettingsStore((state) => state.settings.shortcuts);
+  const [moreToolsOpen, setMoreToolsOpen] = useState(false);
   // `getInitialValueInEffect: false` (the default) reads the scheme during the
   // first render, so the logo does not flash the wrong opacity on light themes.
   const colorScheme = useComputedColorScheme("dark");
@@ -218,7 +294,7 @@ export const StartPage: React.FC<StartPageProps> = ({
       aria-label={t("startPage.title", { defaultValue: "Start page" })}
     >
       <Container size="xl" py={50}>
-        <Stack gap={40}>
+        <Stack gap={32}>
           {/* Hero Section */}
           <Box
             style={{
@@ -242,6 +318,7 @@ export const StartPage: React.FC<StartPageProps> = ({
                   filter: colorScheme === "dark" ? "none" : "invert(1)",
                   transition: "filter 0.3s ease, opacity 0.3s ease",
                 }}
+                onClick={onOpenPreambleLibrary}
               />
               <Group justify="center" gap="sm">
                 <UnstyledButton
@@ -261,9 +338,9 @@ export const StartPage: React.FC<StartPageProps> = ({
             </Stack>
           </Box>
 
-          <SimpleGrid cols={{ base: 1, md: 3 }} spacing="xl">
-            {/* Main Actions - Takes up 2 columns on medium screens */}
-            <Stack gap="lg" style={{ gridColumn: "span 2" }}>
+          <Box className={classes.splitLayout}>
+            {/* Primary actions: keep this focused on the most frequent tasks. */}
+            <Stack gap="lg">
               <SectionTitle>{t("startPage.getStarted")}</SectionTitle>
               <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
                 <ActionCard
@@ -278,6 +355,7 @@ export const StartPage: React.FC<StartPageProps> = ({
                   color="indigo"
                   title={t("startPage.templates")}
                   description={t("startPage.templatesDesc")}
+                  shortcut={shortcuts["file.newTemplate"]}
                   onClick={() => onOpenTemplateModal()}
                 />
                 <ActionCard
@@ -286,35 +364,6 @@ export const StartPage: React.FC<StartPageProps> = ({
                   title={t("startPage.openExisting")}
                   description={t("startPage.openExistingDesc")}
                   onClick={onOpenFile}
-                />
-                <ActionCard
-                  icon={faWandMagicSparkles}
-                  color="violet"
-                  title={t("startPage.preambles", {
-                    defaultValue: "Preambles",
-                  })}
-                  description={t("startPage.preamblesDesc", {
-                    defaultValue:
-                      "Browse and edit every preamble, including built-in templates.",
-                  })}
-                  onClick={onOpenPreambleLibrary}
-                />
-              </SimpleGrid>
-
-              <SectionTitle>{t("startPage.databaseTools")}</SectionTitle>
-              <SimpleGrid cols={{ base: 1, sm: 2, md: 3 }} spacing="md">
-                <ActionCard
-                  icon={faFileSignature}
-                  color="var(--app-success)"
-                  title={t("startPage.examGenerator")}
-                  description={
-                    onOpenExamGenerator
-                      ? t("startPage.examGeneratorDesc")
-                      : t("startPage.comingSoon", {
-                          defaultValue: "Coming soon.",
-                        })
-                  }
-                  onClick={onOpenExamGenerator}
                 />
                 <ActionCard
                   icon={faDatabase}
@@ -328,15 +377,22 @@ export const StartPage: React.FC<StartPageProps> = ({
                   color="teal"
                   title={t("startPage.newDatabase")}
                   description={t("startPage.newDatabaseDesc")}
+                  shortcut={shortcuts["start.newDatabase"]}
                   onClick={onCreateDatabase}
                 />
+                <ActionCard
+                  icon={faFolderOpen}
+                  color="blue"
+                  title={t("startPage.openFolderAsDatabase")}
+                  description={t("startPage.openFolderAsDatabaseDesc")}
+                  shortcut={shortcuts["start.openFolderAsDatabase"]}
+                  onClick={onOpenFolderAsDatabase}
+                />
               </SimpleGrid>
+            </Stack>
 
-              <Divider
-                label={t("startPage.recentProjects")}
-                labelPosition="left"
-                my="xs"
-              />
+            <Stack gap="lg">
+              <SectionTitle>{t("startPage.recentProjects")}</SectionTitle>
 
               {visibleRecentProjects.length > 0 ? (
                 <Card withBorder bg="var(--mantine-color-default)" p={0}>
@@ -391,20 +447,74 @@ export const StartPage: React.FC<StartPageProps> = ({
                 </Text>
               )}
             </Stack>
+          </Box>
 
-            {/* Sidebar Column - Quick Links */}
-            <Stack gap="lg">
-              <SectionTitle>{t("startPage.quickResources")}</SectionTitle>
-              <Card withBorder bg="var(--mantine-color-default)" padding="sm">
-                <Stack gap={4}>
-                  {QUICK_LINKS.map(({ titleKey, url }) => (
-                    <QuickLink key={url} title={t(titleKey)} url={url} />
-                  ))}
+          {/* Everything else stays behind one compact disclosure. */}
+          <Stack gap="sm" align="flex-start">
+            <Button
+              type="button"
+              variant="subtle"
+              color="var(--app-text-muted)"
+              size="sm"
+              leftSection={
+                <FontAwesomeIcon
+                  icon={faChevronRight}
+                  aria-hidden="true"
+                  style={{
+                    width: 12,
+                    height: 12,
+                    transform: moreToolsOpen ? "rotate(90deg)" : "none",
+                    transition: "transform 0.15s ease",
+                  }}
+                />
+              }
+              onClick={() => setMoreToolsOpen((open) => !open)}
+              aria-expanded={moreToolsOpen}
+              aria-controls="start-page-more-tools"
+            >
+              {t("startPage.moreTools", { defaultValue: "More tools" })}
+            </Button>
+
+            {moreToolsOpen && (
+              <Card
+                id="start-page-more-tools"
+                withBorder
+                bg="var(--mantine-color-default)"
+                padding="sm"
+                style={{ width: "100%" }}
+              >
+                <Stack gap="xs">
+                  <SimpleGrid cols={{ base: 1, sm: 2 }} spacing={4}>
+                    {MORE_TOOLS.map(({ tool, icon, labelKey, defaultLabel }) => (
+                      <MoreToolsItem
+                        key={tool}
+                        icon={icon}
+                        title={t(labelKey, { defaultValue: defaultLabel })}
+                        onClick={() => onOpenTool?.(tool)}
+                      />
+                    ))}
+                  </SimpleGrid>
+
+                  <Divider my="xs" />
+
+                  <Text size="xs" fw={700} c="dimmed" tt="uppercase">
+                    {t("startPage.quickResources")}
+                  </Text>
+                  <SimpleGrid cols={{ base: 1, sm: 2 }} spacing={4}>
+                    {QUICK_LINKS.map(({ titleKey, url }) => (
+                      <MoreToolsItem
+                        key={url}
+                        icon={faExternalLinkAlt}
+                        title={t(titleKey)}
+                        onClick={() => openExternal(url)}
+                        external
+                      />
+                    ))}
+                  </SimpleGrid>
                 </Stack>
               </Card>
-
-            </Stack>
-          </SimpleGrid>
+            )}
+          </Stack>
         </Stack>
       </Container>
     </ScrollArea>

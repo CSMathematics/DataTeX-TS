@@ -13,8 +13,9 @@ export type Composition = {
   engine: string;
   preamble: string;
   preamblePath: string | null;
+  page?: { setup: string; front: string; logo: string | null } | null;
   parts: Array<Pick<Origin, "nodeId" | "path"> & {
-    body: string; bodyLine: number; preamble: string; preamblePath: string | null;
+    prefix?: string; body: string; bodyLine: number; preamble: string; preamblePath: string | null;
   }>;
   packages: Record<string, string[]>;
   definitions: Record<string, string>;
@@ -39,7 +40,9 @@ export async function composeDraft(scope: string, draft: DocumentDraft) {
   return plan;
 }
 
-export function CompositionReport({ plan, nodes }: { plan: Composition; nodes: DocumentNode[] }) {
+export function CompositionReport({ plan, nodes, onSelect }: {
+  plan: Composition; nodes: DocumentNode[]; onSelect?: (nodeId: string) => void;
+}) {
   const { t } = useTranslation();
   const titles = new Map(nodes.map((n, i) => [n.nodeId, `${i + 1}. ${n.title}`]));
   const files = [...new Set(plan.dependencies.map(d => d.path))];
@@ -59,7 +62,7 @@ export function CompositionReport({ plan, nodes }: { plan: Composition; nodes: D
           const title = titles.get(origin.nodeId);
           return <div key={index}>
             {title ? <Anchor component="button" type="button" size="sm" ta="left" underline="always" c="inherit" fw={600}
-              onClick={() => document.getElementById(`draft-node-${origin.nodeId}`)?.focus()}>
+              onClick={() => onSelect ? onSelect(origin.nodeId) : document.getElementById(`draft-node-${origin.nodeId}`)?.focus()}>
               {title}
             </Anchor> : <Text size="sm" fw={500}>{t("composition.document")}</Text>}
             <Text size="sm">{t(`composition.problem.${code}`)}{detail && `: ${detail}`}</Text>
@@ -75,7 +78,7 @@ export function CompositionReport({ plan, nodes }: { plan: Composition; nodes: D
           {files.map(path => <Text key={path} size="xs">{path}</Text>)}
           <Text size="sm" fw={500}>{t("composition.preamble")}</Text>
           {plan.preamblePath && <Text size="xs">{plan.preamblePath}</Text>}
-          <Text component="pre" size="xs" ff="monospace" style={{ whiteSpace: "pre-wrap" }}>{plan.preamble}</Text>
+          <Text component="pre" size="xs" ff="monospace" style={{ whiteSpace: "pre-wrap" }}>{plan.preamble}{plan.page && `\n${plan.page.setup}`}</Text>
         </Stack>
       </details>
     </Stack>

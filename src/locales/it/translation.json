@@ -1,5 +1,6 @@
 {
   "creatorDrafts": { "title": "Bozze" },
+  "creator": { "fromSelection": "Dai file .tex selezionati ({{count}})" },
   "pdfViewer": {
     "errors": {
       "missingLocalPath": "Questo PDF non ha un percorso locale.",
@@ -263,6 +264,10 @@
       "minimap": {
         "label": "Minimappa",
         "description": "Controlla se la minimappa viene mostrata."
+      },
+      "spellCheck": {
+        "label": "Controllo ortografico LaTeX",
+        "description": "Evidenzia errori di ortografia nel testo inglese ignorando comandi LaTeX, matematica, etichette, citazioni e percorsi di file."
       }
     },
     "editorBehavior": {
@@ -714,6 +719,12 @@
   },
   "database": {
     "title": "Collezioni",
+    "favorites": {
+      "column": "Preferiti",
+      "add": "Aggiungi ai preferiti: {{title}}",
+      "remove": "Rimuovi dai preferiti: {{title}}",
+      "filter": "Mostra solo preferiti"
+    },
     "table": {
       "collectionsCount": "{{count}} database",
       "filesCount": "{{shown}} / {{total}} file",
@@ -1057,13 +1068,71 @@
   "statusBar": {
     "ready": "Pronto",
     "wordCount": "Conteggio Parole",
+    "wordCountLoading": "Conteggio parole…",
+    "wordCountFailed": "Conteggio parole non riuscito: {{message}}",
+    "wordCountSaveFailed": "Impossibile salvare il documento prima di contare le parole.",
     "spellCheck": "Controllo Ortografico",
+    "spellCheckOn": "Attivo",
+    "spellCheckOff": "Disattivo",
+    "spellChecking": "Controllo…",
+    "spellNoIssues": "Nessun problema",
+    "spellIssues_one": "{{count}} problema",
+    "spellIssues_other": "{{count}} problemi",
+    "spellMarkerMessage": "Possibile errore ortografico: \"{{word}}\"",
+    "spellMarkerSuggestions": "Suggerimenti: {{suggestions}}",
+    "spellMarkerNoSuggestions": "Nessun suggerimento",
     "connected": "Connesso",
+    "connecting": "Connessione…",
     "disconnected": "Disconnesso",
     "ln": "Ri",
     "col": "Col",
     "plainText": "Testo Semplice",
-    "dbPrefix": "DB DataTex:"
+    "dbPrefix": "DB DataTex:",
+    "dbTooltip": "Database DataTex",
+    "dbPath": "Database: {{path}}",
+    "dbError": "Ultimo errore: {{message}}",
+    "openDatabase": "Apri il pannello database",
+    "saving": "Salvataggio…",
+    "saved": "Salvato",
+    "saveError": "Salvataggio non riuscito",
+    "unsavedChanges": "Modifiche non salvate",
+    "compiling": "Compilazione…",
+    "compileError": "Errore di compilazione",
+    "errorCount_one": "{{count}} errore",
+    "errorCount_other": "{{count}} errori",
+    "warningCount_one": "{{count}} avviso",
+    "warningCount_other": "{{count}} avvisi",
+    "openLog": "Apri il registro di compilazione",
+    "goToLine": "Vai alla riga",
+    "moreActions": "Altre azioni della barra di stato",
+    "gitBranch": "Ramo Git: {{branch}}",
+    "gitDirty": "Modifiche non committate",
+    "gitClean": "Working tree pulito",
+    "openGit": "Apri il pannello Git",
+    "indexing": "Indicizzazione {{current}}/{{total}}",
+    "indexingStarting": "Indicizzazione…",
+    "indexingTitle": "Creazione dell'indice di conoscenza AI",
+    "activeTool": "Strumento Stoicheia attivo",
+    "objects_one": "{{count}} oggetto",
+    "objects_other": "{{count}} oggetti",
+    "latexPreview": "Anteprima LaTeX",
+    "instantPreview": "Anteprima istantanea",
+    "snapOn": "Snap attivo",
+    "snapOff": "Snap disattivo",
+    "performance": {
+      "parseRoundTrip": "Round-trip di analisi",
+      "rustParse": "Analisi Rust",
+      "rustGeometry": "Geometria Rust",
+      "rustViewport": "Viewport Rust",
+      "tsViewport": "Viewport TS",
+      "renderer": "Renderer",
+      "compileRoundTrip": "Round-trip di compilazione",
+      "reportReady": "Termina e copia il report prestazioni",
+      "reportMissing": "Mancanti: {{metrics}}",
+      "reportCopied": "Report prestazioni copiato",
+      "reportFailed": "Impossibile copiare il report prestazioni",
+      "reportAction": "Termina e copia il report prestazioni Stoicheia"
+    }
   },
   "search": {
     "placeholder": "Cerca nei file...",

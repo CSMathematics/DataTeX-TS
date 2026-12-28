@@ -3,6 +3,10 @@ import { listen } from "@tauri-apps/api/event";
 import { useDatabaseStore } from "../stores/databaseStore";
 import { notifications } from "@mantine/notifications";
 import { buildActiveEmbeddingConfig } from "./providerService";
+import {
+  publishIndexingStatus,
+  resetIndexingStatus,
+} from "../stores/indexingStatus";
 
 export const indexingService = {
   isIndexing: false,
@@ -17,14 +21,28 @@ export const indexingService = {
     this.isIndexing = true;
     this.stopRequested = false;
     this.progress = 0;
+    publishIndexingStatus({ isIndexing: true, progress: 0, total: 0 });
+
+    let unlisten: () => void = () => {};
 
     // Listen for progress events from Rust
-    const unlisten = await listen("indexing-progress", (event: any) => {
-      const payload = event.payload as { current: number; total: number };
-      this.progress = payload.current;
-      this.total = payload.total;
-      onProgress(this.progress, this.total);
-    });
+    try {
+      unlisten = await listen("indexing-progress", (event: any) => {
+        const payload = event.payload as { current: number; total: number };
+        this.progress = payload.current;
+        this.total = payload.total;
+        publishIndexingStatus({
+          isIndexing: true,
+          progress: payload.current,
+          total: payload.total,
+        });
+        onProgress(this.progress, this.total);
+      });
+    } catch (error) {
+      this.isIndexing = false;
+      resetIndexingStatus();
+      throw error;
+    }
 
     try {
       // 1. Fetch all relevant files
@@ -47,6 +65,11 @@ export const indexingService = {
 
       const filePaths = textFiles.map((f) => f.path);
       this.total = filePaths.length;
+      publishIndexingStatus({
+        isIndexing: true,
+        progress: 0,
+        total: this.total,
+      });
       onProgress(0, this.total);
 
       if (filePaths.length === 0) {
@@ -84,6 +107,7 @@ export const indexingService = {
     } finally {
       unlisten();
       this.isIndexing = false;
+      resetIndexingStatus();
     }
   },
 
