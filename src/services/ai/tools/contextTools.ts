@@ -12,6 +12,7 @@ import { TAURI_COMMAND_NAMES } from "../appCommandCatalog";
 import {
   AGENT_INTERNAL_COMMANDS,
   commandCategory,
+  isNavigationAppAction,
   isReadOnlyCommand,
 } from "../appCommandRisk";
 import type { AITool } from "../toolTypes";
@@ -477,9 +478,7 @@ export const contextTools: AITool[] = [
       }
       const actionArgs =
         args?.args && typeof args.args === "object" ? args.args : {};
-      const navigateLike =
-        /(?:^|:)(?:get|open|select|show)-/.test(action) ||
-        action.includes("workspace-");
+      const navigateLike = isNavigationAppAction(action);
       if (!navigateLike) {
         const approved = await requestApproval({
           tool: "invoke_app_action",

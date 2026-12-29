@@ -4,6 +4,7 @@ import { readTextFile } from "@tauri-apps/plugin-fs";
 import { useTranslation } from "react-i18next";
 import type { Resource } from "../../stores/databaseStore";
 import { nodeKinds, type DocumentNode, type NewNode, type NodeChanges } from "./documentDraft";
+import { parsePoints, pointsText } from "./points";
 
 type Kind = DocumentNode["kind"];
 export const isImage = (path: string) => /\.(png|jpe?g|pdf)$/i.test(path);
@@ -45,7 +46,9 @@ export function NodeEditor(props: Props) {
 }
 
 function NodeFields({ kind, node, selected, resources, scope, sourcePath, disabled, onCancel, onAdd, onEdit }: Props & { kind: Kind }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const [points, setPoints] = useState(() => pointsText(node?.pointHundredths, i18n.language.startsWith("el")));
+  const hundredths = kind === "exercise" && points.trim() ? parsePoints(points) : undefined;
   const section = kind === "section" || kind === "subsection";
   const space = kind === "answerSpace";
   const page = kind === "pageBreak";
@@ -71,7 +74,7 @@ function NodeFields({ kind, node, selected, resources, scope, sourcePath, disabl
   const image = kind === "figure" && imageId ? resources.find(r => r.id === imageId && isImage(r.path)) : undefined;
   const binary = !!linked && isImage(sourcePath ?? linked.path);
   const hasBody = !space && !page && !binary && !image && (!linked || override);
-  const valid = (!section || title.trim()) && (!space || (Number.isInteger(rows) && +rows >= 1 && +rows <= 60))
+  const valid = hundredths !== null && (!section || title.trim()) && (!space || (Number.isInteger(rows) && +rows >= 1 && +rows <= 60))
     && (kind !== "figure" || !imageId || image) && (!hasBody || section || latex.trim());
 
   async function loadSource() {
@@ -94,6 +97,7 @@ function NodeFields({ kind, node, selected, resources, scope, sourcePath, disabl
       showTitle: section || showTitle, newPage: !page && newPage,
       keepWithNext: !page && !space && keep,
       latex: hasBody && latex.trim() ? latex : undefined,
+      ...(kind === "exercise" ? { pointHundredths: hundredths ?? undefined } : {}),
       ...(space ? { answerStyle: style, answerRows: Number(rows) } : {}),
     };
     if (node) onEdit(changes);
@@ -106,6 +110,9 @@ function NodeFields({ kind, node, selected, resources, scope, sourcePath, disabl
     {!page && !space && <>
       <TextInput label={t("creator.nodeTitle")} value={title} required={section}
         onChange={e => setTitle(e.currentTarget.value)}/>
+      {kind === "exercise" && <TextInput label={t("exerciseMenu.points")} inputMode="decimal" value={points}
+        description={t("exerciseMenu.pointsHelp")} error={hundredths === null && t("exerciseMenu.pointsError")}
+        onChange={e => setPoints(e.currentTarget.value)}/>}
       {kind === "figure" && !node && <Select searchable clearable label={t("creator.image")} placeholder="TikZ"
         value={imageId} onChange={setImageId} nothingFoundMessage={t("common.noResults")}
         data={resources.filter(r => isImage(r.path)).map(r => ({ value: r.id, label: r.path }))}/>}

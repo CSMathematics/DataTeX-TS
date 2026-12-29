@@ -47,6 +47,17 @@ import classes from "./Header.module.css";
 
 export type HeaderWorkspacePaneId = "source" | "pdf" | "solution" | "solutionPdf";
 
+type HeaderMenuId =
+  | "file"
+  | "edit"
+  | "insert"
+  | "view"
+  | "database"
+  | "workspaces"
+  | "tools"
+  | "build"
+  | "help";
+
 export interface HeaderWorkspaceLayoutMenu {
   mode: "editor" | "solution";
   presets: { id: string; active: boolean }[];
@@ -214,6 +225,23 @@ export const HeaderContent: React.FC<HeaderProps> = ({
 }) => {
   const { t } = useTranslation();
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [openMenu, setOpenMenu] = useState<HeaderMenuId | null>(null);
+
+  const menuControlProps = (id: HeaderMenuId) => ({
+    opened: openMenu === id,
+    onChange: (opened: boolean) => {
+      setOpenMenu((current) => {
+        if (opened) return id;
+        return current === id ? null : current;
+      });
+    },
+  });
+
+  const menuHoverProps = (id: HeaderMenuId) => ({
+    onMouseEnter: () => {
+      setOpenMenu((current) => (current && current !== id ? id : current));
+    },
+  });
 
   const shortcutFor = (action: string, fallback: string) =>
     shortcuts?.[action] || fallback;
@@ -269,10 +297,11 @@ export const HeaderContent: React.FC<HeaderProps> = ({
         {creatorActive ? <Text size="sm" fw={600} data-tauri-drag-region>{t("menu.file.documentCreator", { defaultValue: "Document Creator" })}</Text> :
         <Group gap={0} visibleFrom="sm">
           {/* FILE MENU */}
-          <Menu shadow="md" width={220}>
+          <Menu {...menuControlProps("file")} shadow="md" width={220}>
             <Menu.Target>
               <Button
                 data-file-menu
+                {...menuHoverProps("file")}
                 variant="subtle"
                 color="var(--app-text-muted)"
                 size="compact-xs"
@@ -466,9 +495,10 @@ export const HeaderContent: React.FC<HeaderProps> = ({
           </Menu>
 
           {/* EDIT MENU */}
-          <Menu shadow="md" width={200}>
+          <Menu {...menuControlProps("edit")} shadow="md" width={200}>
             <Menu.Target>
               <Button
+                {...menuHoverProps("edit")}
                 variant="subtle"
                 color="var(--app-text-muted)"
                 size="compact-xs"
@@ -548,9 +578,10 @@ export const HeaderContent: React.FC<HeaderProps> = ({
           </Menu>
 
           {/* INSERT MENU */}
-          <Menu shadow="md" width={200}>
+          <Menu {...menuControlProps("insert")} shadow="md" width={200}>
             <Menu.Target>
               <Button
+                {...menuHoverProps("insert")}
                 variant="subtle"
                 color="var(--app-text-muted)"
                 size="compact-xs"
@@ -577,9 +608,10 @@ export const HeaderContent: React.FC<HeaderProps> = ({
           </Menu>
 
           {/* VIEW MENU */}
-          <Menu shadow="md" width={200}>
+          <Menu {...menuControlProps("view")} shadow="md" width={200}>
             <Menu.Target>
               <Button
+                {...menuHoverProps("view")}
                 variant="subtle"
                 color="var(--app-text-muted)"
                 size="compact-xs"
@@ -781,9 +813,10 @@ export const HeaderContent: React.FC<HeaderProps> = ({
           </Menu>
 
           {/* DATABASE MENU */}
-          <Menu shadow="md" width={260}>
+          <Menu {...menuControlProps("database")} shadow="md" width={260}>
             <Menu.Target>
               <Button
+                {...menuHoverProps("database")}
                 variant="subtle"
                 color="var(--app-text-muted)"
                 size="compact-xs"
@@ -840,10 +873,11 @@ export const HeaderContent: React.FC<HeaderProps> = ({
           </Menu>
 
           {/* WORKSPACES MENU */}
-          <Menu shadow="md" width={250}>
+          <Menu {...menuControlProps("workspaces")} shadow="md" width={250}>
             <Menu.Target>
               <Button
                 data-workspaces-menu
+                {...menuHoverProps("workspaces")}
                 variant="subtle"
                 color="var(--app-text-muted)"
                 size="compact-xs"
@@ -974,9 +1008,10 @@ export const HeaderContent: React.FC<HeaderProps> = ({
           </Menu>
 
           {/* TOOLS MENU */}
-          <Menu shadow="md" width={200}>
+          <Menu {...menuControlProps("tools")} shadow="md" width={200}>
             <Menu.Target>
               <Button
+                {...menuHoverProps("tools")}
                 variant="subtle"
                 color="var(--app-text-muted)"
                 size="compact-xs"
@@ -1037,9 +1072,10 @@ export const HeaderContent: React.FC<HeaderProps> = ({
           </Menu>
 
           {/* BUILD MENU */}
-          <Menu shadow="md" width={200}>
+          <Menu {...menuControlProps("build")} shadow="md" width={200}>
             <Menu.Target>
               <Button
+                {...menuHoverProps("build")}
                 variant="subtle"
                 color="var(--app-text-muted)"
                 size="compact-xs"
@@ -1104,9 +1140,10 @@ export const HeaderContent: React.FC<HeaderProps> = ({
           </Menu>
 
           {/* HELP MENU */}
-          <Menu shadow="md" width={220}>
+          <Menu {...menuControlProps("help")} shadow="md" width={220}>
             <Menu.Target>
               <Button
+                {...menuHoverProps("help")}
                 variant="subtle"
                 color="var(--app-text-muted)"
                 size="compact-xs"
@@ -1189,7 +1226,7 @@ export const HeaderContent: React.FC<HeaderProps> = ({
               onClick={onToggleLeftSidebar}
               data-perf-target="left-sidebar-toggle"
             >
-              <IconLayoutSidebarFilled size={16} />
+              <IconLayoutSidebarFilled size={18} />
             </ActionIcon>
           </Tooltip>
         )}
@@ -1210,7 +1247,7 @@ export const HeaderContent: React.FC<HeaderProps> = ({
               onClick={onToggleDatabasePanel}
               data-perf-target="database-panel-toggle"
             >
-              <IconDatabase size={16} />
+              <IconDatabase size={18} />
             </ActionIcon>
           </Tooltip>
         )}
@@ -1234,7 +1271,7 @@ export const HeaderContent: React.FC<HeaderProps> = ({
                 icon={
                   databasePanelPosition === "bottom" ? faColumns : faTableList
                 }
-                style={{ width: 14, height: 14 }}
+                style={{ width: 16, height: 16 }}
               />
             </ActionIcon>
           </Tooltip>
@@ -1259,9 +1296,9 @@ export const HeaderContent: React.FC<HeaderProps> = ({
               } as Record<string, string>)}
             >
               {showRightSidebar ? (
-                <IconLayoutSidebarRightCollapseFilled size={16} />
+                <IconLayoutSidebarRightCollapseFilled size={18} />
               ) : (
-                <IconLayoutSidebarRightExpandFilled size={16} />
+                <IconLayoutSidebarRightExpandFilled size={18} />
               )}
             </ActionIcon>
           </Tooltip>
@@ -1272,7 +1309,7 @@ export const HeaderContent: React.FC<HeaderProps> = ({
           <Tooltip label={t("header.aiAssistant")}>
             <ActionIcon
               variant="subtle"
-              size="sm"
+              size="24"
               color="var(--app-accent-color)" // Distinct color for AI
               onClick={onToggleAI}
             >

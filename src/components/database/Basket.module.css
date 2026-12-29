@@ -354,3 +354,20 @@
     transition: none;
   }
 }
+
+.hints { margin: 0 10px 10px; padding-top: 8px; border-top: 1px solid var(--mantine-color-default-border); }
+.hintsPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 10px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--mantine-color-body);
+  overflow-wrap: anywhere;
+}
+.hintLevel { min-width: 0; padding-bottom: 8px; border-bottom: 1px solid var(--mantine-color-default-border); }
+.hintText { font-size: var(--mantine-font-size-sm); line-height: 1.55; min-width: 0; overflow-x: auto; }
+.hintText p { margin: 4px 0; }
+.hintText :global(.katex-display) { overflow-x: auto; overflow-y: hidden; padding-block: 2px; }

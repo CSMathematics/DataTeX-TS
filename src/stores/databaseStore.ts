@@ -5,6 +5,7 @@ import { useSettingsStore } from "./settingsStore";
 import { useFavoriteResourceStore } from "./favoriteResourceStore";
 import { markPerf } from "../services/perfMarks";
 import type { SolutionLink } from "../components/database/solutionLinks";
+import type { ExerciseProfile } from "../types/exerciseProfile";
 
 // Sentinel returned by `import_file_cmd` when the file already lives inside the
 // target collection, followed by the collection name.
@@ -24,9 +25,8 @@ export interface Collection {
   created_at?: string;
 }
 
-export interface LatexFileMetadata {
+export interface LatexFileMetadata extends ExerciseProfile {
   description?: string;
-  difficulty?: number; // 1-5
   field?: string;
   chapters?: string[];
   sections?: string[];
@@ -634,8 +634,16 @@ export const useDatabaseStore = create<DatabaseState>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       await invoke("import_file_cmd", { path, collectionName: collection });
-      // Refresh to show new file
-      await get().fetchResourcesForLoadedCollections();
+      // Refresh to show the new file. A collection that is not loaded in the
+      // workspace yet must be added to the loaded set first; otherwise the new
+      // resource stays invisible and the editor toolbar keeps offering "Add".
+      invalidateResourcesCache();
+      const { loadedCollections } = get();
+      if (loadedCollections.includes(collection)) {
+        await get().fetchResourcesForLoadedCollections();
+      } else {
+        await get().setLoadedCollections([...loadedCollections, collection]);
+      }
       set({ isLoading: false });
     } catch (err: any) {
       const message = err instanceof Error ? err.message : String(err);
@@ -771,8 +779,9 @@ export const useDatabaseStore = create<DatabaseState>((set, get) => ({
         value: newCollection,
       });
 
+      invalidateResourcesCache();
       // Update local state
-      const { resources, allLoadedResources } = get();
+      const { resources, allLoadedResources, loadedCollections } = get();
       const update = (r: Resource) =>
         r.id === id ? { ...r, collection: newCollection } : r;
 
@@ -781,8 +790,16 @@ export const useDatabaseStore = create<DatabaseState>((set, get) => ({
         allLoadedResources: allLoadedResources.map(update),
         isLoading: false,
       });
+
+      // Load the destination collection so the moved file is visible there
+      // without a manual refresh.
+      if (!loadedCollections.includes(newCollection)) {
+        await get().setLoadedCollections([...loadedCollections, newCollection]);
+      }
     } catch (err: any) {
-      set({ error: err.toString(), isLoading: false });
+      const message = err instanceof Error ? err.message : String(err);
+      set({ error: message, isLoading: false });
+      throw new Error(message);
     }
   },
 

@@ -35,6 +35,7 @@ import {
 import { useDatabaseStore } from "../../stores/databaseStore";
 import { useProjectStore } from "../../stores/projectStore";
 import { resetAIAssetsStoreForTests } from "../../stores/aiAssetsStore";
+import { useAIApprovalStore } from "../../stores/aiApprovalStore";
 
 const resources = [
   {
@@ -125,6 +126,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   resetAIAssetsStoreForTests();
+  useAIApprovalStore.getState().cancelAll();
+  useAIApprovalStore.getState().clearResolved();
 });
 
 describe("ChatPanel context attachments", () => {
@@ -202,5 +205,72 @@ describe("ChatPanel context attachments", () => {
       kind: "skill",
       id: "table-builder",
     });
+  });
+
+  it("renders pending tool approvals inline in the conversation and resolves them", async () => {
+    useAIStore.setState({
+      conversations: [
+        {
+          id: "conv-ui",
+          title: "Approvals",
+          messages: [{ role: "user", content: "Edit the file" }],
+          permissionMode: "ask",
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+      activeConversationId: "conv-ui",
+    });
+    renderWithProviders(<ChatPanel onInsertCode={vi.fn()} />);
+
+    const pending = useAIApprovalStore.getState().requestApproval({
+      tool: "propose_file_change",
+      title: "Approve file edit",
+      summary: "Edit notes.tex",
+      conversationId: "conv-ui",
+    });
+
+    expect(await screen.findByText("Approve file edit")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /^approve$/i }));
+    await expect(pending).resolves.toBe(true);
+    expect(
+      await screen.findByText("Approved: Approve file edit"),
+    ).toBeInTheDocument();
+  });
+
+  it("changes the conversation permission mode from the composer picker", async () => {
+    useAIStore.setState({
+      conversations: [
+        {
+          id: "conv-mode",
+          title: "Mode",
+          messages: [{ role: "user", content: "Plan this" }],
+          permissionMode: "ask",
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+      activeConversationId: "conv-mode",
+    });
+    renderWithProviders(<ChatPanel onInsertCode={vi.fn()} />);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /permissions: ask/i }),
+    );
+    const listbox = await screen.findByRole("listbox", {
+      name: /permissions/i,
+    });
+    fireEvent.click(listbox.querySelector('[data-mode="plan"]')!);
+
+    expect(
+      useAIStore
+        .getState()
+        .conversations.find((c) => c.id === "conv-mode")?.permissionMode,
+    ).toBe("plan");
+    expect(
+      await screen.findByText(/plan mode is read-only/i),
+    ).toBeInTheDocument();
   });
 });

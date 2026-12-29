@@ -23,8 +23,6 @@ export default function DraftHost({ request, guard, onExpand, onClose, onCreated
   return <DraftsModal {...target} scope={request.scope} guard={guard} changed={changed}
     workspace={request.mode === "workspace"} selection={request.selection} onExpand={onExpand}
     resources={changed ? [] : resources} items={changed ? [] : items} collections={changed ? [] : collections}
-    onClose={onClose} onCreated={path => {
-      void useDatabaseStore.getState().fetchResourcesForLoadedCollections();
-      onCreated?.(path);
-    }}/>;
+    onClose={onClose} onCreated={onCreated}
+    onRegistered={() => void useDatabaseStore.getState().fetchResourcesForLoadedCollections()}/>;
 }

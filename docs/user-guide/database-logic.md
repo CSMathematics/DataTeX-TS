@@ -39,6 +39,18 @@ You don't "save to a folder". You "tag" a file with a Collection.
 - When creating a new file, the current active Collection is automatically assigned.
 - You can move files between Collections by dragging and dropping in the Sidebar.
 
+## Exercise profiles
+
+Select an exercise in the database or open its registered `.tex` file in the editor. In the right panel, open **Metadata → Exercise profile**. All fields are optional.
+
+- Set difficulty from 1 to 5, a whole number of minutes and suggested points. Both `2.5` and `2,5` work. An empty field means unknown. Zero is a saved value.
+- Choose a cognitive level (Bloom), a question format and **Yes** or **No** for assessment suitability. Clear a selection to leave it unspecified.
+- Write one learning objective or required concept per line. Each list accepts up to 100 distinct entries, up to 500 characters each. Use the existing chapter, section, exercise type and tag selectors for classification.
+
+Choose **Save Metadata**. The database and editor share the resource profile. Saving leaves the `.tex` source untouched. For a standalone `.dtex`, changes belong to that file. If another window changed the profile, copy your edits and reopen the exercise before saving again.
+
+Cards and Reading show difficulty, time and suggested points. Quick preview and comparison show more detail. In Document Creator, check **Properties → Source profile** in Library or Structure. Use **Document → Check sources** to refresh linked exercises. Suggestions belong to the source, so changing them leaves draft revisions and printed content unchanged.
+
 ## Reading and choosing exercises
 
 Switch between **Table**, **Cards** and **Reading** to browse the same filtered results. Cards show the first page. Reading displays consecutive pages and lets you expand solutions. Use **Full page** if automatic margin trimming hides part of a diagram or footer.
@@ -48,6 +60,17 @@ Focus a table row or card and press **Space** for Quick preview. Use **↑ / ↓
 Choose **Compare exercises** in Quick preview or Organize. Use the **A** and **B** menus to change either exercise without changing the basket. The preview arrows browse B while A stays in place. In a narrow window, press **A** or **B** to switch views. In a wide window, you can link zoom and scrolling.
 
 To substitute an exercise in Quick preview, choose a basket item for A and an exercise outside the basket for B. **Replace A with B** keeps A's position. Use **Undo** to revert the last basket change.
+
+### Exercise actions
+
+Open **…** on a `.tex` row, a card, or an exercise in **Structure** or **Library**. You can also right-click the row or card header, or press **Shift+F10** on the focused row or card. Only available actions appear. A plain `.tex` file works without an exercise profile.
+
+- **Add to basket** keeps the existing order. For **Replace in basket**, start from an item in the basket and choose its replacement, or start from a new file and choose the position to replace. Preview the PDF or LaTeX before confirming. **Undo** restores the previous basket.
+- **Similar exercises** lists candidates from loaded collections. The menu shows which fields match, such as concepts, goals, tags, chapters or words in the title. More matching fields come first. Check the content and difficulty yourself. In the database, candidates already in the basket are excluded.
+- **Solutions and answers**, **Hints** and **Mistake library** open the available teaching material. In Reading, the hints action takes you to the controls under the exercise. In Structure, edits apply to that occurrence in the draft.
+- **Check LaTeX file** runs a static check of the saved source and its dependencies. It does not create a draft or compile the file. **File history** lets you read a saved version without changing the source.
+
+Grading rubric and variant actions appear only once those features are available. A plain `.tex` file works with the other actions without a profile. Similarity uses matching metadata, tags and title words, not mathematical equivalence; review the content yourself.
 
 ## Inserting the basket
 
@@ -67,17 +90,86 @@ The current selection and named sets are local to the database path. Legacy sets
 
 In builds with `VITE_DOCUMENT_CREATOR=1`, choose **File → Document Creator**. Enter a title and start a blank draft, use the basket, or open a recent draft. To start from an existing draft while keeping the original unchanged, open it and choose **History and copies → Duplicate**.
 
-The database has three shortcuts:
+The database has these shortcuts:
 
 - **Document Creator** on the basket bar opens the same workspace. **From basket** uses the basket order and leaves the basket intact.
 - In the table, select rows with Ctrl/Cmd or Shift. **Document Creator · From selected .tex files** uses only visible selected `.tex` rows in table order. Check the count before creating the draft.
+- For one file, use **… → Document Creator**. Choose **From selected .tex files** to start with that file and keep your basket intact.
 - **Drafts** opens the quick dialog. Use **Document Creator** inside an open draft to continue in the workspace with the same undo history.
 
 In **Structure**, choose an occurrence or use the up and down arrow keys. **Library** searches `.tex` files in loaded collections. Preview a file first, then choose **Add** to append it. **Properties** lets you exclude an occurrence from composition, duplicate it or remove it. Excluding a parent also excludes its children.
 
-**Exercise** shows the source PDF when available. **LaTeX** shows the saved source. A local recovery copy displays as text. Use **Full-width reading** to hide both side panels. In a narrow window, the side buttons switch between the preview, the list and properties.
+**Exercise PDF** shows the source PDF when available. **LaTeX** shows the saved source. A local recovery copy displays as text. Use **Full-width reading** to hide both side panels. In a narrow window, the side buttons switch between the preview, the list and properties.
 
-Choose **Document → Check composition** for diagnostics and the extracted bodies in order. Select a diagnostic to return to the occurrence. **Export** opens the same Document tab with the destination options. The full document PDF is not available yet.
+Choose **Document → Check composition** for diagnostics and the extracted bodies in order. Select a diagnostic to return to the occurrence. **Export** opens the same Document tab with the destination options.
+
+In **Structure**, open **… → Edit item** to set **Points in this draft**. Use a comma or period and up to two decimal places. Leave the field blank for an unassigned value. Zero is an explicit value. Two drafts can use the same exercise with different points and solutions. The points stay in the draft and do not print.
+
+**Replace** keeps the position, layout, points and child items. It removes the previous occurrence’s local text, questions, answers, hints and mistakes. Review any child content that refers to the previous exercise. **Undo** restores the entire change. From the same menu, **Check composition** checks the whole document, and **Draft history** opens its saved revisions.
+
+### Splitting an exercise into subquestions
+
+An exercise starts as a single question. To use only some of its parts, select the exercise in **Structure** and open **Properties → Subquestions**. The editor shows the LaTeX body, using the local text when the occurrence has an override.
+
+1. Select the opening text and choose **Shared prompt**. For an `enumerate` list, include `\begin{enumerate}` in the prompt. Select the final `\end{enumerate}` and choose **Shared closing**. Both shared sections are optional and appear once.
+2. Place the cursor before the next `\item` and choose **Split**, or select a complete item and split at both edges. Each split acts within one question. Select a question in the list to highlight its source. Use **Merge with next** to rejoin adjacent parts in their original order with matching inclusion settings.
+3. Use the checkboxes to include questions and the arrows to change their order. Keep at least one selected. Under **Prerequisites**, select earlier questions that a question needs. An included question requires all its prerequisites to be included and come first. Remove related dependencies before splitting or merging.
+4. Choose **Save**, then check **Document PDF**. Make sure LaTeX groups and environments still balance. The source PDF and LaTeX tabs continue to show the original exercise or local text. One **Undo** reverses the saved changes.
+
+These settings apply to this occurrence only. **Single question → Remove split** restores the whole exercise after saving. If the body changes, composition stops. Reopen **Subquestions**, select each excerpt in source order, including omitted ones, and choose **Assign selection** each time. Check the shared text, order and prerequisites before **Confirm and save**. If the number of questions changed, you can start over with **Single question**.
+
+### Choosing solutions and answers
+
+Select an exercise or theorem in **Structure** and open **Properties → Solutions and answers**. The first time you open the dialog for an unchanged, unsplit exercise, DataTeX preselects its preferred final solution or proof if there is exactly one available. Review it before saving. To keep the exercise without answers, clear the selection and save.
+
+1. Select one or more final solutions or proofs. For a local prompt or an uncertain match, search **Solutions from exercise** for another source in a loaded collection. Check the saved LaTeX before linking. Draft, archived, missing and empty files are unavailable. Linked answers must be UTF-8 `.tex` files up to 256 KiB.
+2. Use **Add short answer** for a response written directly in the draft. For a split exercise, choose the entire exercise or a specific subquestion under **Applies to**.
+3. Optionally enter the method, duration, grade level, solution length and prerequisites. A blank duration means unknown. To set reusable defaults, edit **Metadata** in the solution editor. The Creator copies these values when you select a method.
+4. **Save** applies the choices to this occurrence in one undoable edit. **Cancel** discards your changes. The original files and library preferences stay unchanged.
+
+**Document → Check sources** checks the prompt and saved answer files. Opening a draft also runs this check. If **Review answers** appears, reopen the dialog. After a prompt or subquestion edit, check each assignment and confirm. If an answer changed, compare **Previous version** with the current text before choosing **Use new version**. Remove or replace unavailable links.
+
+Answers selected here stay in the local draft and its revision history. Document previews, insertions and exports omit them. An answer typed directly in the public LaTeX or added as a separate document node remains part of that document.
+
+### Using hints in Reading and Creator
+
+In **Reading** mode, open **Hints** on an exercise. Hints appear one level at a time: **Idea**, **Tool**, then **First step**. Use **Show …** to reveal the next level and **Hide hints** to start over. Hints are optional; nothing is revealed automatically.
+
+To write or change reusable hints, choose **Edit hints** in Reading. Fill the levels in order and save. A later level requires the previous level. Each level is plain text or Markdown with LaTeX math and is limited to 2,000 characters. Saving keeps a revision of the exercise prompt. If the source `.tex` changes later, Reading hides the old hints until you review and save the editor again. A conflict message means the prompt or hints changed elsewhere; reload and compare before saving. **Remove hints** clears the library entry without modifying the exercise file.
+
+In the Creator, select an exercise and open **Properties → Hints**. You can write hints for the entire exercise and, for split exercises, each included subquestion. **Import from library** copies the current saved library hints for the whole exercise into this occurrence. It is disabled if the library hints belong to an older prompt revision. Imported hints stay in the draft and do not update when the library changes. Use **Review and save** when the prompt or subquestions changed. Clearing all fields removes hints from the occurrence.
+
+Configure printable help in **Document settings → Hints and help** for worksheets and notes:
+
+- **Guided worksheet** prints ready hints after each exercise, with a label for each subquestion where assigned.
+- **Separate booklet** collects only exercises with ready hints. It uses the document title block, preamble and page settings, prints an exercise heading and its hint levels, and omits the exercise prompt text.
+- Choose Greek or English for generated hint labels and headings. **Deduct points when help is used** prints the deduction rule in the instructions and applies it once per exercise. Leave it unchecked for no point deduction.
+
+Exams never include hints. Switching a draft to **Exam paper** hides the hint controls and clears the printable hint policy on save. Existing draft hints remain stored for later editing but are omitted from composition. A changed prompt or subquestion edit marks hints for review; composition with a hint policy reports a `hints` diagnostic until you confirm them in **Properties → Hints**. A booklet with no ready hints reports `noHints`. Saving the draft and printing without a hint policy remain available. Hints are LaTeX input: check the resulting PDF for formatting and balanced environments. Reusable library hints are stored separately from solution content and are never copied into the exercise `.tex`.
+
+### Building activities from common mistakes
+
+In **Reading**, open **Mistake library** on a `.tex` exercise. Choose **New mistake** and select **Conceptual**, **Procedural** or **Notation**. Enter the incorrect example, correct approach and explanation in LaTeX. For example, for `$x+1=2$`, use `$x=3$`, `$x=2-1=1$` and “Subtract one from both sides.” Link the entry to a concept and a grading criterion by name or code. The concept field suggests concepts from the exercise profile. Search by concept, criterion, type or incorrect example.
+
+Choose **I reviewed this entry** once you have checked the mathematics and wording. Editing an entry clears its approval. **Save to library** saves all entries, including proposals. **Delete** takes effect on save. The exercise file stays unchanged. Each exercise can hold 32 entries. The concept and criterion allow 500 characters each; the other text fields allow 2,000 each. If someone else saves first, copy your edits before reopening the library.
+
+In **Creator → Properties → Mistake library**, choose **Copy** beside a library entry or add one directly to this occurrence. The draft keeps an independent copy. **Do not print** is the default. Choose one activity per occurrence, select reviewed entries and choose Greek or English headings. For split exercises, review imported entries again and optionally link the activity to an included question. The activity follows the exercise and shows the question number in print order.
+
+- **Find the mistake** prints only the selected incorrect examples.
+- **Revision sheet** includes the errors, corrections and explanations. Exam papers omit this activity. Switching back to a worksheet restores it.
+- **Multiple choice** suggests reviewed errors as distractors. Select the ones to use, enter the correct option and choose its position. The printed list has no answer mark. DataTeX rejects duplicate text after trimming spaces. Check that the options are mathematically distinct and exactly one is correct.
+
+**Save to draft** applies the changes as one undoable edit. The concept and criterion stay private. Hint booklets omit all three activities. Check the document PDF before distribution.
+
+If the prompt changes, **Review mistakes** appears on opening the draft or checking sources. Review each selected entry again, or choose **Do not print**. A stale printable activity blocks composition. Removing or excluding its target clears the activity and preserves the entries. To update the reusable library after a source change, review it in Reading. Existing draft copies remain independent.
+
+### Previewing the document
+
+Select **Document PDF**, choose the destination and press **Refresh PDF**. The destination also applies to **Export**. For a standalone document or a multi-file export, DataTeX compiles the saved draft with private copies of its dependencies. For **Active document**, place the cursor or selection in the document body before opening the Creator. The preview applies both preamble and body edits to a temporary copy of the current editor text, including unsaved edits. The original, its undo history and the database remain unchanged. Other linked sources use their saved contents.
+
+Approve compilation only for trusted documents and dependencies. LaTeX runs with shell escape disabled. TeX and bibliography tools can still read local files. **Auto-refresh** asks for permission to compile subsequent edits to the same sources. It waits 850 ms after a saved revision while **Document PDF** is visible. New source paths require approval again. Press **Cancel** to stop a build and turn off automatic updates.
+
+**Outdated PDF** identifies the last successful revision after an edit or a failed build. For external changes, return to the preview and refresh it before exporting. Expand **Compilation log** for details. When DataTeX can identify the item that caused the first error, use **Go to** to select that occurrence in **Structure**. Errors in shared setup or external tools may have no associated item. Closing the draft releases the temporary PDF.
 
 ### Building a document
 
@@ -121,10 +213,13 @@ This check reads files without running TeX, writing files or resolving conflicts
 
 ### Using a saved draft
 
-Open **Drafts**, open or create a draft, then choose **Destination**. All three actions use the visible items in draft order. They check the current revision and saved sources again. Review warnings before continuing. Missing inputs, cycles and incompatible package options must be resolved first.
+Choose **Export** in the workspace or **Destination** in the quick dialog. All four actions use the visible items in draft order. They check the current revision and saved sources again. Review warnings before continuing. Resolve missing inputs, cycles and incompatible package options first.
 
 - **Active document:** Place a single cursor or selection inside the destination's `document` environment before opening Drafts. The target needs an embedded `\documentclass`. Review any proposed preamble changes and confirm replacement of selected text. One **Ctrl+Z** reverses both edits. The editor stays unsaved and the basket stays intact.
 - **New standalone document (.tex):** Choose a collection and a new file. The document includes the preamble and the text of the exercises. Images and bibliography files remain linked relative to the chosen file. Keep those dependencies in place.
+- **PDF file:** Choose a new filename and approve compilation only if you trust the sources. DataTeX builds a fresh PDF, checks it with PDFium and saves it without adding it to a collection. The draft stays open. Use **Open PDF** to read the saved file in DataTeX. During compilation, **Cancel** stops the job. Expand **Compilation log** to investigate errors.
 - **Export multiple files:** Choose a collection, enter a new folder name, then select its parent directory. Compile `main.tex` from the new folder. `parts/` contains one numbered fragment per occurrence, including the extracted bodies of full documents. `assets/` holds referenced images and bibliographies when present. Move the entire folder together.
 
-Only the main document is registered in the selected collection. Existing files and folders are protected. The export does not run TeX. Check the result using the required engine, fonts, packages and bibliography tools. Review the files for private material and redistribution rights before sharing. Dynamic paths and complex local packages may require manual preparation.
+Both editable exports run without compiling TeX. Only the main `.tex` is registered in the selected collection. Clear **Open the main file in the editor after export** to stay in the draft. Choose a new name each time: existing files and folders are protected. If registration fails, DataTeX rolls back the new output.
+
+Before sharing, review the content for private material and check the licences for exercises, images, local packages and font embedding. DataTeX asks for confirmation for PDF and multi-file exports. It cannot determine these rights automatically. Source packages exclude font files. The recipient needs the relevant fonts, TeX packages, engine and bibliography tools. Dynamic paths and complex local packages may require manual preparation.

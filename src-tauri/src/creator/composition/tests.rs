@@ -1,6 +1,20 @@
 use super::*;
 use crate::database::manager::DatabaseManager;
 
+#[tokio::test]
+async fn exercise_check_reads_registered_source_and_reports_missing_dependencies() {
+    let (pool, _dir, path) = hints::tests::database().await;
+    let check = || check_resource(&pool, "q", "xelatex", "builtin:article");
+    let ok = check().await.unwrap();
+    assert!(!ok.blocked);
+    assert_eq!(ok.parts[0].body, "Q\nA");
+    std::fs::write(&path, r"\input{absent}").unwrap();
+    let issue = check().await.unwrap();
+    assert!(issue.blocked);
+    assert_eq!(issue.diagnostics[0].origin.node_id, "q");
+    assert_eq!(std::fs::read_to_string(path).unwrap(), r"\input{absent}");
+}
+
 fn draft(nodes: Value) -> Value {
     json!({"schemaVersion":1,"revision":7,"engine":"auto","preamble":"auto","root":nodes})
 }
@@ -31,6 +45,236 @@ fn issues(plan: &Composition) -> Vec<(&str, &str, usize)> {
         .iter()
         .map(|d| (d.code, d.origin.node_id.as_str(), d.origin.line))
         .collect()
+}
+
+#[test]
+fn hints_require_review_and_never_emit_without_an_explicit_policy() {
+    let text = "Λύσε την εξίσωση";
+    let mut node = local("q", text);
+    node["kind"] = json!("exercise");
+    node["title"] = json!("Άσκηση");
+    node["numbered"] = json!(true);
+    node["hints"] = json!({"fingerprint":hash_content(text), "groups":[
+        {"origin":"manual", "levels":["Σκέψου το θεώρημα", "Χρησιμοποίησε τον τύπο"]}
+    ]});
+    let plain = analyze(
+        &draft(json!([node.clone()])),
+        &HashMap::new(),
+        "xelatex",
+        "auto",
+    )
+    .unwrap();
+    assert!(!plain.blocked && plain.diagnostics.is_empty());
+    assert_eq!(plain.parts[0].body, text);
+
+    let stale = json!({"fingerprint":"0".repeat(64), "groups":node["hints"]["groups"].clone()});
+    node["hints"] = stale;
+    let ignored = analyze(
+        &draft(json!([node.clone()])),
+        &HashMap::new(),
+        "xelatex",
+        "auto",
+    )
+    .unwrap();
+    assert!(!ignored.blocked && ignored.diagnostics.is_empty());
+
+    let exam = json!({"engine":"xelatex","preamble":"auto","revision":7,"type":"exam","template":"exam","root":[node]});
+    assert!(hints::output(&exam).unwrap().is_none());
+    assert!(analyze(&exam, &HashMap::new(), "xelatex", "auto")
+        .unwrap()
+        .diagnostics
+        .is_empty());
+    let invalid = json!({"engine":"xelatex","preamble":"auto","revision":7,"type":"exam","template":"exam",
+        "hintOutput":{"mode":"guided","layout":"exam","language":"el"},"root":[]});
+    assert!(hints::output(&invalid).is_err());
+}
+
+#[test]
+fn guided_and_booklet_hints_obey_policy_targets_and_deduction_rules() {
+    let text = "Prompt\nA\nB\nC";
+    let parts = json!({"fingerprint":hash_content(text), "parts":[
+        {"partId":"a","start":7,"end":9,"included":true,"requires":[]},
+        {"partId":"b","start":9,"end":11,"included":false,"requires":[]},
+        {"partId":"c","start":11,"end":12,"included":true,"requires":[]}
+    ]});
+    let node = json!({"nodeId":"q","kind":"exercise","title":"Δίωνυμ","numbered":true,"visible":true,
+    "latex":text, "questions":parts,
+    "hints":{"fingerprint":hash_content(text),"groups":[
+        {"origin":"manual","levels":["Ρίζα","Θεώρημα","Ας ξεκινήσουμε"]},
+        {"partId":"c","origin":"library","levels":["Στο τρίτο","Εργαλείο"]}
+    ]}});
+    let guided = json!({"engine":"xelatex","preamble":"auto","revision":7,"type":"worksheet","template":"worksheet",
+        "hintOutput":{"mode":"guided","layout":"worksheet","language":"el","deduction":250},"root":[node.clone()]});
+    let plan = analyze(&guided, &HashMap::new(), "xelatex", "auto").unwrap();
+    assert!(!plan.blocked, "{:?}", issues(&plan));
+    assert!(plan.diagnostics.is_empty());
+    assert!(plan.parts[0].prefix.contains("αφαιρούνται 2,50 μονάδες"));
+    assert!(plan.parts[0].body.contains("Ρίζα"));
+    assert!(plan.parts[0].body.contains("Στο τρίτο"));
+    assert!(plan.parts[0].body.contains("Ερώτημα 2"));
+    assert!(plan.parts[0].body.contains("Εργαλείο"));
+    assert_eq!(plan.parts[0].body.matches("Στο τρίτο").count(), 1);
+
+    let booklet = json!({"engine":"xelatex","preamble":"auto","revision":7,"type":"worksheet","template":"worksheet",
+    "hintOutput":{"mode":"booklet","layout":"worksheet","language":"en"},"root":[
+        node,
+        {"nodeId":"plain","kind":"exercise","visible":true,"latex":"PRIVATE PROMPT"}
+    ]});
+    let plan = analyze(&booklet, &HashMap::new(), "xelatex", "auto").unwrap();
+    assert!(!plan.blocked, "{:?}", issues(&plan));
+    assert!(plan.diagnostics.is_empty());
+    assert_eq!(plan.parts.len(), 1);
+    assert!(plan.parts[0].prefix.contains("Hint booklet"));
+    assert!(plan.parts[0].prefix.contains("1. Δίωνυμ"));
+    assert!(!plan.parts[0].prefix.contains("deduct"));
+    assert!(plan.parts[0].body.contains("Question 2"));
+    assert!(!plan.parts[0].body.contains("PRIVATE PROMPT"));
+    assert!(!plan.parts[0].body.contains("Prompt"));
+    assert!(
+        plan.parts[0].body.contains("First step") || plan.parts[0].body.contains("Ας ξεκινήσουμε")
+    );
+
+    let no_hints = json!({"engine":"xelatex","preamble":"auto","revision":7,"type":"worksheet","template":"worksheet",
+    "hintOutput":{"mode":"booklet","layout":"worksheet","language":"en"},"root":[
+        {"nodeId":"plain","kind":"exercise","visible":true,"latex":"No hints"}
+    ]});
+    let empty = analyze(&no_hints, &HashMap::new(), "xelatex", "auto").unwrap();
+    assert!(empty.blocked);
+    assert_eq!(empty.diagnostics[0].code, "noHints");
+
+    let mut stale = guided.clone();
+    stale["root"][0]["hints"]["fingerprint"] = json!("f".repeat(64));
+    let blocked = analyze(&stale, &HashMap::new(), "xelatex", "auto").unwrap();
+    assert!(blocked.blocked);
+    assert_eq!(issues(&blocked), [("hints", "q", 1)]);
+    stale["root"][0]["hints"]["fingerprint"] = json!(hash_content(text));
+    stale["root"][0]["hints"]["review"] = json!(true);
+    assert!(
+        analyze(&stale, &HashMap::new(), "xelatex", "auto")
+            .unwrap()
+            .blocked
+    );
+}
+
+#[test]
+fn hint_validation_checks_targets_levels_and_kinds() {
+    let node = json!({"nodeId":"q","kind":"exercise","title":"A","numbered":true,"visible":true,
+    "latex":"AB", "questions":{"fingerprint":hash_content("AB"),"parts":[
+        {"partId":"a","start":0,"end":1,"included":true,"requires":[]},
+        {"partId":"b","start":1,"end":2,"included":true,"requires":[]}
+    ]},
+    "hints":{"fingerprint":hash_content("AB"),"groups":[
+        {"origin":"manual","levels":["Ιδέα"]},
+        {"partId":"a","origin":"library","levels":["Α","Β","Γ"]}
+    ]}});
+    assert!(hints::validate(&node).is_ok());
+    for mutate in [
+        json!({"kind":"theorem"}),
+        json!({"hints":{"fingerprint":hash_content("AB"),"groups":[{"partId":"missing","origin":"manual","levels":["A"]}]}}),
+        json!({"hints":{"fingerprint":hash_content("AB"),"groups":[{"origin":"manual","levels":["A"]},{"origin":"manual","levels":["B"]}]}}),
+        json!({"hints":{"fingerprint":hash_content("AB"),"groups":[{"origin":"manual","levels":["A",""]}]}}),
+        json!({"hints":{"fingerprint":hash_content("AB"),"groups":[{"origin":"ai","levels":["A"]}]}}),
+        json!({"hints":{"fingerprint":hash_content("AB"),"groups":[]}}),
+    ] {
+        let mut bad = node.clone();
+        for (key, value) in mutate.as_object().unwrap() {
+            bad[key] = value.clone();
+        }
+        assert!(hints::validate(&bad).is_err(), "accepted {mutate}");
+    }
+}
+
+#[test]
+fn private_answers_never_enter_public_composition() {
+    let mut node = local("question", "Public");
+    node["kind"] = json!("exercise");
+    node["answers"] = json!({"review":true,"methods":[
+        {"kind":"short","text":"Private\\input{not-found}"},
+        {"kind":"proof","id":"Private","solutionMethod":"Private"}
+    ]});
+    let plan = analyze(&draft(json!([node])), &HashMap::new(), "xelatex", "auto").unwrap();
+    assert!(!plan.blocked);
+    assert_eq!(plan.parts[0].body, "Public");
+    assert!(plan.dependencies.is_empty());
+    assert!(!serde_json::to_string(&plan).unwrap().contains("Private"));
+}
+
+#[test]
+fn question_parts_follow_body_offsets_and_guard_dependencies() {
+    let text = "\\documentclass{article}\r\n\\begin{document}Λ😀\r\nΑ\nΒ\nΓ\nΩ\\end{document}";
+    let source = questions::source(Some(text.into()), None).unwrap();
+    assert_eq!(source["body"], "Λ😀\nΑ\nΒ\nΓ\nΩ");
+    let mut q = json!({"fingerprint":source["fingerprint"], "parts":[
+        {"partId":"a","start":4,"end":6,"included":true,"requires":[]},
+        {"partId":"b","start":6,"end":8,"included":true,"requires":["a"]},
+        {"partId":"c","start":8,"end":10,"included":true,"requires":[]}
+    ]});
+    let valid = |q: &Value| questions::validate(q, &mut HashSet::new()).is_ok();
+    assert!(valid(&q));
+    let body = "Λ😀\r\nΑ\nΒ\nΓ\nΩ";
+    assert_eq!(questions::arrange(body, &q).unwrap(), body);
+    q["parts"][0]["included"] = json!(false);
+    assert!(!valid(&q));
+    q["parts"][0]["included"] = json!(true);
+    q["parts"].as_array_mut().unwrap().swap(0, 1);
+    assert!(!valid(&q));
+    q["parts"].as_array_mut().unwrap().swap(0, 2);
+    assert!(valid(&q));
+    assert_eq!(questions::arrange(body, &q).unwrap(), "Λ😀\nΓ\nΑ\nΒ\nΩ");
+    for (key, bad) in [
+        ("partId", json!("a")),
+        ("start", json!(7)),
+        ("start", json!(9)),
+        ("end", json!(8)),
+        ("requires", json!(["missing"])),
+    ] {
+        let mut copy = q.clone();
+        copy["parts"][0][key] = bad;
+        assert!(!valid(&copy));
+    }
+    q["parts"][1]["start"] = json!(2);
+    assert!(questions::arrange(body, &q).is_none());
+}
+
+#[test]
+fn question_parts_filter_before_analysis_and_block_stale_mappings() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("θέμα.tex");
+    let text = "Κ\nΑ\n\\input{missing}\nΩ";
+    fs::write(&path, text).unwrap();
+    let source = questions::source(None, Some(path.display().to_string())).unwrap();
+    let mut node = linked("n", "q");
+    node["kind"] = json!("exercise");
+    node["questions"] = json!({"fingerprint":source["fingerprint"],"parts":[
+        {"partId":"a","start":2,"end":4,"included":true,"requires":[]},
+        {"partId":"b","start":4,"end":20,"included":false,"requires":[]}
+    ]});
+    let library = HashMap::from([("q".into(), resource(&path))]);
+    let compose = |n: &Value| {
+        analyze(
+            &draft(json!([n, local("ok", "OK")])),
+            &library,
+            "xelatex",
+            "auto",
+        )
+        .unwrap()
+    };
+    let plan = compose(&node);
+    assert!(!plan.blocked, "{:?}", issues(&plan));
+    assert_eq!(plan.parts[0].body, "Κ\nΑ\nΩ");
+    assert!(plan.dependencies.is_empty());
+    fs::write(&path, text.replace('Α', "Β")).unwrap();
+    let stale = compose(&node);
+    assert!(stale.blocked);
+    assert_eq!(issues(&stale), [("questions", "n", 1)]);
+    assert_eq!(stale.parts.len(), 1);
+    node["latex"] = json!(text);
+    assert_eq!(compose(&node).parts[0].body, "Κ\nΑ\nΩ");
+    node["latex"] = json!("changed");
+    assert!(compose(&node).blocked);
+    node["visible"] = json!(false);
+    assert!(!compose(&node).blocked);
+    assert_eq!(fs::read_to_string(path).unwrap(), text.replace('Α', "Β"));
 }
 
 #[test]
@@ -161,6 +405,7 @@ fn resolves_forward_references_in_order_and_reports_the_conflicting_occurrence()
             ("reference", "b", 6)
         ]
     );
+    assert_eq!(plan.first_error, Some(1));
     assert_eq!(plan.parts[1].body, r"\section*{Β}");
     assert_eq!(plan.definitions["\\x"], r"\newcommand{\x}{1}");
 }
@@ -407,4 +652,11 @@ fn repeated_inputs_are_occurrences_and_local_edits_override_disk() {
     assert_eq!(issues(&plan), vec![("changed", "a", 1), ("label", "c", 1)]);
     assert_eq!(plan.parts[1].body, r"\ref{x}");
     assert!(plan.parts[1].preamble.contains("{article}"));
+}
+
+pub(super) fn issues_for_test(plan: &Composition) -> Vec<(&str, &str, usize)> {
+    plan.diagnostics
+        .iter()
+        .map(|d| (d.code, d.origin.node_id.as_str(), d.origin.line))
+        .collect()
 }

@@ -42,6 +42,27 @@ it("keeps local edits separate for repeated occurrences of one resource", () => 
   expect(edited.current.revision).toBe(1);
 });
 
+it("replaces only the exercise content and rejects invalid points and cross-database replacements", () => {
+  const draft = fixture();
+  const nodeId = draft.root[0].nodeId;
+  const initial = apply(startDraft(draft),
+    { type: "add", node: { kind: "answerSpace" }, parentId: nodeId },
+    { type: "edit", nodeId, changes: { latex: "Local", pointHundredths: 0, visible: false } },
+    { type: "edit", nodeId, changes: { answers: { sourceHash: "a".repeat(64), methods: [] },
+      hints: { fingerprint: "a".repeat(64), groups: [{ origin: "manual", levels: ["Idea"] }] } } });
+  const action = { type: "replaceExercise" as const, scope: "math", nodeId, item: { id: "b", path: "β.tex" } };
+  expect(() => apply(initial, { ...action, scope: "other" })).toThrow();
+  const next = apply(initial, action);
+  const [first, second] = next.current.root;
+  expect(first).toMatchObject({ nodeId, title: "β.tex", pointHundredths: 0, visible: false, children: initial.current.root[0].children });
+  expect([first.answers, first.latex, first.hints]).toEqual([undefined, undefined, undefined]);
+  expect(second).toBe(draft.root[1]);
+  expect(apply(next, { type: "undo" }).current.root).toEqual(initial.current.root);
+  for (const pointHundredths of [-1, 0.5, 1_000_001]) {
+    expect(() => parseDraft(serializeDraft({ ...draft, root: [{ ...first, pointHundredths }] }))).toThrow();
+  }
+});
+
 it("moves into a section, duplicates its subtree and restores every ID and position from storage", () => {
   const initial = startDraft(fixture());
   const [a, b] = initial.current.root;

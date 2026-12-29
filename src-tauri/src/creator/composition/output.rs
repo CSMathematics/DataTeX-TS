@@ -7,6 +7,7 @@ use crate::package_studio::{
 use serde::Deserialize;
 use std::io;
 
+pub(crate) mod preview;
 #[cfg(test)]
 mod tests;
 
@@ -27,6 +28,12 @@ pub(crate) enum Destination {
         folder: PathBuf,
         collection: String,
     },
+    Pdf {
+        path: PathBuf,
+        trusted: bool,
+        #[serde(rename = "compilationId")]
+        compilation_id: String,
+    },
 }
 
 #[derive(Serialize)]
@@ -39,18 +46,50 @@ pub(crate) enum Outcome {
     Saved {
         path: PathBuf,
     },
+    Pdf {
+        path: Option<PathBuf>,
+        error: Option<String>,
+        log: String,
+    },
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Request {
+    #[serde(flatten)]
+    draft: CheckedDraft,
+    destination: Destination,
+    #[serde(default)]
+    rights_confirmed: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CheckedDraft {
     scope: String,
     id: String,
     revision: i64,
     default_engine: String,
     default_preamble: String,
     fingerprint: String,
-    destination: Destination,
+}
+
+impl CheckedDraft {
+    async fn verify(&self, state: &AppState) -> Result<Composition, String> {
+        let plan = checked_plan(
+            state,
+            &self.scope,
+            &self.id,
+            self.revision,
+            &self.default_engine,
+            &self.default_preamble,
+        )
+        .await?;
+        if plan.fingerprint != self.fingerprint {
+            return Err("draft_sources_changed".into());
+        }
+        Ok(plan)
+    }
 }
 
 #[tauri::command]
@@ -59,46 +98,53 @@ pub(crate) async fn draft_output_cmd(
     request: Request,
 ) -> Result<Outcome, String> {
     let Request {
-        scope,
-        id,
-        revision,
-        default_engine,
-        default_preamble,
-        fingerprint,
+        draft,
         destination,
+        rights_confirmed,
     } = request;
-    let plan = checked_plan(
-        &state,
-        &scope,
-        &id,
-        revision,
-        &default_engine,
-        &default_preamble,
-    )
-    .await?;
-    if plan.fingerprint != fingerprint {
-        return Err("draft_sources_changed".into());
+    if matches!(
+        destination,
+        Destination::Multiple { .. } | Destination::Pdf { .. }
+    ) && !rights_confirmed
+    {
+        return Err("draft_rights".into());
     }
+    if let Destination::Pdf {
+        path,
+        trusted,
+        compilation_id,
+    } = destination
+    {
+        if !trusted {
+            return Err("draft_trust".into());
+        }
+        return preview::export_pdf(&state, draft, path, compilation_id).await;
+    }
+    let plan = draft.verify(&state).await?;
     let product = tokio::task::spawn_blocking(move || render(&plan, destination))
         .await
         .map_err(|e| e.to_string())??;
+    let staged = match product {
+        Product::Editor { body, setup } => {
+            let pool = project(&state, &draft.scope).await?;
+            if latest(&pool, &draft.id).await? != draft.revision {
+                return Err("draft_conflict".into());
+            }
+            return Ok(Outcome::Insert { body, setup });
+        }
+        Product::Files(files) => tokio::task::spawn_blocking(move || Staged::prepare(files))
+            .await
+            .map_err(|e| e.to_string())??,
+    };
+    // Copying large dependencies can take time. Recheck before publication.
+    draft.verify(&state).await?;
     let guard = state.db_manager.lock().await;
     let db = guard
         .as_ref()
-        .filter(|db| db.path == scope)
+        .filter(|db| db.path == draft.scope)
         .ok_or("draft_database_changed")?;
-    match product {
-        Product::Editor { body, setup } => {
-            if latest(&db.pool, &id).await? != revision {
-                return Err("draft_conflict".into());
-            }
-            Ok(Outcome::Insert { body, setup })
-        }
-        Product::Files(files) => {
-            let path = publish(&db.pool, &id, revision, files).await?;
-            Ok(Outcome::Saved { path })
-        }
-    }
+    let path = publish(&db.pool, &draft.id, draft.revision, staged).await?;
+    Ok(Outcome::Saved { path })
 }
 
 async fn latest(pool: &SqlitePool, id: &str) -> Result<i64, String> {
@@ -290,11 +336,36 @@ pub(crate) fn basket_input_cmd(
 }
 
 fn render(plan: &Composition, destination: Destination) -> Result<Product, String> {
+    let split = matches!(destination, Destination::Multiple { .. });
+    render_mapped(plan, &destination, split).map(|(product, _)| product)
+}
+
+// Count lines in the final, rewritten text, including preamble edits and
+// generated headings. Occurrences of the same resource have separate ranges.
+fn part_lines(parts: &[String], mut first: usize) -> Vec<std::ops::RangeInclusive<usize>> {
+    parts
+        .iter()
+        .map(|part| {
+            let last = first + part.bytes().filter(|b| *b == b'\n').count();
+            let range = first..=last;
+            first = last + 2;
+            range
+        })
+        .collect()
+}
+
+type MappedProduct = (Product, Vec<std::ops::RangeInclusive<usize>>);
+
+fn render_mapped(
+    plan: &Composition,
+    destination: &Destination,
+    split: bool,
+) -> Result<MappedProduct, String> {
     if plan.blocked {
         return Err("draft_blocked".into());
     }
     let multiple = matches!(destination, Destination::Multiple { .. });
-    let main = match &destination {
+    let main = match destination {
         Destination::Multiple { folder, .. } => checked_path(folder)?.join("main.tex"),
         Destination::Single { path, .. } if path.to_str().is_some_and(is_tex_path) => {
             checked_path(path)?
@@ -348,7 +419,7 @@ fn render(plan: &Composition, destination: Destination) -> Result<Product, Strin
     }
     if let Destination::Insert {
         source, start, end, ..
-    } = &destination
+    } = destination
     {
         let [boundary, first, last] =
             document_bounds(&tex::masked(source))?.ok_or("draft_position")?;
@@ -357,6 +428,9 @@ fn render(plan: &Composition, destination: Destination) -> Result<Product, Strin
         }
         let original = &source[..boundary];
         let proposed = merge_setup(plan, original, &preambles, true)?;
+        let first = line_at(&proposed, proposed.len())
+            + source[boundary..*start].matches('\n').count()
+            + front.matches('\n').count();
         let mut body = format!("{front}{}\n", parts.join("\n\n"));
         let mut setup = minimal_source_edit(original, &proposed);
         if source.contains("\r\n") {
@@ -366,7 +440,7 @@ fn render(plan: &Composition, destination: Destination) -> Result<Product, Strin
                 edit.replacement = crlf(&edit.replacement);
             }
         }
-        return Ok(Product::Editor { body, setup });
+        return Ok((Product::Editor { body, setup }, part_lines(&parts, first)));
     }
     let collection = match destination {
         Destination::Single { collection, .. } | Destination::Multiple { collection, .. } => {
@@ -381,7 +455,7 @@ fn render(plan: &Composition, destination: Destination) -> Result<Product, Strin
     };
     let selected = renderer.rewrite(&plan.preamble, &origin, 0)?;
     let preamble = merge_setup(plan, &selected, &preambles, false)?;
-    let body = if multiple {
+    let body = if split {
         (1..=parts.len())
             .map(|n| format!("\\input{{parts/{n:03}.tex}}"))
             .collect::<Vec<_>>()
@@ -389,20 +463,30 @@ fn render(plan: &Composition, destination: Destination) -> Result<Product, Strin
     } else {
         parts.join("\n\n")
     };
-    let document = format!(
-        "% !TeX program = {}\n{}\n\n\\begin{{document}}\n\n{front}{body}\n\n\\end{{document}}\n",
+    let mut document = format!(
+        "% !TeX program = {}\n{}\n\n\\begin{{document}}\n\n{front}",
         plan.engine,
         preamble.trim_end()
     );
-    Ok(Product::Files(Files {
-        main,
-        collection,
-        engine: plan.engine.clone(),
-        multiple,
-        document,
-        parts,
-        assets: renderer.assets,
-    }))
+    let lines = if split {
+        Vec::new()
+    } else {
+        part_lines(&parts, line_at(&document, document.len()))
+    };
+    document.push_str(&body);
+    document.push_str("\n\n\\end{document}\n");
+    Ok((
+        Product::Files(Files {
+            main,
+            collection: collection.clone(),
+            engine: plan.engine.clone(),
+            multiple,
+            document,
+            parts,
+            assets: renderer.assets,
+        }),
+        lines,
+    ))
 }
 
 impl Renderer<'_> {
@@ -656,17 +740,46 @@ fn merge_setup(
 // recursively remove another application's files or a pre-existing directory.
 #[derive(Default)]
 struct Pending {
-    files: Vec<PathBuf>,
-    directories: Vec<PathBuf>,
+    files: Vec<(PathBuf, fs::Metadata)>,
+    directories: Vec<(PathBuf, fs::Metadata)>,
+}
+
+// A name can be reused between the exclusive move and a failed COMMIT. Keep
+// replacements and in-place edits even if the new file has the same length.
+fn unchanged(path: &Path, original: &fs::Metadata) -> bool {
+    let Ok(current) = path.symlink_metadata() else {
+        return false;
+    };
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if (original.dev(), original.ino()) != (current.dev(), current.ino()) {
+            return false;
+        }
+    }
+    #[cfg(not(unix))]
+    if current.created().ok() != original.created().ok() {
+        return false;
+    }
+    current.file_type() == original.file_type()
+        && (original.is_dir()
+            || (current.len() == original.len()
+                && current.modified().ok() == original.modified().ok()))
 }
 
 impl Drop for Pending {
     fn drop(&mut self) {
-        for path in self.files.iter().rev() {
-            let _ = fs::remove_file(path);
+        for (path, original) in self.files.iter().rev() {
+            if unchanged(path, original) && path.canonicalize().is_ok_and(|actual| actual == *path)
+            {
+                let _ = fs::remove_file(path);
+            }
         }
-        for path in self.directories.iter().rev() {
-            let _ = fs::remove_dir(path);
+        for (path, original) in self.directories.iter().rev() {
+            if unchanged(path, original) && path.canonicalize().is_ok_and(|actual| actual == *path)
+            {
+                let _ = fs::remove_dir(path);
+            }
         }
     }
 }
@@ -674,13 +787,20 @@ impl Drop for Pending {
 impl Pending {
     fn directory(&mut self, path: &Path) -> Result<(), String> {
         fs::create_dir(path).map_err(output_error)?;
-        self.directories.push(path.to_owned());
+        self.directories.push((
+            path.to_owned(),
+            path.symlink_metadata().map_err(output_error)?,
+        ));
         Ok(())
     }
 
     fn text(&mut self, path: &Path, text: &str) -> Result<(), String> {
         crate::write_new_resource(path, text).map_err(output_error)?;
-        self.files.push(path.to_owned());
+        let metadata = path.symlink_metadata().map_err(output_error)?;
+        if !metadata.is_file() || metadata.len() != text.len() as u64 {
+            return Err("draft_incomplete".into());
+        }
+        self.files.push((path.to_owned(), metadata));
         Ok(())
     }
 }
@@ -711,25 +831,164 @@ fn write_files(files: Files) -> Result<Pending, String> {
             let mut input = fs::File::open(source).map_err(output_error)?;
             let path = root.join(name);
             let mut output = fs::File::create_new(&path).map_err(output_error)?;
-            pending.files.push(path);
-            io::copy(&mut input, &mut output).map_err(output_error)?;
+            let length = input.metadata().map_err(output_error)?.len();
+            let copied = io::copy(&mut input, &mut output).map_err(output_error)?;
             output.sync_all().map_err(output_error)?;
+            drop(output);
+            let metadata = path.symlink_metadata().map_err(output_error)?;
+            if length == 0 || copied != length || !metadata.is_file() || metadata.len() != length {
+                return Err("draft_incomplete".into());
+            }
+            pending.files.push((path, metadata));
         }
     }
     pending.text(&files.main, &files.document)?;
     Ok(pending)
 }
 
+// Keep staging on the destination filesystem. Relative links were rendered
+// against the final path, not the staging directory.
+struct Staged {
+    main: PathBuf,
+    engine: String,
+    collection: String,
+    multiple: bool,
+    dir: tempfile::TempDir,
+    pending: Pending,
+}
+
+impl Staged {
+    fn prepare(mut files: Files) -> Result<Self, String> {
+        let main = files.main.clone();
+        let multiple = files.multiple;
+        let destination = if multiple {
+            main.parent().ok_or("draft_path")?
+        } else {
+            &main
+        };
+        let dir = tempfile::Builder::new()
+            .prefix(".datatex-export-")
+            .tempdir_in(destination.parent().ok_or("draft_path")?)
+            .map_err(output_error)?;
+        files.main = dir.path().join(if multiple {
+            "output/main.tex"
+        } else {
+            "output"
+        });
+        let engine = std::mem::take(&mut files.engine);
+        let collection = std::mem::take(&mut files.collection);
+        let count = if multiple {
+            1 + files.parts.len() + files.assets.len()
+        } else {
+            1
+        };
+        let pending = write_files(files)?;
+        if pending.files.len() != count {
+            return Err("draft_incomplete".into());
+        }
+        Ok(Self {
+            main,
+            engine,
+            collection,
+            multiple,
+            dir,
+            pending,
+        })
+    }
+
+    fn install(mut self) -> Result<Pending, String> {
+        let from = self.dir.path().join("output");
+        let to = if self.multiple {
+            self.main.parent().ok_or("draft_path")?
+        } else {
+            &self.main
+        };
+        if checked_path(to)? != to {
+            return Err("draft_path".into());
+        }
+        // A directory move includes every entry. Reject untracked additions too.
+        let mut entries = 1;
+        for (path, metadata) in &self.pending.directories {
+            if !unchanged(path, metadata) {
+                return Err("draft_incomplete".into());
+            }
+            for entry in fs::read_dir(path).map_err(output_error)? {
+                entry.map_err(output_error)?;
+                entries += 1;
+            }
+        }
+        if entries != self.pending.directories.len() + self.pending.files.len() {
+            return Err("draft_incomplete".into());
+        }
+        let relocate = |(path, metadata): &(PathBuf, fs::Metadata)| {
+            if !unchanged(path, metadata) {
+                return Err("draft_incomplete".to_owned());
+            }
+            let suffix = path.strip_prefix(&from).map_err(|_| "draft_path")?;
+            let target = if suffix.as_os_str().is_empty() {
+                to.to_owned()
+            } else {
+                to.join(suffix)
+            };
+            Ok((target, metadata.clone()))
+        };
+        // Do not arm the rollback guard for the destination until the exclusive
+        // move succeeds. A concurrent creator may own the entire target.
+        let files = self
+            .pending
+            .files
+            .iter()
+            .map(relocate)
+            .collect::<Result<_, String>>()?;
+        let directories = self
+            .pending
+            .directories
+            .iter()
+            .map(relocate)
+            .collect::<Result<_, _>>()?;
+        if self.multiple {
+            move_directory(&from, to).map_err(output_error)?;
+        } else {
+            tempfile::TempPath::from_path(from)
+                .persist_noclobber(to)
+                .map_err(|e| output_error(e.error))?;
+        }
+        self.pending.files = files;
+        self.pending.directories = directories;
+        Ok(self.pending)
+    }
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn move_directory(from: &Path, to: &Path) -> io::Result<()> {
+    use rustix::fs::{renameat_with, RenameFlags, CWD};
+    renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE).map_err(Into::into)
+}
+
+#[cfg(target_os = "windows")]
+fn move_directory(from: &Path, to: &Path) -> io::Result<()> {
+    // Windows refuses replacement when moving directories.
+    if to.try_exists()? {
+        return Err(io::ErrorKind::AlreadyExists.into());
+    }
+    fs::rename(from, to)
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+fn move_directory(_: &Path, _: &Path) -> io::Result<()> {
+    Err(io::ErrorKind::Unsupported.into())
+}
+
 async fn publish(
     pool: &SqlitePool,
     id: &str,
     revision: i64,
-    files: Files,
+    files: Staged,
 ) -> Result<PathBuf, String> {
     let path = files.main.clone();
     let mut tx = pool.begin().await.map_err(message)?;
     // Reserve the unique path and check both the collection and current
-    // revision under the SQLite write lock before creating anything on disk.
+    // revision under the SQLite write lock before publishing the staged output.
     let insert = sqlx::query(
         "INSERT INTO resources(id,path,type,collection,title,metadata)
         SELECT ?,?,'document',name,?,? FROM collections WHERE name=?
@@ -769,7 +1028,7 @@ async fn publish(
         }
         .into());
     }
-    let mut pending = tokio::task::spawn_blocking(move || write_files(files))
+    let mut pending = tokio::task::spawn_blocking(move || files.install())
         .await
         .map_err(|e| e.to_string())??;
     tx.commit().await.map_err(message)?;

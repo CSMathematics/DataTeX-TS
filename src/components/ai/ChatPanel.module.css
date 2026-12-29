@@ -603,6 +603,139 @@
   background: color-mix(in srgb, var(--ai-accent), transparent 90%);
 }
 
+/* Permission mode picker */
+.permissionChip {
+  max-width: 132px;
+  gap: 4px;
+}
+
+.permissionChipLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.permissionChipPlan {
+  color: var(--ai-accent);
+  border-color: color-mix(in srgb, var(--ai-accent), transparent 55%);
+  background: color-mix(in srgb, var(--ai-accent), transparent 90%);
+}
+
+.permissionChipAutoEdit {
+  color: var(--ai-warning);
+  border-color: color-mix(in srgb, var(--ai-warning), transparent 55%);
+}
+
+.permissionChipFull {
+  color: var(--ai-error);
+  border-color: color-mix(in srgb, var(--ai-error), transparent 50%);
+  background: color-mix(in srgb, var(--ai-error), transparent 91%);
+}
+
+.permissionDropdown {
+  padding: 4px;
+}
+
+.permissionMenu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.permissionOption {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  padding: 8px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ai-text);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.permissionOption:hover {
+  background: var(--ai-surface-hover);
+}
+
+.permissionOption:focus-visible {
+  outline: 2px solid var(--app-focus-ring);
+  outline-offset: 1px;
+}
+
+.permissionOptionSelected {
+  background: color-mix(in srgb, var(--ai-accent), transparent 90%);
+}
+
+.permissionOptionIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  color: var(--ai-muted);
+  background: color-mix(in srgb, var(--ai-surface-hover), transparent 30%);
+}
+
+.permissionOptionText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.permissionOptionLabel {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.permissionOptionDanger .permissionOptionLabel {
+  color: var(--ai-error);
+}
+
+.permissionOptionDanger .permissionOptionIcon {
+  color: var(--ai-error);
+}
+
+.permissionOptionDescription {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--ai-muted);
+  white-space: normal;
+}
+
+.permissionOptionCheck {
+  flex: 0 0 auto;
+  margin-top: 3px;
+  color: var(--ai-accent);
+}
+
+.permissionNotice {
+  margin-top: 4px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+
+.permissionNoticePlan {
+  color: var(--ai-accent);
+  background: color-mix(in srgb, var(--ai-accent), transparent 91%);
+}
+
+.permissionNoticeFull {
+  color: var(--ai-error);
+  background: color-mix(in srgb, var(--ai-error), transparent 91%);
+}
+
 .popoverContent {
   width: 270px;
   max-width: calc(100vw - 24px);
@@ -1286,6 +1419,10 @@
   .modelPickerButton {
     max-width: none;
   }
+
+  .permissionChipLabel {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1354,10 +1491,111 @@
   font-size: 10px;
 }
 
-/* AI tool approval */
+/* AI tool approval (inline in the conversation) */
+.approvalList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.approvalCard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 11px;
+  border: 1px solid color-mix(in srgb, var(--ai-accent), transparent 50%);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ai-accent), transparent 94%);
+}
+
+.approvalHeader {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.approvalIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  color: var(--ai-accent);
+  background: color-mix(in srgb, var(--ai-accent), transparent 84%);
+}
+
+.approvalHeading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.approvalTitle {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.approvalSummary {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ai-muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.approvalDetails {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.approvalDetail {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.approvalDetailLabel {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ai-muted);
+}
+
+.approvalDetailValue {
+  font-size: 11px;
+  line-height: 1.4;
+  font-family: var(--mantine-font-family-monospace);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.approvalDiffBlock {
+  min-width: 0;
+}
+
+.approvalDiffLabel {
+  margin-bottom: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ai-muted);
+  overflow-wrap: anywhere;
+}
+
 .approvalDiffScroll {
   border: 1px solid var(--mantine-color-default-border);
   border-radius: 6px;
+  background: var(--ai-bg);
 }
 
 .approvalDiff {
@@ -1368,6 +1606,52 @@
   font-family: var(--mantine-font-family-monospace);
   white-space: pre;
   overflow-x: auto;
+}
+
+.approvalActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.approvalResolved {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid var(--ai-border);
+  border-radius: 8px;
+  font-size: 11px;
+  color: var(--ai-muted);
+  background: color-mix(in srgb, var(--ai-surface-hover), transparent 55%);
+}
+
+.approvalResolvedIcon {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+.approvalResolved[data-status="approved"] .approvalResolvedIcon {
+  color: var(--ai-success);
+}
+
+.approvalResolved[data-status="rejected"] .approvalResolvedIcon {
+  color: var(--ai-error);
+}
+
+.approvalResolvedText {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.approvalResolvedTool {
+  flex: 0 0 auto;
+  font-family: var(--mantine-font-family-monospace);
+  font-size: 10px;
 }
 
 /* Composer suggestions (@ mentions and / commands & skills) */

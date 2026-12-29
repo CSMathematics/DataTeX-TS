@@ -5,6 +5,9 @@ import { HierarchyEditor } from "../metadata/HierarchyEditor";
 import { usePreambleOptions } from "../preambles/usePreambleOptions";
 import type { SolutionFile, SolutionLibrary, SolutionMetadata } from "./useSolutionLibrary";
 import type { SolutionSession } from "./SolutionEditor";
+import { MethodFields } from "./MethodFields";
+import { profileErrors } from "../../types/exerciseProfile";
+import { profileEnabled } from "../../features/creator/availability";
 
 export default function SolutionDetailsForm({ library, file, session, close }: {
   library: SolutionLibrary;
@@ -21,7 +24,10 @@ export default function SolutionDetailsForm({ library, file, session, close }: {
   const sourceTags = library.defaults?.customTags ?? [];
   const engines = ["pdflatex", "xelatex", "lualatex", "latexmk"];
   const collection = file.collection ?? library.collection;
+  const { estimatedMinutes, requiredConcepts } = profileErrors(metadata);
+  const invalid = profileEnabled && !!(estimatedMinutes || requiredConcepts);
   async function submit() {
+    if (invalid) return;
     const saved = file.path
       ? await library.change({ type: "details", title, metadata, expected: file.metadata ?? {} })
       : await session.saveWithDetails({ title, metadata });
@@ -44,6 +50,7 @@ export default function SolutionDetailsForm({ library, file, session, close }: {
             value={metadata.date === undefined ? file.createdAt?.slice(0, 10) ?? new Date().toISOString().slice(0, 10) : metadata.date ?? ""}
             onChange={(e) => update({ date: e.currentTarget.value || null })} />
         </SimpleGrid>
+        {profileEnabled && <MethodFields value={metadata} onChange={update}/>}
         <Textarea label={t("solution.description")} value={metadata.fileDescription ?? ""}
           autosize minRows={2} maxRows={5} onChange={(e) => update({ fileDescription: e.currentTarget.value })} />
         <TagsInput label={t("solution.tags")} value={metadata.customTags ?? []} data={sourceTags}
@@ -74,7 +81,7 @@ export default function SolutionDetailsForm({ library, file, session, close }: {
         </Text>
         <Group justify="flex-end">
           <Button variant="default" onClick={close}>{t("common.cancel")}</Button>
-          <Button type="submit" loading={library.busy}>{t(file.path ? "workspace.save" : "solution.save")}</Button>
+          <Button type="submit" disabled={invalid} loading={library.busy}>{t(file.path ? "workspace.save" : "solution.save")}</Button>
         </Group>
       </Stack>
     </form>

@@ -55,6 +55,9 @@ flate2 = "1.0"
 tar = "0.4"
 zip = "2.2"
 
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+rustix = { version = "1", features = ["fs"] }
+
 [dev-dependencies]
 image = { version = "0.25", default-features = false, features = ["jpeg"] }
 

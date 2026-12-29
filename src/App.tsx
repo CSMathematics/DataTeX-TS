@@ -60,7 +60,6 @@ import type { StudioHost, StudioSession } from "./components/packages/studioDocu
 import { executeStudioEdits } from "./services/studioEditor";
 import { markPerf } from "./services/perfMarks";
 import { registerAppCommands } from "./services/appCommandRegistry";
-import { AIToolApprovalModal } from "./components/ai/AIToolApprovalModal";
 import { useWizardPrefillStore } from "./stores/wizardPrefillStore";
 import { StatusBar } from "./components/layout/StatusBar";
 
@@ -2586,7 +2585,12 @@ export default function App() {
   );
 
   // --- FIX: Update structure on view change ---
-  const handleOpenDatabase = useCallback(() => setShowDatabasePanel(true), []);
+  const handleOpenDatabase = useCallback(() => {
+    applyActiveView("database");
+    setActiveActivity("database");
+    setIsSidebarOpen(true);
+    setShowDatabasePanel(true);
+  }, []);
 
   const handleOpenPackageStudioBuilder = useCallback(
     (builderId?: string) => {
@@ -4234,7 +4238,6 @@ export default function App() {
       cssVariablesResolver={themeResolver}
     >
       <Notifications position="top-right" />
-      <AIToolApprovalModal />
       <DndContext onDragEnd={handleDragEnd} sensors={sensors}>
         <AppShell header={{ height: 35 }} footer={{ height: 24 }} padding={0}>
           {/* HEADER */}
@@ -5063,7 +5066,10 @@ export default function App() {
               onClose={() => setCreator(undefined)}
               targetTitle={canInsertDocument ? activeTab?.title : undefined}
               captureTarget={canInsertDocument && editorMounted && !editorParked ? captureDraftTarget : undefined}
-              onCreated={handleOpenFileFromTable}/>
+              onCreated={path => {
+                applyActiveView("editor");
+                handleOpenFileFromTable(path);
+              }}/>
           </Suspense>}
 
           {/* FOOTER */}

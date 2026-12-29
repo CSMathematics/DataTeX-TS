@@ -30,6 +30,7 @@ vi.mock("@mantine/notifications", () => ({
 
 import { aiProxy, AgentRunStoppedError, stopCurrentAgentRun } from "../aiService";
 import { useAIStore } from "../../stores/aiStore";
+import { useAIApprovalStore } from "../../stores/aiApprovalStore";
 
 function emit(eventName: string, payload: unknown) {
   for (const handler of Array.from(eventHandlers.get(eventName) ?? [])) {
@@ -159,5 +160,74 @@ describe("aiService tool bridge", () => {
       0,
     );
     expect(listenerCount).toBe(0);
+  });
+
+  it("scopes approval requests to the conversation and its permission mode", async () => {
+    useAIStore.setState({
+      provider: "openai",
+      conversations: [
+        {
+          id: "conv-bridge",
+          title: "Bridge",
+          messages: [],
+          permissionMode: "plan",
+          createdAt: 0,
+          updatedAt: 0,
+        },
+      ],
+      activeConversationId: "conv-bridge",
+    });
+    try {
+      const chatPromise = aiProxy.chat(
+        [{ role: "user", content: "inspect" }],
+        () => {},
+        { conversationId: "conv-bridge" },
+      );
+      const startArgs = (await waitForStartCall()) as any;
+      expect(startArgs.systemPrompt).toContain("Plan (read-only)");
+
+      emit("agent-tool-call", {
+        runId: startArgs.runId,
+        callId: "call-plan",
+        name: "invoke_app_command",
+        arguments: JSON.stringify({
+          command: "git_commit_cmd",
+          args: { message: "blocked" },
+        }),
+      });
+      await vi.waitFor(() => {
+        const submit = invokeMock.mock.calls.find(
+          ([command]) => command === "submit_agent_tool_result_cmd",
+        );
+        expect(submit).toBeTruthy();
+        expect(String(submit?.[1]?.content)).toContain("Blocked by Plan mode");
+      });
+      expect(useAIApprovalStore.getState().pending).toBeNull();
+
+      useAIStore.getState().setConversationPermissionMode("conv-bridge", "ask");
+      emit("agent-tool-call", {
+        runId: startArgs.runId,
+        callId: "call-ask",
+        name: "invoke_app_command",
+        arguments: JSON.stringify({
+          command: "git_commit_cmd",
+          args: { message: "ask" },
+        }),
+      });
+      await vi.waitFor(() =>
+        expect(
+          useAIApprovalStore.getState().pendingByConversation["conv-bridge"],
+        ).toHaveLength(1),
+      );
+      const pending = useAIApprovalStore.getState().pending!;
+      expect(pending.conversationId).toBe("conv-bridge");
+      useAIApprovalStore.getState().approve(pending.id);
+
+      emit("agent-finished", { runId: startArgs.runId, reason: "Done" });
+      await expect(chatPromise).resolves.toBe("");
+    } finally {
+      useAIApprovalStore.getState().cancelAll();
+      useAIStore.setState({ conversations: [], activeConversationId: null });
+    }
   });
 });

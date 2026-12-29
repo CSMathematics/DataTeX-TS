@@ -54,6 +54,14 @@ export function draftDestination(instance: editor.IStandaloneCodeEditor, selecti
   const start = range.start.byte, end = range.end.byte;
   return {
     destination: { mode: "insert" as const, path, source, start, end },
+    current: () => current(active()),
+    watch(onChange: () => void) {
+      const check = () => { if (!current(active())) onChange(); };
+      const listeners = [instance.onDidChangeModelContent(check), instance.onDidChangeCursorSelection(check),
+        instance.onDidChangeModel(check)];
+      const unsubscribe = useTabsStore.subscribe(s => s.activeTabId, check);
+      return () => { unsubscribe(); listeners.forEach(listener => listener.dispose()); };
+    },
     apply(body: string, setup: TextEdit | null) {
       if (!current(active())) return false;
       const edits = [...(setup ? [setup] : []), { range, replacement: body }];

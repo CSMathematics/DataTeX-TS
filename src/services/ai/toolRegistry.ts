@@ -7,6 +7,15 @@ import { packageTools } from "./tools/packageTools";
 import { settingsTemplateTools } from "./tools/settingsTemplateTools";
 import { uiTools } from "./tools/uiTools";
 import { failResult, parseJsonArgs, truncateText } from "./toolUtils";
+import { useAIStore } from "../../stores/aiStore";
+import {
+  DEFAULT_PERMISSION_MODE,
+  isPlanModeBlockedToolCall,
+  normalizePermissionMode,
+  planModeBlockedMessage,
+  type PermissionMode,
+} from "./permissionPolicy";
+import { withToolExecutionContext } from "./toolContext";
 
 const allTools: AITool[] = [
   ...contextTools,
@@ -34,9 +43,25 @@ export function getAgentToolDefinitions(): AIToolDefinition[] {
   }));
 }
 
+export function resolveConversationPermissionMode(
+  conversationId?: string,
+): PermissionMode {
+  if (!conversationId) return DEFAULT_PERMISSION_MODE;
+  const conversation = useAIStore
+    .getState()
+    .conversations.find((entry) => entry.id === conversationId);
+  return normalizePermissionMode(conversation?.permissionMode);
+}
+
+export interface ExecuteAgentToolOptions {
+  conversationId?: string;
+  permissionMode?: PermissionMode;
+}
+
 export async function executeAgentTool(
   name: string,
   rawArgs: unknown,
+  options?: ExecuteAgentToolOptions,
 ): Promise<AIToolResult> {
   const tool = toolsByName.get(name);
   if (!tool) {
@@ -59,8 +84,21 @@ export async function executeAgentTool(
       `Missing required argument(s) for '${name}': ${missing.join(", ")}.`,
     );
   }
+  const conversationId = options?.conversationId;
+  const permissionMode =
+    options?.permissionMode ??
+    resolveConversationPermissionMode(conversationId);
+  if (
+    permissionMode === "plan" &&
+    isPlanModeBlockedToolCall(tool, args)
+  ) {
+    return failResult(planModeBlockedMessage(name));
+  }
   try {
-    return await tool.execute(args);
+    return await withToolExecutionContext(
+      { conversationId, permissionMode },
+      () => tool.execute(args),
+    );
   } catch (error) {
     return failResult(`Tool '${name}' failed.`, error);
   }

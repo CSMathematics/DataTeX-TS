@@ -62,6 +62,8 @@ import { useAIStore } from "../../stores/aiStore";
 import { useShallow } from "zustand/react/shallow";
 import { ProviderIcon } from "./settings/ProviderIcon";
 import { EffortLevelSelector } from "./EffortLevelSelector";
+import { PermissionModePicker } from "./PermissionModePicker";
+import type { PermissionMode } from "../../services/ai/permissionPolicy";
 import {
   ComposerSuggestions,
   type ComposerSuggestion,
@@ -115,6 +117,8 @@ interface ChatComposerProps {
   onAttachSkill?: (skill: SkillDefinition) => void;
   onRunBuiltInCommand?: (id: BuiltInCommandId) => void;
   modelPickerSignal?: number;
+  permissionMode?: PermissionMode;
+  onPermissionModeChange?: (mode: PermissionMode) => void;
 }
 
 interface PickerStoreState {
@@ -1236,6 +1240,8 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   onAttachSkill,
   onRunBuiltInCommand,
   modelPickerSignal,
+  permissionMode,
+  onPermissionModeChange,
 }) => {
   const { t } = useTranslation();
   const { provider, providerConfigs, providerModels } = useAIStore(
@@ -1680,6 +1686,13 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
             </Popover.Dropdown>
           </Popover>
 
+          {permissionMode && onPermissionModeChange && (
+            <PermissionModePicker
+              mode={permissionMode}
+              onChange={onPermissionModeChange}
+            />
+          )}
+
           <span className={styles.composerHint}>{t("ai.sendHint")}</span>
           <Tooltip label={t("ai.send")}>
             <ActionIcon
@@ -1701,6 +1714,22 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
           </Tooltip>
         </div>
       </div>
+      {permissionMode === "plan" && (
+        <div
+          className={`${styles.permissionNotice} ${styles.permissionNoticePlan}`}
+          role="status"
+        >
+          {t("ai.permission.notice.plan")}
+        </div>
+      )}
+      {permissionMode === "full" && (
+        <div
+          className={`${styles.permissionNotice} ${styles.permissionNoticeFull}`}
+          role="status"
+        >
+          {t("ai.permission.notice.full")}
+        </div>
+      )}
       <div className={styles.disclaimer}>{t("ai.disclaimer")}</div>
     </div>
   );

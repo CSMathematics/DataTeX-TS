@@ -70,6 +70,12 @@
       "exportPageImage": "将页面导出为图片"
     }
   },
+  "exerciseMenu": { "actions": "习题操作" },
+  "documentActions": {
+    "moveSuccess": "已移动文件",
+    "moveSuccessMessage": "文件已移至集合“{{collection}}”。",
+    "moveFailed": "移动失败"
+  },
   "common": {
     "cancel": "取消",
     "clear": "清除",

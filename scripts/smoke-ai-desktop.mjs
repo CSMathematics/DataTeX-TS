@@ -8,7 +8,7 @@
  * the real WebKitGTK desktop app, and lets src/perf/aiDesktopSmokeProbe.ts
  * drive:
  *   app ready → workspace layout controls → wizard prefill →
- *   real backend mock chat roundtrip → approval modal approve/reject writes.
+ *   real backend mock chat roundtrip → inline approval card approve/reject writes.
  *
  * Usage:
  *   pnpm run smoke:ai

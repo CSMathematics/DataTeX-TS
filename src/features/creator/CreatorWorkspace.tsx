@@ -9,21 +9,33 @@ import {
 import { useTranslation } from "react-i18next";
 import { readFile } from "@tauri-apps/plugin-fs";
 import { ExercisePreview } from "../../components/database/ExercisePreview";
+import { ExerciseSummary } from "../../components/metadata/ExerciseSummary";
 import type { Resource } from "../../stores/databaseStore";
 import type { InsertBasketItem } from "../../stores/insertBasketStore";
 import { CompositionReport, type Composition } from "./CompositionReport";
 import type { DocumentDraft, DocumentNode, DraftAction, DraftHistory } from "./documentDraft";
 import { canNest, isImage, NodeEditor } from "./NodeEditor";
+import { QuestionEditor } from "./QuestionEditor";
+import { AnswerEditor } from "./AnswerEditor";
+import { HintEditor } from "./HintEditor";
+import { MistakeEditor } from "./MistakeEditor";
+import { ExerciseMenu, rowMenu } from "./ExerciseMenu";
+import { pointsText } from "./points";
 import { DocumentSettingsDialog } from "./DocumentSettingsDialog";
+import { DraftPreview, type PreviewOptions } from "./DraftPreview";
 import type { draftSources } from "./draftStorage";
 import styles from "./CreatorWorkspace.module.css";
 
-type Props = {
+export type WorkspaceEditor = "add" | "edit" | "settings" | "questions" | "answers" | "hints" | "mistakes";
+type Props = PreviewOptions & {
   scope: string;
-  editor?: "add" | "edit" | "settings";
-  setEditor: (editor?: "add" | "edit" | "settings") => void;
+  editor?: WorkspaceEditor;
+  setEditor: (editor?: WorkspaceEditor) => void;
   history: DraftHistory;
   nodes: DocumentNode[];
+  reviews: string[];
+  questionReviews: string[];
+  staleMistakes: string[];
   resources: Resource[];
   sources?: Awaited<ReturnType<typeof draftSources>>;
   sourceInfo: (node: DocumentNode) => ReactNode;
@@ -37,6 +49,8 @@ type Props = {
   basket: ReactNode;
   manage: ReactNode;
   checks: ReactNode;
+  onCheck: () => void;
+  onHistory: () => void;
   plan?: Composition;
   destination: ReactNode;
   onClose: () => void;
@@ -92,10 +106,11 @@ function FigurePreview({ path, title }: { path: string; title?: string }) {
       style={{ width: "100%", height: "100%", objectFit: "contain" }}/>;
 }
 
-type View = "exercise" | "latex" | "document";
+type View = "exercise" | "latex" | "pdf" | "document";
 export function CreatorWorkspace({ scope, editor, setEditor, history, nodes, resources, sources, sourceInfo, edit, append, disabled,
-  busy, changed, status, alert, basket, manage, checks, plan, destination, onClose, onRecent }: Props) {
-  const { t } = useTranslation();
+  mode, onMode, captureTarget, targetTitle, reviews, questionReviews, staleMistakes,
+  busy, changed, status, alert, basket, manage, checks, plan, destination, onClose, onRecent, onCheck, onHistory }: Props) {
+  const { t, i18n } = useTranslation();
   const { current: draft } = history;
   const [view, setView] = useState<View>("exercise");
   const [library, setLibrary] = useState(false);
@@ -117,6 +132,7 @@ export function CreatorWorkspace({ scope, editor, setEditor, history, nodes, res
     `${r.title ?? ""} ${r.path} ${r.collection}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())),
     [resources, query]);
   const positions = useMemo(() => outline(draft.root), [draft.root]);
+  const byId = useMemo(() => new Map(resources.map(row => [row.id, row])), [resources]);
   const nodeIndex = Math.max(0, nodes.findIndex(n => n.nodeId === nodeId));
   const node = nodes[nodeIndex];
   const position = positions.get(node?.nodeId);
@@ -130,7 +146,7 @@ export function CreatorWorkspace({ scope, editor, setEditor, history, nodes, res
   const source = library ? resource : node?.resource && sources?.get(node.resource.id);
   const local = !library && node?.latex;
   const title = selected?.title || (library ? resource?.path : node && t(`creator.kinds.${node.kind}`));
-  const canBrowse = view !== "document";
+  const canBrowse = view === "exercise" || view === "latex";
 
   useEffect(() => {
     selectedRow.current?.scrollIntoView?.({ block: "nearest" });
@@ -158,9 +174,8 @@ export function CreatorWorkspace({ scope, editor, setEditor, history, nodes, res
     if (library) setResourceId(rows[next].id);
     else setNodeId(nodes[next].nodeId);
   }
-  function addResource() {
-    if (!resource) return;
-    setNodeId(append([resource]));
+  function addResource(row: Resource) {
+    setNodeId(append([row]));
     setLibrary(false);
     if (!canBrowse) setView("exercise");
     focusPreview();
@@ -191,6 +206,23 @@ export function CreatorWorkspace({ scope, editor, setEditor, history, nodes, res
     {alert && <div className={styles.alert}>{alert}</div>}
     {editor === "settings" ? <DocumentSettingsDialog scope={scope} resources={resources} disabled={disabled}
       draft={draft} onCancel={() => setEditor()} onApply={action => { edit(action); setEditor(); }}/>
+      : editor === "questions" ? <QuestionEditor key={node.nodeId} scope={scope} node={node} disabled={disabled}
+        onCancel={() => setEditor()} onApply={questions => {
+          if (edit({ type: "edit", nodeId: node.nodeId, changes: { questions } })) setEditor();
+        }}/>
+      : editor === "answers" ? <AnswerEditor key={node.nodeId} scope={scope} node={node} resources={resources}
+        disabled={disabled} onCancel={() => setEditor()} onApply={answers => {
+          if (edit({ type: "edit", nodeId: node.nodeId, changes: { answers } })) setEditor();
+        }}/>
+      : editor === "hints" ? <HintEditor key={node.nodeId} scope={scope} node={node}
+        disabled={disabled} onCancel={() => setEditor()} onApply={hints => {
+          if (edit({ type: "edit", nodeId: node.nodeId, changes: { hints } })) setEditor();
+        }}/>
+      : editor === "mistakes" ? <MistakeEditor key={node.nodeId} scope={scope} node={node}
+        resource={resources.find(r => r.id === node.resource?.id)} exam={draft.type === "exam"}
+        disabled={disabled} onClose={() => setEditor()} onApply={mistakes => {
+          if (edit({ type: "edit", nodeId: node.nodeId, changes: { mistakes } })) setEditor();
+        }}/>
       : editor && <NodeEditor scope={scope} resources={resources} disabled={disabled}
       node={editor === "edit" ? node : undefined} selected={node} sourcePath={source?.path}
       onCancel={() => setEditor()} onEdit={changes => {
@@ -211,7 +243,7 @@ export function CreatorWorkspace({ scope, editor, setEditor, history, nodes, res
       <aside className={styles.left} hidden={!left} aria-label={t("creator.structure")}>
         <div className={styles.tabs}>
           {narrow && <Tool label={t("creator.back")} icon={IconArrowLeft} action={focusPreview}/>}
-          {[false, true].map(value => <button key={String(value)} aria-pressed={library === value}
+          {[false, true].map(value => <button key={String(value)} aria-pressed={library === value} disabled={busy}
             onClick={() => { setLibrary(value); if (!canBrowse) setView("exercise"); }}>
             {t(value ? "creator.library" : "creator.structure")}
           </button>)}
@@ -224,23 +256,46 @@ export function CreatorWorkspace({ scope, editor, setEditor, history, nodes, res
           {!total && empty}
           {(library ? rows : nodes).map((entry, i) => {
             const id = "nodeId" in entry ? entry.nodeId : entry.id;
-            return <button key={id} aria-current={id === activeId} ref={id === activeId ? selectedRow : null}
-              tabIndex={id === activeId ? 0 : -1}
+            const occurrence = "nodeId" in entry;
+            const openEditor = (kind: WorkspaceEditor) => { setNodeId(id); setEditor(kind); };
+            return <div key={`${library}:${id}`} className={styles.entry} onContextMenu={rowMenu} onKeyDown={rowMenu}>
+              <button aria-current={id === activeId} ref={id === activeId ? selectedRow : null}
+              tabIndex={id === activeId ? 0 : -1} disabled={busy && view === "document"}
               onKeyDown={event => {
                 if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
                 event.preventDefault();
                 const next = i + (event.key === "ArrowDown" ? 1 : -1);
                 if (next < 0 || next >= total) return;
                 step(next);
-                (event.currentTarget.parentElement?.children[next] as HTMLElement)?.focus();
+                const row = event.currentTarget.parentElement;
+                const sibling = next > i ? row?.nextElementSibling : row?.previousElementSibling;
+                sibling?.querySelector<HTMLButtonElement>("button[aria-current]")?.focus();
               }}
               onClick={() => select(id, library)}>
               <span className={styles.number}>{i + 1}</span>
               <span style={{ paddingInlineStart: Math.min(positions.get(id)?.depth ?? 0, 6) * 12 }}>
                 {"nodeId" in entry ? <>{entry.title || t(`creator.kinds.${entry.kind}`)}
+                {reviews.includes(id) && <Text component="span" size="xs" display="block">{t("answers.review")}</Text>}
+                {questionReviews.includes(id) && <Text component="span" size="xs" display="block">{t("hints.reviewShort")}</Text>}
+                {staleMistakes.includes(id) && <Text component="span" size="xs" display="block">{t("mistakes.reviewShort")}</Text>}
                 {!positions.get(id)?.visible && <Text component="span" size="xs" display="block">{t("creator.hidden")}</Text>}</>
                 : <>{entry.title || entry.path.split(/[/\\]/).pop()}<Text component="span" display="block" size="xs" c="dimmed">{entry.collection}</Text></>}</span>
-            </button>;
+              </button>
+              {(!occurrence || entry.kind === "exercise") && <ExerciseMenu scope={scope} resources={resources}
+                title={entry.title || (occurrence ? t("creator.kinds.exercise") : entry.path)}
+                resource={occurrence ? entry.resource && byId.get(entry.resource.id) : entry}
+                disabled={disabled} tabIndex={id === activeId ? 0 : -1} add={addResource}
+                occurrence={occurrence ? {
+                  add: () => openEditor("add"), edit: () => openEditor("edit"),
+                  answers: () => openEditor("answers"), hints: () => openEditor("hints"),
+                  mistakes: () => openEditor("mistakes"),
+                  replace: item => {
+                    if (edit({ type: "replaceExercise", nodeId: id, scope, item })) select(id, false);
+                  },
+                  check: () => { setNodeId(id); setView("document"); focusPreview(); onCheck(); },
+                  history: () => { setNodeId(id); setManaging(true); onHistory(); },
+                } : undefined}/>}
+            </div>;
           })}
         </div>
         {!library && <div className={styles.bottom}>{basket}</div>}
@@ -249,9 +304,10 @@ export function CreatorWorkspace({ scope, editor, setEditor, history, nodes, res
         <div className={styles.tabs}>
           {narrow && <Tool label={t(library ? "creator.library" : "creator.structure")} icon={IconLayoutSidebar}
             action={() => setPanel("left")}/>}
-          {(["exercise", "latex", "document"] as const).map(mode =>
-            <button key={mode} aria-pressed={mode === view} onClick={() => setView(mode)}>
-              {mode === "latex" ? "LaTeX" : t(mode === "exercise" ? "creator.exercise" : "composition.document")}
+          {(["exercise", "latex", "pdf", "document"] as const).map(mode =>
+            <button key={mode} aria-pressed={mode === view} disabled={busy && view === "document"} onClick={() => setView(mode)}>
+              {mode === "latex" ? "LaTeX" : t(mode === "exercise" ? "draftPreview.exercise" :
+                mode === "pdf" ? "draftPreview.document" : "composition.document")}
             </button>)}
           <div style={{ flex: 1 }}/>
           {compact && (narrow || !wide) && <Tool label={t("creator.properties")} icon={IconLayoutSidebarRight}
@@ -260,7 +316,10 @@ export function CreatorWorkspace({ scope, editor, setEditor, history, nodes, res
             pressed={wide} action={() => { setWide(!wide); setPanel(undefined); }}/>}
         </div>
         <div className={styles.preview} tabIndex={-1} ref={preview}>
-          {changed ? null : !canBrowse ? <Stack className={styles.document}>
+          {!changed && <DraftPreview key={mode} scope={scope} draft={draft} nodes={nodes}
+            visible={view === "pdf" && !single} disabled={disabled} mode={mode} onMode={onMode}
+            targetTitle={targetTitle} captureTarget={captureTarget} onSelect={id => select(id, false)}/>}
+          {changed || view === "pdf" ? null : view === "document" ? <Stack className={styles.document}>
             <Group justify="space-between" gap="xs">
               <Text fw={600} size="lg">{draft.title}</Text>
               <Button variant="light" size="xs" disabled={disabled} onClick={() => setEditor("settings")}>
@@ -269,7 +328,7 @@ export function CreatorWorkspace({ scope, editor, setEditor, history, nodes, res
             </Group>
             {destination}
             <Group gap="xs">{checks}</Group>
-            {plan && <CompositionReport plan={plan} nodes={nodes} onSelect={id => select(id, false)}/>}
+            {plan && <CompositionReport plan={plan} nodes={nodes} onSelect={busy ? undefined : id => select(id, false)}/>}
             {!nodes.length && <Text>{t("creator.empty")}</Text>}
             {plan?.page && <Text component="pre" size="sm" ff="monospace" style={{ whiteSpace: "pre-wrap" }}>
               {plan.page.front}
@@ -295,7 +354,7 @@ export function CreatorWorkspace({ scope, editor, setEditor, history, nodes, res
           <Tool label={t("database.basket.prev")} icon={IconChevronLeft} action={() => step(index - 1)} disabled={!index}/>
           <Text truncate size="sm" aria-live="polite" title={title}>{index + 1}/{total} · {title}</Text>
           <Tool label={t("database.basket.next")} icon={IconChevronRight} action={() => step(index + 1)} disabled={index + 1 === total}/>
-          {library && <Button size="xs" disabled={disabled} onClick={addResource}>{t("creator.add")}</Button>}
+          {library && <Button size="xs" disabled={disabled} onClick={() => addResource(resource)}>{t("creator.add")}</Button>}
         </div>}
       </section>
       <aside className={styles.right} hidden={!right} ref={properties} tabIndex={-1} aria-label={t("creator.properties")}>
@@ -309,11 +368,39 @@ export function CreatorWorkspace({ scope, editor, setEditor, history, nodes, res
             {library ? <>
               <Text size="sm">{resource.collection}</Text>
               <Text size="xs" c="dimmed">{resource.path}</Text>
+              {resource.kind === "file" && <ExerciseSummary metadata={resource.metadata}/>}
             </> : <>
               {title !== t(`creator.kinds.${node.kind}`) &&
                 <Text size="sm" c="dimmed">{t(`creator.kinds.${node.kind}`)}</Text>}
+              {node.pointHundredths !== undefined && <Text size="sm">
+                {t("exerciseMenu.points")}: {pointsText(node.pointHundredths, i18n.language.startsWith("el"))}
+              </Text>}
               {node.kind !== "pageBreak" && <Button variant="light" disabled={disabled}
                 onClick={() => setEditor("edit")}>{t("creator.editNode")}</Button>}
+              {node.kind === "exercise" && <Button variant="default" disabled={disabled}
+                onClick={() => setEditor("questions")}>{t("questions.title")}
+                {node.questions && ` · ${node.questions.parts.filter(p => p.included).length}/${node.questions.parts.length}`}
+              </Button>}
+              {node.kind === "exercise" && <Button variant="default" disabled={disabled}
+                onClick={() => setEditor("hints")}>{t("hints.title")}
+                {node.hints && ` · ${node.hints.groups.length}`}
+                {node.hints?.review && ` · ${t("hints.reviewShort")}`}
+              </Button>}
+              {node.kind === "exercise" && <>
+                <Button variant="default" disabled={disabled} onClick={() => setEditor("mistakes")}>
+                  {t("mistakes.title")}{node.mistakes && ` · ${node.mistakes.entries.length}`}
+                </Button>
+                {staleMistakes.includes(node.nodeId) && <Text size="sm" role="alert">{t("mistakes.stale")}</Text>}
+                {node.mistakes?.activity && <Text size="sm">{t(draft.type === "exam" && node.mistakes.activity.mode === "revision"
+                  ? "mistakes.exam" : `mistakes.${node.mistakes.activity.mode}`)}</Text>}
+              </>}
+              {(node.kind === "exercise" || node.kind === "theorem") && <>
+                <Button variant="default" disabled={disabled} onClick={() => setEditor("answers")}>
+                  {t("answers.title")}{node.answers && ` · ${node.answers.methods.length}`}
+                </Button>
+                {reviews.includes(node.nodeId) && <Text size="sm" role="alert">{t("answers.review")}</Text>}
+                {questionReviews.includes(node.nodeId) && <Text size="sm" role="alert">{t("hints.reviewShort")}</Text>}
+              </>}
               {position && <Group gap="xs">
                 <Tool label={t("creator.up")} icon={IconArrowUp} disabled={disabled || !previous}
                   action={() => move(position.index - 1, position.parentId)}/>

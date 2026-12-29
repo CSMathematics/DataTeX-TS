@@ -1,0 +1,22 @@
+.trigger {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: var(--mantine-radius-sm);
+  color: var(--mantine-color-text);
+  cursor: pointer;
+}
+.trigger:hover, .trigger[aria-expanded=true] { background: var(--mantine-color-default-hover); }
+.trigger:disabled { opacity: .45; cursor: default; }
+.trigger:focus-visible { outline: 2px solid var(--app-focus-ring); }
+.preview {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: clamp(180px, 42dvh, 540px);
+  overflow: auto;
+}

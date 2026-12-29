@@ -1,7 +1,10 @@
 //! Read-only preparation of a specific draft revision. No TeX execution or writes.
+pub(crate) mod hints;
 mod layout;
+pub(crate) mod mistakes;
 pub(crate) mod output;
 mod page;
+pub(super) mod questions;
 #[cfg(test)]
 mod tests;
 mod tex;
@@ -30,6 +33,7 @@ use tauri::State;
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Composition {
     blocked: bool,
+    first_error: Option<usize>,
     fingerprint: String,
     #[serde(skip)]
     files: BTreeMap<PathBuf, Arc<str>>,
@@ -159,6 +163,81 @@ async fn resources(
     Ok(rows.into_iter().map(|row| (row.id.clone(), row)).collect())
 }
 
+async fn checked_resource_path(
+    pool: &SqlitePool,
+    id: &str,
+    fingerprint: &str,
+    conflict: &str,
+) -> Result<String, String> {
+    let path: String = sqlx::query_scalar("SELECT path FROM resources WHERE id=? AND type='file'")
+        .bind(id)
+        .fetch_one(pool)
+        .await
+        .map_err(message)?;
+    let (path, source) = tokio::task::spawn_blocking(move || {
+        questions::source(None, Some(path.clone())).map(|s| (path, s))
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    if source["fingerprint"] != fingerprint {
+        return Err(conflict.into());
+    }
+    Ok(path)
+}
+
+#[tauri::command]
+pub(crate) async fn question_source_cmd(
+    state: State<'_, AppState>,
+    scope: String,
+    resource_id: Option<String>,
+    latex: Option<String>,
+) -> Result<Value, String> {
+    let pool = project(&state, &scope).await?;
+    let path = match resource_id.filter(|_| latex.is_none()) {
+        Some(id) => sqlx::query_scalar::<_, String>("SELECT path FROM resources WHERE id = ?")
+            .bind(id)
+            .fetch_optional(&pool)
+            .await
+            .map_err(message)?,
+        None => None,
+    };
+    let source = tokio::task::spawn_blocking(move || questions::source(latex, path))
+        .await
+        .map_err(|error| error.to_string())??;
+    project(&state, &scope).await?;
+    Ok(source)
+}
+
+// Run the same diagnostics for a single registered source without saving a draft.
+async fn check_resource(
+    pool: &SqlitePool,
+    resource_id: &str,
+    default_engine: &str,
+    default_preamble: &str,
+) -> Result<Composition, String> {
+    let draft = json!({
+        "schemaVersion":1, "revision":0, "engine":"auto", "preamble":"auto",
+        "type":"worksheet", "template":"worksheet",
+        "root":[{"nodeId":resource_id, "visible":true, "kind":"exercise",
+            "resource":{"id":resource_id}, "children":[]}]
+    });
+    prepare(pool, draft, default_engine, default_preamble).await
+}
+
+#[tauri::command]
+pub(crate) async fn check_exercise_cmd(
+    state: State<'_, AppState>,
+    scope: String,
+    resource_id: String,
+    default_engine: String,
+    default_preamble: String,
+) -> Result<Composition, String> {
+    let pool = project(&state, &scope).await?;
+    let plan = check_resource(&pool, &resource_id, &default_engine, &default_preamble).await?;
+    project(&state, &scope).await?;
+    Ok(plan)
+}
+
 #[tauri::command]
 pub(crate) async fn compose_draft_cmd(
     state: State<'_, AppState>,
@@ -271,6 +350,7 @@ fn engine_name(value: &str) -> Option<&str> {
 }
 
 pub(super) fn validate_settings(draft: &Value) -> Result<(), &'static str> {
+    hints::output(draft)?;
     page::settings(draft).map(|_| ())
 }
 
@@ -291,6 +371,9 @@ fn analyze(
     };
     let selected = identifier(&draft["preamble"])?;
     let settings = page::settings(draft)?;
+    let hint_output = hints::output(draft)?;
+    let booklet = hint_output.as_ref().is_some_and(hints::Output::booklet);
+    let mut printed_hints = false;
     if let Some(settings) = &settings {
         a.package(&document, "xcolor", &[]);
         if draft["settings"]["logoId"] != "" {
@@ -327,9 +410,35 @@ fn analyze(
         let local = node["latex"].as_str();
         let kind = node["kind"].as_str().unwrap_or_default();
         let section = matches!(kind, "section" | "subsection");
-        let mut heading = layout::heading(node, &mut numbers);
+        let heading = layout::heading(node, &mut numbers);
+        if booklet && node.get("hints").is_none() {
+            continue;
+        }
+        let mut heading = if booklet {
+            let title = node["title"].as_str().unwrap_or_default().trim();
+            let title = if title.is_empty() {
+                hint_output
+                    .as_ref()
+                    .map(hints::Output::exercise_title)
+                    .unwrap_or("Exercise")
+            } else {
+                title
+            };
+            let label = if node["numbered"] == true {
+                format!(
+                    "{}. {}",
+                    numbers.get(kind).copied().unwrap_or(0),
+                    layout::plain_title(title)
+                )
+            } else {
+                layout::plain_title(title)
+            };
+            format!("\\par\\noindent\\textbf{{{label}}}\\par")
+        } else {
+            heading
+        };
         let mut prefix = String::new();
-        if node["newPage"] == true && kind != "pageBreak" {
+        if !booklet && node["newPage"] == true && kind != "pageBreak" {
             prefix.push_str("\\clearpage\n");
         }
         if !heading.is_empty() && node["keepWithNext"] == true {
@@ -346,8 +455,10 @@ fn analyze(
             if let Some(engine) = row.engine.as_deref().and_then(engine_name) {
                 a.hint(&origin, engine);
             }
-            for name in row.package_names() {
-                a.package(&origin, name, &[]);
+            if !booklet {
+                for name in row.package_names() {
+                    a.package(&origin, name, &[]);
+                }
             }
         }
         let image = row.filter(|r| kind == "figure" && super::is_figure_path(&r.path));
@@ -419,6 +530,54 @@ fn analyze(
         };
         let (before, start, end) =
             bounds.map_or((0, 0, text.len()), |[pre, from, to]| (pre, from, to));
+        let body_line = line_at(&text, start);
+        let original = &text[start..end];
+        let mut body = if let Some(questions) = node.get("questions") {
+            let Some(arranged) = questions::arrange(original, questions) else {
+                a.issue(&origin.at(body_line), "questions", "");
+                continue;
+            };
+            arranged
+        } else {
+            original.to_owned()
+        };
+        if !booklet && node["mistakes"].get("activity").is_some() {
+            let Some(content) = mistakes::render(node, original, draft) else {
+                a.issue(&origin, "mistakes", "");
+                continue;
+            };
+            if !content.is_empty() {
+                if !a.accept_text(&origin, content.len(), "mistakes") {
+                    continue;
+                }
+                body.push_str("\n\n");
+                body.push_str(&content);
+            }
+        }
+        if let Some(policy) = hint_output.as_ref().filter(|_| node.get("hints").is_some()) {
+            let Some(content) = policy.render(node, original) else {
+                a.issue(&origin, "hints", "");
+                continue;
+            };
+            if booklet && content.is_empty() {
+                continue;
+            }
+            if !content.is_empty() {
+                if !a.accept_text(&origin, content.len(), "hints") {
+                    continue;
+                }
+                printed_hints = true;
+                if booklet {
+                    body = content;
+                } else {
+                    body.push_str("\n\n");
+                    body.push_str(&content);
+                }
+            }
+        }
+        // A booklet uses the document preamble, never the prompt's private setup.
+        let bounds = bounds.filter(|_| !booklet);
+        let before = if booklet { 0 } else { before };
         let mut preamble = text[..before].to_owned();
         let mut preamble_path = if bounds.is_some() {
             origin.path.clone()
@@ -431,7 +590,7 @@ fn analyze(
         } else {
             a.images.clone_from(&document_images);
         }
-        if bounds.is_none() && image.is_none() && (row.is_some() || local.is_some()) {
+        if !booklet && bounds.is_none() && image.is_none() && (row.is_some() || local.is_some()) {
             let assigned = preambles::external_selection(
                 row.and_then(|r| r.preamble.clone()),
                 (selected == "auto").then(|| default_pre.into()),
@@ -466,22 +625,29 @@ fn analyze(
             a.plan.preamble_path.clone_from(&preamble_path);
             a.plan.preamble_owner.clone_from(&origin.node_id);
         }
-        let body_line = line_at(&text, start);
-        let body = &text[start..end];
         if body.trim().is_empty() {
             a.issue(&origin.at(body_line), "empty", "");
         }
-        a.scan(&origin.at(body_line), body, root.as_deref(), false);
+        a.scan(&origin.at(body_line), &body, root.as_deref(), false);
         a.stack.clear();
         a.plan.parts.push(Part {
             node_id: origin.node_id,
             path: origin.path,
             prefix,
-            body: body.to_owned(),
+            body,
             body_line,
             preamble,
             preamble_path,
         });
+    }
+    if let Some(policy) = hint_output {
+        if printed_hints {
+            if let Some(first) = a.plan.parts.first_mut() {
+                first.prefix.insert_str(0, &policy.instructions());
+            }
+        } else if booklet {
+            a.issue(&document, "noHints", "");
+        }
     }
     let engine = identifier(&draft["engine"])?;
     let mut chosen = a
@@ -577,13 +743,14 @@ fn analyze(
         });
     }
     use sha2::{Digest, Sha256};
-    a.plan.blocked = a.plan.parts.is_empty()
-        || a.plan.diagnostics.iter().any(|d| {
-            !matches!(
-                d.code,
-                "changed" | "class" | "label" | "reference" | "citation" | "bibKey"
-            )
-        });
+    // Keep the report in source order while linking to the first blocking issue.
+    a.plan.first_error = a.plan.diagnostics.iter().position(|d| {
+        !matches!(
+            d.code,
+            "changed" | "class" | "label" | "reference" | "citation" | "bibKey"
+        )
+    });
+    a.plan.blocked = a.plan.parts.is_empty() || a.plan.first_error.is_some();
     let mut digest = Sha256::new();
     serde_json::to_writer(&mut digest, &a.plan).map_err(|e| e.to_string())?;
     for text in a.plan.files.values() {

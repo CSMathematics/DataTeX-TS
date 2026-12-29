@@ -330,14 +330,14 @@ export const runAiDesktopSmokeProbe = async (): Promise<void> => {
         content,
         summary: "Desktop E2E smoke write",
       });
-      const dialog = await waitFor(
-        () => document.querySelector<HTMLElement>('[role="dialog"]'),
+      const card = await waitFor(
+        () => document.querySelector<HTMLElement>("[data-approval-id]"),
         timeout,
-        "approval modal",
+        "inline approval card",
       );
-      const dialogText = dialog.textContent ?? "";
-      if (!/approve/i.test(dialogText) && !/έγκριση/i.test(dialogText)) {
-        throw new Error("approval modal did not show approve action");
+      const cardText = card.textContent ?? "";
+      if (!/approve/i.test(cardText) && !/έγκριση/i.test(cardText)) {
+        throw new Error("approval card did not show approve action");
       }
       const approveTexts = [
         i18n.t("ai.approval.approve"),
@@ -347,7 +347,7 @@ export const runAiDesktopSmokeProbe = async (): Promise<void> => {
       const clicked = await waitFor(
         () => {
           const buttons = Array.from(
-            dialog.querySelectorAll<HTMLButtonElement>("button"),
+            card.querySelectorAll<HTMLButtonElement>("button"),
           );
           const button = buttons.find((candidate) => {
             const text = (candidate.textContent ?? "").trim();
@@ -358,7 +358,7 @@ export const runAiDesktopSmokeProbe = async (): Promise<void> => {
           return true;
         },
         timeout,
-        "approve button in modal",
+        "approve button in inline approval card",
       );
       void clicked;
       const result = await pending;
@@ -366,7 +366,7 @@ export const runAiDesktopSmokeProbe = async (): Promise<void> => {
       if (!(await exists(target))) throw new Error("approved file was not created");
       const written = await readTextFile(target);
       if (written !== content) throw new Error("approved file content mismatch");
-      return "modal approve wrote approved.tex";
+      return "inline approval wrote approved.tex";
     });
 
     await step("approval-reject-no-write", async () => {
@@ -377,17 +377,17 @@ export const runAiDesktopSmokeProbe = async (): Promise<void> => {
         summary: "Desktop E2E smoke rejection",
       });
       await waitFor(
-        () => document.querySelector<HTMLElement>('[role="dialog"]'),
+        () => document.querySelector<HTMLElement>("[data-approval-id]"),
         timeout,
-        "approval modal for rejection",
+        "inline approval card for rejection",
       );
       const rejectTexts = [i18n.t("ai.approval.reject"), "Reject", "Απόρριψη"];
       await waitFor(
         () => {
-          const dialog = document.querySelector<HTMLElement>('[role="dialog"]');
-          if (!dialog) return false;
+          const card = document.querySelector<HTMLElement>("[data-approval-id]");
+          if (!card) return false;
           const button = Array.from(
-            dialog.querySelectorAll<HTMLButtonElement>("button"),
+            card.querySelectorAll<HTMLButtonElement>("button"),
           ).find((candidate) => {
             const text = (candidate.textContent ?? "").trim();
             return rejectTexts.some((label) => label && text === label);
@@ -397,12 +397,12 @@ export const runAiDesktopSmokeProbe = async (): Promise<void> => {
           return true;
         },
         timeout,
-        "reject button in modal",
+        "reject button in inline approval card",
       );
       const result = await pending;
       if (!result.rejected) throw new Error("expected rejected tool result");
       if (await exists(target)) throw new Error("rejected file was created");
-      return "modal reject prevented write";
+      return "inline reject prevented write";
     });
 
     mark("probe:completed");

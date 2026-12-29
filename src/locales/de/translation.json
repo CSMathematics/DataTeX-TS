@@ -70,6 +70,7 @@
       "exportPageImage": "Seite als Bild exportieren"
     }
   },
+  "exerciseMenu": { "actions": "Aufgabenaktionen" },
   "common": {
     "cancel": "Abbrechen",
     "clear": "Leeren",
@@ -1183,7 +1184,15 @@
     "compiling": "Wird kompiliert…",
     "stop": "Stopp",
     "compileUnavailable": "Öffnen Sie eine .tex-Datei zum Kompilieren",
-    "addToCollection": "Zu Sammlung hinzufügen"
+    "addToCollection": "Zu Sammlung hinzufügen",
+    "importBlocked": "Import blockiert",
+    "importSuccess": "Zur Sammlung hinzugefügt",
+    "importSuccessMessage": "Die Datei wurde zur Sammlung „{{collection}}“ hinzugefügt.",
+    "copySuccess": "Zur Sammlung kopiert",
+    "copySuccessMessage": "Die Datei wurde zur Sammlung „{{collection}}“ kopiert.",
+    "moveSuccess": "Zur Sammlung verschoben",
+    "moveSuccessMessage": "Die Datei wurde zur Sammlung „{{collection}}“ verschoben.",
+    "moveFailed": "Verschieben fehlgeschlagen"
   },
   "editorActionBar": {
     "compileTooltip": "Kompilieren ({{engine}})",
@@ -1227,6 +1236,11 @@
     "addToCollectionAria": "Zur Sammlung hinzufügen",
     "addToCollectionLabel": "Zur Sammlung hinzufügen...",
     "noCollectionsFound": "Keine Sammlungen gefunden",
+    "noOtherCollectionsFound": "Keine weiteren Sammlungen",
+    "copyToItemTitle": "Nach {{collection}} kopieren",
+    "moveToItemTitle": "Nach {{collection}} verschieben",
+    "addToItemTitle": "Zu {{collection}} hinzufügen",
+    "alreadyInCollection": "Diese Datei ist bereits in der Sammlung „{{collection}}“.",
     "insertImage": "Bild einfügen",
     "showEditorToolbar": "Symbolleiste anzeigen",
     "hideEditorToolbar": "Symbolleiste ausblenden",

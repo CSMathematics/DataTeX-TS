@@ -239,7 +239,14 @@ const INHERITED: &[&str] = &[
     "preambleId",
     "buildCommand",
 ];
-const EDITABLE: &[&str] = &["solutionMethod", "fileDescription", "customTags", "date"];
+const EDITABLE: &[&str] = &[
+    "solutionMethod",
+    "solutionGrade",
+    "solutionExtent",
+    "fileDescription",
+    "customTags",
+    "date",
+];
 
 async fn source_defaults(
     conn: &mut SqliteConnection,
@@ -261,6 +268,21 @@ async fn source_defaults(
 }
 
 fn merge_details(mut base: Value, edits: &Value) -> Result<Value, String> {
+    let profile: serde_json::Map<_, _> = ["estimatedMinutes", "requiredConcepts"]
+        .into_iter()
+        .filter_map(|key| {
+            edits
+                .get(key)
+                .filter(|v| base.get(key) != Some(*v))
+                .map(|value| (key.to_owned(), value.clone()))
+        })
+        .collect();
+    let mut normalized = profile.clone();
+    crate::exercise_profile::normalize(&profile, &mut normalized, None)?;
+    for key in profile.keys() {
+        // Explicit null also clears the registered resource's previous value.
+        base[key] = normalized.remove(key).unwrap_or(Value::Null);
+    }
     for &key in INHERITED.iter().chain(EDITABLE) {
         if let Some(value) = edits.get(key) {
             if matches!(key, "chapters" | "sections" | "subsections" | "customTags") {
@@ -271,6 +293,11 @@ fn merge_details(mut base: Value, edits: &Value) -> Result<Value, String> {
                     return Err(format!("Invalid {key}"));
                 }
             } else if !value.is_null() && !value.is_string() {
+                return Err(format!("Invalid {key}"));
+            }
+            if matches!(key, "solutionGrade" | "solutionExtent")
+                && value.as_str().is_some_and(|s| s.chars().count() > 200)
+            {
                 return Err(format!("Invalid {key}"));
             }
             base[key] = value.clone();
@@ -1294,6 +1321,7 @@ mod tests {
             title: "Direct".into(),
             expected: first.metadata.clone(),
             metadata: json!({"solutionMethod":"Επαγωγή","fileDescription":"Proof only","chapters":[],"date":"2026-01-01",
+                "solutionGrade":"Β΄","solutionExtent":"2 σελίδες","estimatedMinutes":0,"requiredConcepts":["Όρια"," Όρια "],
                 "customTags":["Β"],"buildCommand":"pdflatex","preambleId":null}),
         };
         change(&pool, &source, "a", update()).await.unwrap();
@@ -1303,6 +1331,17 @@ mod tests {
         );
         let after = list(&pool, &source).await.unwrap();
         assert_eq!(after.items[0].metadata["solutionMethod"], "Επαγωγή");
+        assert_eq!(after.items[0].metadata["estimatedMinutes"], 0);
+        assert_eq!(after.items[0].metadata["requiredConcepts"], json!(["Όρια"]));
+        assert_eq!(after.items[0].metadata["solutionGrade"], "Β΄");
+        assert_eq!(after.items[0].metadata["solutionExtent"], "2 σελίδες");
+        let cleared = merge_details(
+            after.items[0].metadata.clone(),
+            &json!({"estimatedMinutes":null,"requiredConcepts":[]}),
+        )
+        .unwrap();
+        assert!(cleared["estimatedMinutes"].is_null() && cleared["requiredConcepts"].is_null());
+        assert!(merge_details(cleared, &json!({"estimatedMinutes":-1})).is_err());
         assert_eq!(after.items[0].metadata["date"], "2026-01-01");
         assert_eq!(after.items[0].metadata["customTags"], json!(["Β"]));
         assert!(after.items[0].metadata["preambleId"].is_null());

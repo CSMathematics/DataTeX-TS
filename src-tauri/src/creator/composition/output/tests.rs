@@ -26,7 +26,7 @@ async fn basket_resolves_only_registered_tex_and_includes_typed_and_json_package
     assert_eq!(rows["q"].packages, ["amsmath", "booktabs"]);
 }
 
-fn sheet(root: &Path) -> Composition {
+pub(super) fn sheet(root: &Path) -> Composition {
     let main = root.join("Άσκηση 1.tex");
     fs::create_dir_all(root.join("διάγραμμα")).unwrap();
     fs::write(
@@ -375,13 +375,14 @@ async fn registers_only_main_and_never_replaces_files_or_old_revisions() {
     let plan = sheet(&root.join("input"));
     let folder = root.join("Φύλλο 1");
     let make = |collection: &str| {
-        files(
+        Staged::prepare(files(
             &plan,
             Destination::Multiple {
                 folder: folder.clone(),
                 collection: collection.into(),
             },
-        )
+        ))
+        .unwrap()
     };
     assert_eq!(
         publish(&db.pool, "d", 1, make("math")).await.unwrap_err(),
@@ -420,6 +421,110 @@ async fn registers_only_main_and_never_replaces_files_or_old_revisions() {
         .await
         .unwrap(),
         1
+    );
+}
+
+#[test]
+fn staged_export_rejects_truncation_and_destination_races() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let plan = sheet(&root.join("input"));
+    let folder = root.join("bundle");
+    let make = || {
+        Staged::prepare(files(
+            &plan,
+            Destination::Multiple {
+                folder: folder.clone(),
+                collection: "math".into(),
+            },
+        ))
+        .unwrap()
+    };
+    let truncated = make();
+    assert!(!folder.exists());
+    fs::write(truncated.dir.path().join("output/parts/001.tex"), "x").unwrap();
+    assert!(matches!(truncated.install(),Err(e) if e=="draft_incomplete"));
+    assert!(!folder.exists());
+    let extra = make();
+    fs::write(extra.dir.path().join("output/unexpected"), "x").unwrap();
+    assert!(matches!(extra.install(), Err(e) if e == "draft_incomplete"));
+    let installed = make().install().unwrap();
+    let part = folder.join("parts/001.tex");
+    let replacement = root.join("other");
+    fs::write(
+        &replacement,
+        vec![b'x'; fs::metadata(&part).unwrap().len() as usize],
+    )
+    .unwrap();
+    fs::rename(replacement, &part).unwrap();
+    drop(installed);
+    assert!(fs::read(&part).unwrap().iter().all(|b| *b == b'x'));
+    assert!(!folder.join("main.tex").exists());
+    fs::remove_dir_all(&folder).unwrap();
+    let raced = make();
+    fs::create_dir(&folder).unwrap();
+    assert!(matches!(raced.install(),Err(e) if e=="RESOURCE_EXISTS"));
+    assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
+    let path = root.join("new.tex");
+    let single = Staged::prepare(files(
+        &plan,
+        Destination::Single {
+            path: path.clone(),
+            collection: "math".into(),
+        },
+    ))
+    .unwrap();
+    fs::write(&path, "keep").unwrap();
+    assert!(matches!(single.install(),Err(e) if e=="RESOURCE_EXISTS"));
+    assert_eq!(fs::read_to_string(path).unwrap(), "keep");
+    assert!(!fs::read_dir(root).unwrap().any(|e| e
+        .unwrap()
+        .file_name()
+        .to_string_lossy()
+        .starts_with(".datatex-export-")));
+}
+
+#[tokio::test]
+async fn deferred_registration_failure_rolls_back_published_files() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let db = DatabaseManager::new(root.to_str().unwrap()).await.unwrap();
+    // The trigger succeeds on INSERT but the missing reference rejects COMMIT
+    // after the final move, exercising both filesystem and SQLite rollback.
+    sqlx::raw_sql(
+        "INSERT INTO collections(name,type) VALUES('math','files');
+         INSERT INTO creator_revisions(draft_id,revision,title,saved_at,payload) VALUES('d',0,'Test',1,'{}');
+         CREATE TABLE fail_publication (missing TEXT REFERENCES resources(id) DEFERRABLE INITIALLY DEFERRED);
+         CREATE TRIGGER reject_document AFTER INSERT ON resources BEGIN
+           INSERT INTO fail_publication VALUES('absent');
+         END;"
+    ).execute(&db.pool).await.unwrap();
+    let plan = sheet(&root.join("input"));
+    for destination in [
+        Destination::Multiple {
+            folder: root.join("package"),
+            collection: "math".into(),
+        },
+        Destination::Single {
+            path: root.join("single.tex"),
+            collection: "math".into(),
+        },
+    ] {
+        let staged = Staged::prepare(files(&plan, destination)).unwrap();
+        let err = publish(&db.pool, "d", 0, staged).await.unwrap_err();
+        assert!(err.contains("FOREIGN KEY"), "{err}");
+        assert!(!root.join("package").exists() && !root.join("single.tex").exists());
+        assert_eq!(
+            sqlx::query_scalar::<_, i64>("SELECT count(*) FROM resources WHERE collection='math'")
+                .fetch_one(&db.pool)
+                .await
+                .unwrap(),
+            0
+        );
+    }
+    assert_eq!(
+        fs::read(root.join("input/διάγραμμα/a b.png")).unwrap(),
+        b"image"
     );
 }
 

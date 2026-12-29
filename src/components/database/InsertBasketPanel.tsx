@@ -22,6 +22,7 @@ import {
   faXmark,
 } from "@fortawesome/free-solid-svg-icons";
 import { useTranslation } from "react-i18next";
+import { profileSummary } from "../metadata/ExerciseSummary";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { readerEnabled } from "../../features/creator/availability";
 import { useInsertBasketStore, type InsertBasketItem } from "../../stores/insertBasketStore";
@@ -263,13 +264,11 @@ export function InsertBasketPanel({ rows, initialId, onClose }: ReaderProps) {
     const metadata = row?.metadata;
     const count = row ? solutionInfo(row).active.length : 0;
     const source = !first && mode === "solution" && solution ? solution : item;
-    const goals = metadata?.learningObjectives ?? metadata?.goals;
     return <section className={styles.pane} key={first ? "a" : "b"}>
       <div className={styles.info}>
         <Text fw={600} size="sm" title={item.path}>{comparing && (first ? "A · " : "B · ")}{itemTitle(item)}</Text>
-        <Text size="xs" c="dimmed">{[item.collection, metadata?.difficulty && `${t("database.basket.level")}: ${metadata.difficulty}/5`,
-          metadata?.estimatedMinutes && `${metadata.estimatedMinutes}′`, `${t("database.basket.solutions")}: ${count}`,
-          goals && `${t("database.basket.goals")}: ${Array.isArray(goals) ? goals.join(", ") : goals}`].filter(Boolean).join(" · ")}</Text>
+        <Text size="xs" c="dimmed">{[item.collection, `${t("database.basket.solutions")}: ${count}`,
+          ...profileSummary(t, metadata, true)].filter(Boolean).join(" · ")}</Text>
       </div>
       {!first && mode === "solution" && solution && <select className={styles.select}
         aria-label={t("database.basket.solutions")} value={solution.id} onChange={e => setSolutionId(e.target.value)}>

@@ -80,6 +80,32 @@ it("inserts five exercises at the captured cursor and undoes only the batch", ()
   expect(instance.getValue()).toBe(source);
 });
 
+it("invalidates the captured preview on cursor, model or tab changes and releases its listeners", () => {
+  const tabs = useTabsStore.getState();
+  tabs.openTab({ id: "draft.tex", title: "Draft", type: "editor" });
+  const capture = () => draftDestination(instance, Selection, () => instance)!;
+  const target = capture();
+  let changes = 0;
+  const unwatch = target.watch(() => changes++);
+  expect(target.current()).toBe(true);
+  instance.setPosition({ lineNumber: 3, column: 2 });
+  expect(target.current()).toBe(false);
+  expect(changes).toBeGreaterThan(0);
+  unwatch();
+  changes = 0;
+  instance.setPosition({ lineNumber: 3, column: 1 });
+  expect(changes).toBe(0);
+  const stop = capture().watch(() => changes++);
+  instance.setValue("new text");
+  expect(changes).toBeGreaterThan(0);
+  stop();
+  changes = 0;
+  const detach = capture().watch(() => changes++);
+  tabs.openTab({ id: "other.tex", title: "Other", type: "editor" });
+  expect(changes).toBe(1);
+  detach();
+});
+
 it("replaces a draft selection and adds its preamble in one undo without consuming the basket", () => {
   useTabsStore.getState().openTab({ id: "draft.tex", title: "Draft", type: "editor" });
   instance.setSelection(new Selection(3, 4, 3, 2));

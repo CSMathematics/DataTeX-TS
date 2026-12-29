@@ -24,6 +24,7 @@ import {
   UsageInfo,
   usageBucketKey,
 } from "../services/aiUsage";
+import type { PermissionMode } from "../services/ai/permissionPolicy";
 
 export type AIProviderId = string;
 
@@ -84,6 +85,8 @@ export interface Conversation {
   id: string;
   title: string;
   messages: Message[];
+  /** Tool permission level for this conversation. Missing means "ask". */
+  permissionMode?: PermissionMode;
   /** Rolling summary of compacted older messages. */
   summary?: string;
   summaryUpdatedAt?: number;
@@ -203,6 +206,7 @@ interface AIState {
   deleteAllConversations: () => void;
   setActiveConversation: (id: string) => void;
   updateConversationTitle: (id: string, title: string) => void;
+  setConversationPermissionMode: (id: string, mode: PermissionMode) => void;
 
   // Active Conversation Message Actions
   getMessages: () => Message[];
@@ -533,6 +537,7 @@ export const useAIStore = create<AIState>()(
           id,
           title: title || "New Chat",
           messages: [],
+          permissionMode: "ask",
           createdAt: Date.now(),
           updatedAt: Date.now(),
         };
@@ -568,6 +573,13 @@ export const useAIStore = create<AIState>()(
           ),
         })),
 
+      setConversationPermissionMode: (id, mode) =>
+        set((state) => ({
+          conversations: state.conversations.map((c) =>
+            c.id === id ? { ...c, permissionMode: mode } : c,
+          ),
+        })),
+
       getMessages: () => {
         const state = get();
         const active = state.conversations.find(
@@ -584,6 +596,7 @@ export const useAIStore = create<AIState>()(
               id,
               title: "New Chat",
               messages: [msg],
+              permissionMode: "ask",
               createdAt: Date.now(),
               updatedAt: Date.now(),
             };

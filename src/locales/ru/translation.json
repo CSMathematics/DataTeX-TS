@@ -70,6 +70,12 @@
       "exportPageImage": "Экспортировать страницу как изображение"
     }
   },
+  "exerciseMenu": { "actions": "Действия с заданием" },
+  "documentActions": {
+    "moveSuccess": "Файл перемещён",
+    "moveSuccessMessage": "Файл перемещён в коллекцию «{{collection}}».",
+    "moveFailed": "Не удалось переместить файл"
+  },
   "common": {
     "cancel": "Отмена",
     "clear": "Очистить",

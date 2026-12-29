@@ -1,4 +1,5 @@
 //! Append-only document drafts in the active project database.
+pub(crate) mod answers;
 pub(crate) mod composition;
 use crate::{history::hash_content, is_tex_path, AppState};
 use serde::Serialize;
@@ -88,6 +89,8 @@ pub(crate) struct Source {
     id: String,
     path: String,
     kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    metadata: Option<Value>,
 }
 
 fn is_figure_path(path: &str) -> bool {
@@ -105,19 +108,21 @@ async fn sources(pool: &SqlitePool, ids: &HashSet<String>) -> Result<Vec<Source>
         return Ok(Vec::new());
     }
     let rows = sqlx::query_as::<_, Source>(
-        "SELECT id, path, type AS kind FROM resources WHERE id IN (SELECT value FROM json_each(?))",
+        "SELECT id, path, type AS kind, CASE WHEN type='file' AND json_valid(metadata) THEN metadata END AS metadata
+         FROM resources WHERE id IN (SELECT value FROM json_each(?))",
     )
     .bind(json!(ids))
     .fetch_all(pool)
     .await
     .map_err(message)?;
     let mut available = Vec::new();
-    for row in rows {
+    for mut row in rows {
         if (is_tex_path(&row.path) || is_figure_path(&row.path))
             && tokio::fs::metadata(&row.path)
                 .await
                 .is_ok_and(|m| m.is_file())
         {
+            row.metadata = row.metadata.as_ref().map(crate::exercise_profile::profile);
             available.push(row);
         }
     }
@@ -156,14 +161,17 @@ pub(crate) async fn draft_snapshot_cmd(
 }
 
 async fn read_small_source(path: &str) -> Option<String> {
+    read_source(path, MAX_SNAPSHOT).await
+}
+
+async fn read_source(path: &str, limit: u64) -> Option<String> {
     let file = tokio::fs::File::open(path).await.ok()?;
+    if !file.metadata().await.ok()?.is_file() {
+        return None;
+    }
     let mut text = String::new();
-    let size = file
-        .take(MAX_SNAPSHOT + 1)
-        .read_to_string(&mut text)
-        .await
-        .ok()?;
-    (size <= MAX_SNAPSHOT as usize).then_some(text)
+    let size = file.take(limit + 1).read_to_string(&mut text).await.ok()?;
+    (size <= limit as usize).then_some(text)
 }
 
 fn identifier(value: &Value) -> Result<&str, &'static str> {
@@ -218,10 +226,28 @@ fn validate_nodes<'a>(
             || node.get("answerRows").is_some_and(|v| {
                 node["kind"] != "answerSpace" || !v.as_u64().is_some_and(|n| (1..=60).contains(&n))
             })
+            || node.get("pointHundredths").is_some_and(|v| {
+                node["kind"] != "exercise" || !v.as_u64().is_some_and(|n| n <= 1_000_000)
+            })
             || !node["children"].is_array()
             || node.get("latex").is_some_and(|v| !v.is_string())
         {
             return Err(INVALID);
+        }
+        if node.get("hints").is_some() {
+            composition::hints::validate(node)?;
+        }
+        if node.get("mistakes").is_some() {
+            composition::mistakes::validate(node)?;
+        }
+        if node.get("answers").is_some() {
+            answers::validate(node)?;
+        }
+        if let Some(questions) = node.get("questions") {
+            if node["kind"] != "exercise" {
+                return Err(INVALID);
+            }
+            composition::questions::validate(questions, seen)?;
         }
         let fields = node.as_object_mut().ok_or(INVALID)?;
         for (field, value) in fields {
@@ -302,6 +328,7 @@ async fn save(
             resource["snapshotId"] = json!(hash);
         }
     }
+    answers::inspect(pool, &draft["root"], Some(&mut contents)).await?;
     let encoded = draft.to_string();
     let mut tx = pool.begin().await.map_err(message)?;
     // The first statement takes the write lock and checks the head atomically.
@@ -371,6 +398,16 @@ mod tests {
         let valid = |nodes: &mut Value| {
             validate_nodes(nodes, "db", &mut HashSet::new(), &mut vec![]).is_ok()
         };
+        for invalid in [json!(-1), json!(1_000_001), json!(1.5), json!("5")] {
+            nodes[0]["pointHundredths"] = invalid;
+            assert!(!valid(&mut nodes));
+        }
+        nodes[0]["pointHundredths"] = json!(0);
+        assert!(valid(&mut nodes));
+        nodes[0]["kind"] = json!("answerSpace");
+        assert!(!valid(&mut nodes));
+        nodes[0].as_object_mut().unwrap().remove("pointHundredths");
+        nodes[0]["kind"] = json!("exercise");
         nodes[0]["answerRows"] = json!(5);
         assert!(!valid(&mut nodes));
         nodes[0]["kind"] = json!("answerSpace");
@@ -386,6 +423,196 @@ mod tests {
         nodes[0]["answerStyle"] = json!("blank");
         nodes[0]["newPage"] = json!("false");
         assert!(!valid(&mut nodes));
+    }
+
+    #[tokio::test]
+    async fn private_answers_track_both_files_and_survive_relocation_and_archival() {
+        let pool = database().await;
+        let temp = tempfile::tempdir().unwrap();
+        let source = temp.path().join("α.tex");
+        let answer = temp.path().join("β.tex");
+        std::fs::write(&source, "Question").unwrap();
+        std::fs::write(&answer, "Private").unwrap();
+        sqlx::query("INSERT INTO collections(name,type) VALUES('math','files')")
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO resources(id,path,type,collection) VALUES('q',?,'file','math')")
+            .bind(source.to_str())
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO solution_files(id,source_path,path,kind,number,finalized) VALUES('a',?,?,'proof',1,1)")
+            .bind(source.to_str()).bind(answer.to_str()).execute(&pool).await.unwrap();
+        sqlx::query("INSERT INTO solution_details(solution_id,position,preferred) VALUES('a',1,1)")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let mut draft = sample("db", 0);
+        draft["root"][0]["pointHundredths"] = json!(325);
+        let method = json!({"id":"a","kind":"proof","ownerId":"q","hash":hash_content("Private"),
+            "solutionMethod":"Επαγωγή","solutionExtent":"","solutionGrade":"Β","estimatedMinutes":0,"requiredConcepts":[]});
+        draft["root"][0]["answers"] =
+            json!({"sourceHash":hash_content("Question"), "methods":[method]});
+        for (field, invalid) in [
+            ("partId", json!("unknown")),
+            ("hash", json!("bad")),
+            ("estimatedMinutes", json!(-1)),
+        ] {
+            let mut bad = draft.clone();
+            bad["root"][0]["answers"]["methods"][0][field] = invalid;
+            assert_eq!(
+                save(&pool, "db", &bad.to_string(), None).await.unwrap_err(),
+                INVALID
+            );
+        }
+        let saved = save(&pool, "db", &draft.to_string(), None).await.unwrap();
+        assert!(!saved.contains("Private"));
+        let mut other = sample("db", 0);
+        other["id"] = json!("other");
+        other["root"][0]["pointHundredths"] = json!(500);
+        other["root"][0]["answers"] = json!({"sourceHash":hash_content("Question"), "methods":[
+            {"id":"short","kind":"short","text":"42","solutionMethod":"","solutionExtent":"",
+            "solutionGrade":"","requiredConcepts":[]}
+        ]});
+        save(&pool, "db", &other.to_string(), None).await.unwrap();
+        for (id, points, kind) in [("sheet", 325, "proof"), ("other", 500, "short")] {
+            let stored: Value =
+                serde_json::from_str(&load(&pool, id, Some(0)).await.unwrap()).unwrap();
+            assert_eq!(stored["root"][0]["pointHundredths"], points);
+            assert_eq!(stored["root"][0]["answers"]["methods"][0]["kind"], kind);
+        }
+        assert_eq!(load(&pool, "sheet", None).await.unwrap(), saved);
+        assert_eq!(std::fs::read_to_string(&source).unwrap(), "Question");
+        assert_eq!(std::fs::read_to_string(&answer).unwrap(), "Private");
+        let root = &draft["root"];
+        assert!(answers::inspect(&pool, root, None)
+            .await
+            .unwrap()
+            .is_empty());
+        let moved = temp.path().join("moved.tex");
+        std::fs::rename(&answer, &moved).unwrap();
+        sqlx::query("UPDATE solution_files SET path=? WHERE id='a'")
+            .bind(moved.to_str())
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert!(answers::inspect(&pool, root, None)
+            .await
+            .unwrap()
+            .is_empty());
+        std::fs::write(&source, "Changed").unwrap();
+        assert_eq!(
+            answers::inspect(&pool, &other["root"], None).await.unwrap(),
+            ["first"]
+        );
+        assert_eq!(
+            answers::inspect(&pool, root, None).await.unwrap(),
+            ["first"]
+        );
+        std::fs::write(&source, "Question").unwrap();
+        std::fs::write(&moved, "Revised").unwrap();
+        assert_eq!(
+            answers::inspect(&pool, root, None).await.unwrap(),
+            ["first"]
+        );
+        std::fs::write(&moved, "Private").unwrap();
+        sqlx::query("UPDATE solution_files SET archived=1 WHERE id='a'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert!(answers::inspect(&pool, &other["root"], None)
+            .await
+            .unwrap()
+            .is_empty());
+        assert_eq!(
+            answers::inspect(&pool, root, None).await.unwrap(),
+            ["first"]
+        );
+        draft["revision"] = json!(1);
+        save(&pool, "db", &draft.to_string(), Some(0))
+            .await
+            .unwrap();
+        assert_eq!(load(&pool, "sheet", Some(0)).await.unwrap(), saved);
+        assert_eq!(
+            snapshot(&pool, &hash_content("Private")).await.unwrap(),
+            "Private"
+        );
+    }
+
+    #[tokio::test]
+    async fn hints_round_trip_and_exams_reject_hint_output_before_commit() {
+        let pool = database().await;
+        let mut draft = sample("db", 0);
+        draft["root"][0]["latex"] = json!("ΑΒ");
+        draft["root"][0]["hints"] = json!({"fingerprint":hash_content("ΑΒ"),"groups":[
+            {"origin":"manual","levels":["Ιδέα","Εργαλείο","Πρώτο βήμα"]}
+        ]});
+        draft["hintOutput"] =
+            json!({"mode":"guided","layout":"worksheet","language":"el","deduction":150});
+        let saved = save(&pool, "db", &draft.to_string(), None).await.unwrap();
+        assert!(saved.contains("hintOutput") && saved.contains("Πρώτο βήμα"));
+        draft["revision"] = json!(1);
+        let mut bad = draft.clone();
+        bad["root"][0]["hints"]["groups"][0]["levels"] = json!(["Ιδέα", ""]);
+        assert_eq!(
+            save(&pool, "db", &bad.to_string(), Some(0))
+                .await
+                .unwrap_err(),
+            INVALID
+        );
+        let mut exam = draft.clone();
+        exam["type"] = json!("exam");
+        exam["template"] = json!("exam");
+        exam["hintOutput"]["layout"] = json!("exam");
+        assert_eq!(
+            save(&pool, "db", &exam.to_string(), Some(0))
+                .await
+                .unwrap_err(),
+            INVALID
+        );
+        exam.as_object_mut().unwrap().remove("hintOutput");
+        save(&pool, "db", &exam.to_string(), Some(0)).await.unwrap();
+        assert_eq!(load(&pool, "sheet", Some(0)).await.unwrap(), saved);
+    }
+
+    #[tokio::test]
+    async fn question_parts_round_trip_and_reject_invalid_dependencies_before_commit() {
+        let pool = database().await;
+        let mut draft = sample("db", 0);
+        draft["root"][0]["latex"] = json!("ΚΑΒ");
+        draft["root"][0]["questions"] = json!({
+            "fingerprint":hash_content("ΚΑΒ"),"parts":[
+                {"partId":"a","start":1,"end":2,"included":true,"requires":[]},
+                {"partId":"b","start":2,"end":3,"included":true,"requires":["a"]}
+            ]
+        });
+        let saved = save(&pool, "db", &draft.to_string(), None).await.unwrap();
+        assert_eq!(load(&pool, "sheet", None).await.unwrap(), saved);
+        draft["revision"] = json!(1);
+        for (field, invalid) in [
+            ("requires", json!(["a", "a"])),
+            ("requires", json!(["b"])),
+            ("partId", json!("first")),
+            ("end", json!(2)),
+        ] {
+            let mut attempted = draft.clone();
+            attempted["root"][0]["questions"]["parts"][1][field] = invalid;
+            assert_eq!(
+                save(&pool, "db", &attempted.to_string(), Some(0))
+                    .await
+                    .unwrap_err(),
+                INVALID
+            );
+        }
+        draft["root"][0]["kind"] = json!("latex");
+        assert_eq!(
+            save(&pool, "db", &draft.to_string(), Some(0))
+                .await
+                .unwrap_err(),
+            INVALID
+        );
+        assert_eq!(load(&pool, "sheet", None).await.unwrap(), saved);
     }
 
     #[tokio::test]
@@ -427,6 +654,38 @@ mod tests {
             2
         );
         assert_eq!(summaries(&reopened.pool, None).await.unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn draft_sources_share_suggestions_without_copying_private_metadata_into_drafts() {
+        let pool = database().await;
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("Άσκηση.tex");
+        std::fs::write(&path, "Πηγή").unwrap();
+        sqlx::query("INSERT INTO collections(name,type) VALUES('math','files')")
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO resources(id,path,type,collection,metadata) VALUES('q',?,'file','math',?)",
+        )
+        .bind(path.to_str())
+        .bind(json!({"goals":["Απόδειξη"],"suggestedPoints":2.5,"private":"secret"}))
+        .execute(&pool)
+        .await
+        .unwrap();
+        let saved = save(&pool, "db", &sample("db", 0).to_string(), None)
+            .await
+            .unwrap();
+        assert!(!saved.contains("suggestedPoints") && !saved.contains("secret"));
+        let rows = sources(&pool, &HashSet::from(["q".to_owned()]))
+            .await
+            .unwrap();
+        assert_eq!(
+            rows[0].metadata,
+            Some(json!({"learningObjectives":["Απόδειξη"],"suggestedPoints":2.5}))
+        );
+        assert_eq!(std::fs::read_to_string(path).unwrap(), "Πηγή");
     }
 
     #[tokio::test]

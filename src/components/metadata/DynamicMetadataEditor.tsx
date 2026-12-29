@@ -4,6 +4,9 @@
 // ============================================================================
 
 import React, { useState, useEffect, useRef } from "react";
+import { useTranslation } from "react-i18next";
+import { profileEnabled } from "../../features/creator/availability";
+import { prepareProfile, profileErrors, profileSnapshot } from "../../types/exerciseProfile";
 import { Stack, Button, Group, Alert, Loader, Text } from "@mantine/core";
 import { IconCheck, IconAlertCircle } from "@tabler/icons-react";
 import { useTypedMetadataStore } from "../../stores/typedMetadataStore";
@@ -294,6 +297,9 @@ export const DynamicMetadataEditor: React.FC<DynamicMetadataEditorProps> = ({
     string | undefined
   >(undefined);
   const reconcileLegacyBeforeSaveRef = useRef(false);
+  const { t } = useTranslation();
+  const editProfile = resourceType === "file" && profileEnabled;
+  const check = useRef<{ scope: string | null; expectedProfile: Record<string, unknown> } | undefined>(undefined);
 
   const loadTypedMetadata = useTypedMetadataStore(
     (state) => state.loadTypedMetadata,
@@ -328,6 +334,7 @@ export const DynamicMetadataEditor: React.FC<DynamicMetadataEditorProps> = ({
     const handleResourceUpdated = (event: Event) => {
       const detail = (event as CustomEvent<{ resourceId?: string; metadata?: unknown }>).detail;
       if (detail?.resourceId === resourceId && detail.metadata !== undefined) {
+        if (check.current) check.current = { ...check.current, expectedProfile: profileSnapshot(detail.metadata as Record<string, unknown>) };
         setMetadata(detail.metadata);
       }
     };
@@ -346,8 +353,11 @@ export const DynamicMetadataEditor: React.FC<DynamicMetadataEditorProps> = ({
         setError(null);
 
         // 1. Fetch resource to get its collection context (CRITICAL for scoping)
+        const scope = useDatabaseStore.getState().dbPath;
         const resource = await getResourceById(resourceId);
         if (cancelled) return;
+        check.current = resourceType === "file" && !skipDatabaseSave
+          ? { scope, expectedProfile: profileSnapshot(resource?.metadata) } : undefined;
         const collection = resource?.collection;
         setResourceCollection(collection);
 
@@ -424,20 +434,19 @@ export const DynamicMetadataEditor: React.FC<DynamicMetadataEditorProps> = ({
       setIsSaving(true);
       setSaveSuccess(false);
       setError(null);
-      let savedMetadata = metadata;
+      let savedMetadata = editProfile ? prepareProfile(metadata) : metadata;
 
       // Save to database (unless skipDatabaseSave is true for standalone .dtex files)
       if (!skipDatabaseSave) {
         let metadataToSave = reconcileLegacyBeforeSaveRef.current
           ? reconcileLegacyLookupMetadata(
-              metadata,
+              savedMetadata,
               resourceType,
               useTypedMetadataStore.getState(),
             )
-          : metadata;
+          : savedMetadata;
         attemptedMetadata = metadataToSave;
         metadataToSave = stripCustomTags(metadataToSave);
-        if (metadataToSave !== metadata) setMetadata(metadataToSave);
 
         // The backend persists typed tables and resources.metadata in one
         // transaction, then returns the exact normalized snapshot it stored.
@@ -445,7 +454,12 @@ export const DynamicMetadataEditor: React.FC<DynamicMetadataEditorProps> = ({
           resourceId,
           resourceType,
           metadataToSave,
+          check.current,
         );
+        if (check.current) {
+          if (check.current.scope !== useDatabaseStore.getState().dbPath) throw Error("exercise_profile_conflict");
+          check.current = { ...check.current, expectedProfile: profileSnapshot(savedMetadata) };
+        }
         reconcileLegacyBeforeSaveRef.current = false;
         setMetadata(savedMetadata);
         useDatabaseStore
@@ -468,7 +482,8 @@ export const DynamicMetadataEditor: React.FC<DynamicMetadataEditorProps> = ({
         resourceType,
         references: metadataReferenceDiagnostics(attemptedMetadata),
       });
-      setError(`Failed to save metadata: ${String(err)}`);
+      setError(String(err).includes("exercise_profile_conflict")
+        ? t("exerciseProfile.conflict") : `Failed to save metadata: ${String(err)}`);
     } finally {
       setIsSaving(false);
     }
@@ -546,7 +561,8 @@ export const DynamicMetadataEditor: React.FC<DynamicMetadataEditorProps> = ({
       {renderForm()}
 
       <Group justify="flex-end" mt="md">
-        <Button onClick={handleSave} loading={isSaving} disabled={isLoading}>
+        <Button onClick={handleSave} loading={isSaving} disabled={isLoading ||
+          (editProfile && Object.keys(profileErrors(metadata)).length > 0)}>
           Save Metadata
         </Button>
       </Group>

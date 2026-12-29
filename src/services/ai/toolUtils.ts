@@ -5,6 +5,11 @@ import { useDatabaseStore } from "../../stores/databaseStore";
 import { useProjectStore } from "../../stores/projectStore";
 import { useTabsStore } from "../../stores/useTabsStore";
 import type { AIToolResult } from "./toolTypes";
+import { getActiveToolExecutionContext } from "./toolContext";
+import {
+  DEFAULT_PERMISSION_MODE,
+  shouldAutoApproveApproval,
+} from "./permissionPolicy";
 
 export function okResult(
   message: string,
@@ -45,7 +50,23 @@ export async function requestApproval(input: {
   details?: Array<{ label: string; value: string }>;
   diff?: { path: string; before: string; after: string; isNew?: boolean };
 }): Promise<boolean> {
-  return useAIApprovalStore.getState().requestApproval(input);
+  const context = getActiveToolExecutionContext();
+  const mode = context?.permissionMode ?? DEFAULT_PERMISSION_MODE;
+  if (mode === "plan") {
+    // Normally blocked earlier in executeAgentTool; this is defense in depth.
+    throw new Error(
+      "Blocked by Plan mode: this action changes state. Present a plan and ask the user to switch permission mode before making changes.",
+    );
+  }
+  if (shouldAutoApproveApproval(mode, input.tool)) {
+    return true;
+  }
+  return useAIApprovalStore.getState().requestApproval({
+    ...input,
+    ...(context?.conversationId
+      ? { conversationId: context.conversationId }
+      : {}),
+  });
 }
 
 export function normalizeFsPath(path: string): string {

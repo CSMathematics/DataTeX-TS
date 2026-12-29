@@ -1175,22 +1175,77 @@ export const EditorArea = React.memo<EditorAreaProps>(
 
     // Importing a file that already lives in the target collection is a refused
     // action, not a crash: say so instead of closing the menu silently.
-    const handleImportToCollection = useCallback(
+    const showCollectionActionError = useCallback(
+      (titleKey: string, error: unknown) => {
+        notifications.show({
+          title: t(titleKey),
+          message: t("database.importFailed", {
+            message:
+              error instanceof Error ? error.message : String(error),
+          }),
+          color: "orange",
+        });
+      },
+      [t],
+    );
+
+    const handleAddToCollection = useCallback(
       async (collectionName: string) => {
         try {
           await importFile(activeFileId, collectionName);
+          notifications.show({
+            title: t("documentActions.importSuccess"),
+            message: t("documentActions.importSuccessMessage", {
+              collection: collectionName,
+            }),
+            color: "green",
+          });
+        } catch (error) {
+          showCollectionActionError("documentActions.importBlocked", error);
+        }
+      },
+      [importFile, activeFileId, showCollectionActionError, t],
+    );
+
+    const handleCopyToCollection = useCallback(
+      async (collectionName: string) => {
+        try {
+          await importFile(activeFileId, collectionName);
+          notifications.show({
+            title: t("documentActions.copySuccess"),
+            message: t("documentActions.copySuccessMessage", {
+              collection: collectionName,
+            }),
+            color: "green",
+          });
+        } catch (error) {
+          showCollectionActionError("documentActions.importBlocked", error);
+        }
+      },
+      [importFile, activeFileId, showCollectionActionError, t],
+    );
+
+    const handleMoveToCollection = useCallback(
+      async (collectionName: string) => {
+        if (!currentResource) return;
+        try {
+          await moveResource(currentResource.id, collectionName);
+          notifications.show({
+            title: t("documentActions.moveSuccess"),
+            message: t("documentActions.moveSuccessMessage", {
+              collection: collectionName,
+            }),
+            color: "green",
+          });
         } catch (error) {
           notifications.show({
-            title: t("documentActions.importBlocked"),
-            message:
-              error instanceof Error
-                ? error.message
-                : t("documentActions.importFailed"),
+            title: t("documentActions.moveFailed"),
+            message: error instanceof Error ? error.message : String(error),
             color: "orange",
           });
         }
       },
-      [importFile, activeFileId, t],
+      [moveResource, currentResource, t],
     );
 
     const handleCopy = async () => {
@@ -1556,14 +1611,12 @@ export const EditorArea = React.memo<EditorAreaProps>(
                     onSelectEngine={handleSelectEngine}
                     collection={currentResource?.collection}
                     collections={collections}
-                    onAddToCollection={handleImportToCollection}
+                    onAddToCollection={handleAddToCollection}
                     onRemoveFromCollection={() =>
                       deleteResource(currentResource!.id)
                     }
-                    onMoveToCollection={(name) =>
-                      moveResource(currentResource!.id, name)
-                    }
-                    onCopyToCollection={handleImportToCollection}
+                    onMoveToCollection={handleMoveToCollection}
+                    onCopyToCollection={handleCopyToCollection}
                     showPdf={showPdf}
                     onTogglePdf={onTogglePdf}
                   />

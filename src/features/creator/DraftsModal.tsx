@@ -2,15 +2,19 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject }
 import { Alert, Button, Divider, Group, Modal, Select, Stack, Text, TextInput } from "@mantine/core";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
+import { ExerciseSummary } from "../../components/metadata/ExerciseSummary";
 import type { Resource } from "../../stores/databaseStore";
 import type { InsertBasketItem } from "../../stores/insertBasketStore";
 import { composeDraft, CompositionReport, type Composition } from "./CompositionReport";
-import { DraftOutput, type OutputHost } from "./DraftOutput";
+import { DraftOutput, type OutputHost, type OutputMode } from "./DraftOutput";
 import type { DraftGuard } from "./DraftHost";
-import { CreatorWorkspace } from "./CreatorWorkspace";
+import { CreatorWorkspace, type WorkspaceEditor } from "./CreatorWorkspace";
 import { TemplatePicker } from "./DocumentSettingsDialog";
 import type { Preset } from "./documentSettings";
 import { isImage } from "./NodeEditor";
+import { answerReviews } from "./answers";
+import { hintReviews } from "./hints";
+import { mistakeReviews } from "./mistakes";
 import styles from "./CreatorWorkspace.module.css";
 import {
   applyDraftAction, createDocumentDraft, startDraft,
@@ -34,8 +38,12 @@ type Props = OutputHost & {
 };
 
 function inspectSources(scope: string, draft: DocumentDraft) {
-  const ids = flattenDraft(draft.root).flatMap(node => node.resource ? [node.resource.id] : []);
-  return draftSources(scope, [...new Set(ids)]);
+  const nodes = flattenDraft(draft.root);
+  const ids = nodes.flatMap(node => node.resource ? [node.resource.id] : []);
+  return Promise.all([draftSources(scope, [...new Set(ids)]),
+    nodes.some(n => n.answers?.methods.length) ? answerReviews(scope, draft) : [],
+    nodes.some(n => n.hints?.groups.length) ? hintReviews(scope, draft) : [],
+    nodes.some(n => n.mistakes) ? mistakeReviews(scope, draft) : []]);
 }
 
 // The session survives switching from the quick dialog to the full workspace.
@@ -46,14 +54,18 @@ function useDraftSession({ scope, resources, onClose, workspace, guard, changed 
   const [versions, setVersions] = useState<DraftSummary[]>();
   const [plan, setPlan] = useState<Composition>();
   const [sources, setSources] = useState<Awaited<ReturnType<typeof draftSources>>>();
+  const [reviews, setReviews] = useState<string[]>([]);
+  const [questionReviews, setQuestionReviews] = useState<string[]>([]);
+  const [staleMistakes, setStaleMistakes] = useState<string[]>([]);
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(true);
   const running = useRef(false);
   const draft = history?.current;
   const pending = draft?.savedAt === null;
-  const [editor, setEditor] = useState<"add" | "edit" | "settings">();
+  const [editor, setEditor] = useState<WorkspaceEditor>();
   const [preset, setPreset] = useState<Preset>();
+  const [outputMode, setOutputMode] = useState<OutputMode>();
   const titleInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (workspace && !busy && !draft) titleInput.current?.focus();
@@ -95,10 +107,15 @@ function useDraftSession({ scope, resources, onClose, workspace, guard, changed 
     setVersions(undefined);
     if (!previous) {
       setName("");
+      setOutputMode(undefined);
       setPreset(undefined);
       setSources(undefined);
     }
-    setSources(await inspectSources(scope, saved));
+    const [available, stale, hintStale, mistakeStale] = await inspectSources(scope, saved);
+    setSources(available);
+    setReviews(stale);
+    setQuestionReviews(hintStale);
+    setStaleMistakes(mistakeStale);
   }
 
   // One discrete edit per transaction. Keep a failed edit in memory until
@@ -136,6 +153,7 @@ function useDraftSession({ scope, resources, onClose, workspace, guard, changed 
       const rows = await listDrafts(scope);
       setRecent(rows);
       setHistory(undefined);
+      setOutputMode(undefined);
       setVersions(undefined);
       setSources(undefined);
       setName("");
@@ -151,10 +169,13 @@ function useDraftSession({ scope, resources, onClose, workspace, guard, changed 
     if (!draft) return;
     void run(async () => {
       setPlan(undefined);
-      const [result, available] = await Promise.all([
+      const [result, [available, stale, hintStale, mistakeStale]] = await Promise.all([
         compose ? composeDraft(scope, draft) : undefined, inspectSources(scope, draft),
       ]);
       setSources(available);
+      setReviews(stale);
+      setQuestionReviews(hintStale);
+      setStaleMistakes(mistakeStale);
       setPlan(result);
     });
   }
@@ -163,7 +184,8 @@ function useDraftSession({ scope, resources, onClose, workspace, guard, changed 
     void run(async () => {
       const source = (await draftSources(scope, [id])).get(id);
       if (!source) throw Error(t("creatorDrafts.missing"));
-      await persist(applyDraftAction(history, { type: "relink", nodeId, resource: { ...source, database: scope } }));
+      await persist(applyDraftAction(history, { type: "relink", nodeId,
+        resource: { id: source.id, path: source.path, kind: source.kind, database: scope } }));
     });
   }
   function recover(nodeId: string, snapshotId: string) {
@@ -176,18 +198,18 @@ function useDraftSession({ scope, resources, onClose, workspace, guard, changed 
   return {
     titleInput, history, draft, pending, busy, disabled, recent, versions, setVersions, sources, candidates,
     name, setName, error, plan, setPlan, nodes, date, run, persist, open, create, leave, copy, edit, append,
-    check, relink, recover, editor, setEditor, preset, setPreset,
+    check, relink, recover, editor, setEditor, preset, setPreset, outputMode, setOutputMode, reviews, questionReviews, staleMistakes,
   };
 }
 
 export default function DraftsModal(props: Props) {
   const { t } = useTranslation();
   const { scope, items, resources, onClose, workspace, selection, onExpand, changed = false,
-    collections, targetTitle, captureTarget, onCreated } = props;
+    collections, targetTitle, captureTarget, onCreated, onRegistered } = props;
   const {
     titleInput, history, draft, pending, busy, disabled, recent, versions, setVersions, sources, candidates,
     name, setName, error, plan, setPlan, nodes, date, run, persist, open, create, leave, copy, edit, append,
-    check, relink, recover, editor, setEditor, preset, setPreset,
+    check, relink, recover, editor, setEditor, preset, setPreset, outputMode, setOutputMode, reviews, questionReviews, staleMistakes,
   } = useDraftSession(props);
 
   const alert = changed ? <Alert color="red" role="alert">{t("creatorDrafts.changed")}</Alert> :
@@ -252,8 +274,10 @@ export default function DraftsModal(props: Props) {
           <Button disabled={busy || changed || !name.trim()} onClick={() => copy(name.trim())}>{t("creatorDrafts.saveAs")}</Button>
         </Group>
       </>;
+  const mode = outputMode ?? (captureTarget ? "insert" : "single");
   const destination = draft && nodes.length > 0 && <DraftOutput key={`${draft.id}:${draft.revision}`} scope={scope}
-    collections={collections} targetTitle={targetTitle} captureTarget={captureTarget} onCreated={onCreated}
+    mode={mode} onMode={setOutputMode}
+    collections={collections} targetTitle={targetTitle} captureTarget={captureTarget} onCreated={onCreated} onRegistered={onRegistered}
     draft={draft} disabled={disabled} run={run} showReport={setPlan} onClose={onClose}/>;
   const basket = <Button variant="light" size="xs" disabled={disabled || !items.length} onClick={() => append(items)}>
     {t("creatorDrafts.append", { count: items.length })}
@@ -268,6 +292,7 @@ export default function DraftsModal(props: Props) {
     const snapshot = resource.snapshotId;
     return <>
       <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>{found?.path ?? resource.path}</Text>
+      {found?.metadata && <ExerciseSummary metadata={found.metadata}/>}
       {found && !snapshot && <Text size="xs">{t("creatorDrafts.noSnapshot")}</Text>}
       {sources && !found && <Alert color="orange" title={t("creatorDrafts.missing")} styles={{ body: { minWidth: 0 } }}>
         <Stack gap="xs">
@@ -283,9 +308,11 @@ export default function DraftsModal(props: Props) {
   }
   if (workspace) return <main className={styles.workspace} aria-label="Document Creator">
     {draft && history ? <CreatorWorkspace key={draft.id} scope={scope} editor={editor} setEditor={setEditor}
-      history={history} nodes={nodes} resources={resources}
-      sources={sources} sourceInfo={sourceInfo} edit={edit} append={append} disabled={disabled} busy={busy}
+      mode={mode} onMode={setOutputMode} captureTarget={captureTarget} targetTitle={targetTitle}
+      history={history} nodes={nodes} resources={resources} staleMistakes={staleMistakes}
+      sources={sources} reviews={reviews} questionReviews={questionReviews} sourceInfo={sourceInfo} edit={edit} append={append} disabled={disabled} busy={busy}
       status={status} alert={alert} basket={basket} manage={manage} checks={checks} plan={plan}
+      onCheck={() => check(true)} onHistory={() => run(async () => setVersions(await listDrafts(scope, draft.id)))}
       destination={destination} onClose={close} onRecent={() => leave(false)} changed={changed}/>
       : <div className={styles.home}><Stack gap="md">
         <Group justify="space-between">
@@ -330,6 +357,8 @@ export default function DraftsModal(props: Props) {
             <Button size="xs" variant="subtle" color="red" disabled={disabled}
               onClick={() => edit({ type: "remove", nodeId: node.nodeId })}>{t("database.basket.remove")}</Button>
           </Group>
+          {reviews.includes(node.nodeId) && <Text size="sm">{t("answers.review")}</Text>}
+          {staleMistakes.includes(node.nodeId) && <Text size="sm">{t("mistakes.reviewShort")}</Text>}
           {sourceInfo(node)}
         </Stack>)}
       </>}

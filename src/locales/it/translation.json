@@ -70,6 +70,12 @@
       "exportPageImage": "Esporta pagina come immagine"
     }
   },
+  "exerciseMenu": { "actions": "Azioni dell’esercizio" },
+  "documentActions": {
+    "moveSuccess": "Spostamento completato",
+    "moveSuccessMessage": "Il file è stato spostato nella raccolta «{{collection}}».",
+    "moveFailed": "Spostamento non riuscito"
+  },
   "common": {
     "cancel": "Annulla",
     "clear": "Cancella",

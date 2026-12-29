@@ -70,6 +70,25 @@ afterEach(() => {
 });
 
 describe("Header menus", () => {
+  it("switches between open menus on hover and closes on a second click", () => {
+    renderHeader();
+
+    fireEvent.mouseEnter(screen.getByRole("button", { name: "Edit" }));
+    expect(screen.queryByRole("menuitem", { name: /Undo/ })).toBeNull();
+
+    openMenu("File");
+    expect(
+      screen.getByRole("menuitem", { name: /New File/ }),
+    ).toBeInTheDocument();
+
+    fireEvent.mouseEnter(screen.getByRole("button", { name: "Edit" }));
+    expect(screen.queryByRole("menuitem", { name: /New File/ })).toBeNull();
+    expect(screen.getByRole("menuitem", { name: /Undo/ })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(screen.queryByRole("menuitem", { name: /Undo/ })).toBeNull();
+  });
+
   it("opens workspaces and exposes the new feature entry points", () => {
     const handlers = renderHeader({ canSolve: true, solving: true });
 

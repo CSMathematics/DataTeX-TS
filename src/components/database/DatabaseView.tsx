@@ -8,6 +8,7 @@ import React, {
 } from "react";
 import { preloadLocalMonaco } from "../../services/monacoLoader";
 import { useTranslation } from "react-i18next";
+import { notifications } from "@mantine/notifications";
 import {
   Table,
   ScrollArea,
@@ -62,6 +63,7 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 import { EmptyState } from "../ui";
 import { creatorEnabled, readerEnabled } from "../../features/creator/availability";
+import { ExerciseMenu, rowMenu } from "../../features/creator/ExerciseMenu";
 import type { OpenCreator } from "../../features/creator/DraftHost";
 import type { BasketReport } from "../../services/quickInsert";
 import { useDatabaseStore, type Resource } from "../../stores/databaseStore";
@@ -635,6 +637,13 @@ export const DatabaseView = React.memo(
       },
       [toggleBasketItem, toBasketItem],
     );
+    const showActions = readerEnabled || creatorEnabled;
+    const exerciseMenu = (row: Resource, openHints?: () => void) => showActions && /\.tex$/i.test(row.path) &&
+      <ExerciseMenu key={`${scope}:${row.id}:${row.path}`} title={row.title || row.path.split(/[/\\]/).pop() || row.id}
+        scope={scope} resource={row} resources={allLoadedResources} basket={basketItems} replaceBasket={replaceBasket}
+        tabIndex={viewMode === "table" && tabStopRowId !== row.id ? -1 : 0}
+        disabled={isAddingToDocument} add={item => addBasketItems([toBasketItem(item)])} openSolution={onOpenSolution} openHints={openHints}
+        openCreator={creatorEnabled && onOpenCreator ? () => onOpenCreator("workspace", [toBasketItem(row)]) : undefined}/>;
     const runInsertion = async (action: () => Promise<BasketReport | void>) => {
       if (isAddingToDocument) return;
       setIsAddingToDocument(true);
@@ -769,6 +778,29 @@ export const DatabaseView = React.memo(
         }
       }
     }, [activeResourceId, deleteResource, t]);
+
+    const handleMoveToCollection = useCallback(
+      async (collectionName: string) => {
+        if (!activeResource) return;
+        try {
+          await moveResource(activeResource.id, collectionName);
+          notifications.show({
+            title: t("documentActions.moveSuccess"),
+            message: t("documentActions.moveSuccessMessage", {
+              collection: collectionName,
+            }),
+            color: "green",
+          });
+        } catch (error) {
+          notifications.show({
+            title: t("documentActions.moveFailed"),
+            message: error instanceof Error ? error.message : String(error),
+            color: "orange",
+          });
+        }
+      },
+      [activeResource, moveResource, t],
+    );
 
     const handleOpenInEditor = useCallback(() => {
       if (activeResource) openRow(activeResource);
@@ -1185,7 +1217,7 @@ export const DatabaseView = React.memo(
                             <Menu.Item
                               key={c.name}
                               onClick={() =>
-                                moveResource(activeResource.id, c.name)
+                                handleMoveToCollection(c.name)
                               }
                             >
                               {c.name}
@@ -1301,7 +1333,7 @@ export const DatabaseView = React.memo(
                 />
               ) : viewMode !== "table" ? (
                 <React.Suspense fallback={<Text>{t("common.loading")}</Text>}>
-                  <ExerciseFeed rows={filteredData} mode={viewMode} activeId={activeResourceId}
+                  <ExerciseFeed rows={filteredData} mode={viewMode} activeId={activeResourceId} actions={exerciseMenu}
                     open={quickPreview} toggle={handleToggleBasketRow} select={selectResource} basketIds={basketIds}/>
                 </React.Suspense>
               ) : (
@@ -1363,6 +1395,7 @@ export const DatabaseView = React.memo(
                           </Tooltip>
                         </div>
                       </Table.Th>
+                      {showActions && <Table.Th style={{ width: 34, paddingInline: 2 }} aria-label={t("exerciseMenu.actions")}/>}
                       {columns.map((col) => {
                         const isSorted = sort.column === col.key;
                         return (
@@ -1489,8 +1522,10 @@ export const DatabaseView = React.memo(
                             if (isLatexResource) preloadLocalMonaco();
                           }}
                           onClick={(e) => handleRowClick(row, e)}
+                          onContextMenu={isTexFile && showActions ? rowMenu : undefined}
                           onKeyDown={(e) => {
                             if (e.target !== e.currentTarget || e.ctrlKey || e.metaKey || e.altKey) return;
+                            rowMenu(e);
                             if (readerEnabled && e.key === " ") {
                               e.preventDefault();
                               quickPreview(row.id);
@@ -1621,6 +1656,7 @@ export const DatabaseView = React.memo(
                               </span>
                             )}
                           </Table.Td>
+                          {showActions && <Table.Td style={{ width: 34, paddingInline: 2 }}>{exerciseMenu(row)}</Table.Td>}
                           {columns.map((col) => {
                             // Get raw value
                             let rawVal: any;

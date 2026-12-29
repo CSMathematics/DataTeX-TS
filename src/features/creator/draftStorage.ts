@@ -1,9 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import { v4 as uuid } from "uuid";
+import type { ExerciseProfile } from "../../types/exerciseProfile";
 import { parseDraft, serializeDraft, type DocumentDraft, type DocumentNode, type ResourceRef } from "./documentDraft";
 
 export type DraftSummary = Pick<DocumentDraft, "id" | "title" | "revision"> & { savedAt: number };
-type Source = Pick<ResourceRef, "id" | "path" | "kind">;
+type Source = Pick<ResourceRef, "id" | "path" | "kind"> & { metadata?: ExerciseProfile };
 
 export function flattenDraft(nodes: DocumentDraft["root"]): DocumentNode[] {
   return nodes.flatMap(node => [node, ...flattenDraft(node.children)]);

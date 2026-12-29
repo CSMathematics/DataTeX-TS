@@ -8,6 +8,7 @@ type Origin = { nodeId: string; path: string | null; line: number };
 type Reference = { origin: Origin; name: string };
 export type Composition = {
   blocked: boolean;
+  firstError: number | null;
   fingerprint: string;
   revision: number;
   engine: string;
@@ -26,12 +27,15 @@ export type Composition = {
   diagnostics: Array<{ origin: Origin; code: string; detail: string }>;
 };
 
-export function draftRequest(scope: string, draft: DocumentDraft) {
+export function compositionDefaults() {
   const { texEngine, compilation } = useSettingsStore.getState().settings;
   return {
-    scope, id: draft.id, revision: draft.revision,
     defaultEngine: texEngine.defaultEngine, defaultPreamble: compilation.defaultFilePreamble || "auto",
   };
+}
+
+export function draftRequest(scope: string, draft: DocumentDraft) {
+  return { scope, id: draft.id, revision: draft.revision, ...compositionDefaults() };
 }
 
 export async function composeDraft(scope: string, draft: DocumentDraft) {
@@ -40,8 +44,17 @@ export async function composeDraft(scope: string, draft: DocumentDraft) {
   return plan;
 }
 
-export function CompositionReport({ plan, nodes, onSelect }: {
-  plan: Composition; nodes: DocumentNode[]; onSelect?: (nodeId: string) => void;
+export function compositionInputs(plan: Composition) {
+  return [...new Set([plan.preamblePath, ...plan.parts.flatMap(p => [p.path, p.preamblePath]),
+    ...plan.dependencies.map(d => d.path)].filter((path): path is string => !!path))];
+}
+
+export function inputSummary(paths: string[]) {
+  return paths.slice(0, 12).join("\n") + (paths.length > 12 ? `\n+${paths.length - 12}` : "");
+}
+
+export function CompositionReport({ plan, nodes, onSelect, source }: {
+  plan: Composition; nodes: DocumentNode[]; onSelect?: (nodeId: string) => void; source?: string;
 }) {
   const { t } = useTranslation();
   const titles = new Map(nodes.map((n, i) => [n.nodeId, `${i + 1}. ${n.title}`]));
@@ -55,7 +68,7 @@ export function CompositionReport({ plan, nodes, onSelect }: {
       <div role="status" tabIndex={-1} ref={focusReport}>
         <Text fw={600} size="sm">{plan.engine} · {count
           ? t("composition.issues", { n: count }) : t("composition.clear")}</Text>
-        <Text size="xs">{t("composition.scope", { n: plan.revision })}</Text>
+        <Text size="xs">{source ?? t("composition.scope", { n: plan.revision })}</Text>
       </div>
       {count > 0 && <Stack gap="xs" mah={220} style={{ overflowY: "auto" }}>
         {plan.diagnostics.map(({ origin, code, detail }, index) => {
@@ -64,7 +77,7 @@ export function CompositionReport({ plan, nodes, onSelect }: {
             {title ? <Anchor component="button" type="button" size="sm" ta="left" underline="always" c="inherit" fw={600}
               onClick={() => onSelect ? onSelect(origin.nodeId) : document.getElementById(`draft-node-${origin.nodeId}`)?.focus()}>
               {title}
-            </Anchor> : <Text size="sm" fw={500}>{t("composition.document")}</Text>}
+            </Anchor> : <Text size="sm" fw={500}>{source ?? t("composition.document")}</Text>}
             <Text size="sm">{t(`composition.problem.${code}`)}{detail && `: ${detail}`}</Text>
             <Text size="xs">{origin.path && `${origin.path} · `}{t("composition.line", { n: origin.line })}</Text>
           </div>;

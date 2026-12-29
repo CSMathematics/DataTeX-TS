@@ -203,6 +203,27 @@ it("keeps Enter on a nested control native and toggles only the focused TeX row"
   expect(dbState.selectResource).not.toHaveBeenCalled();
 });
 
+it("offers available actions on an unprofiled row by keyboard and right click without selecting it", async () => {
+  const creator = vi.fn(), solution = vi.fn();
+  render(<MantineProvider env="test"><DatabaseView onOpenCreator={creator} onOpenSolution={solution}/></MantineProvider>);
+  const row = rowFor("Alpha");
+  fireEvent.keyDown(row, { key: "F10", shiftKey: true });
+  const menu = within(await screen.findByRole("menu"));
+  expect(menu.getByText("Similar exercises")).toBeVisible();
+  expect(menu.queryByText("Replace in basket")).toBeNull();
+  expect(menu.queryByText("Grading rubric")).toBeNull();
+  expect(menu.queryByText("Variants")).toBeNull();
+  fireEvent.click(menu.getByText("Add to basket"));
+  expect(basketState.addMany).toHaveBeenCalledWith([expect.objectContaining({ id: "r1" })]);
+  fireEvent.contextMenu(row);
+  fireEvent.click(within(await screen.findByRole("menu")).getByText("Solutions and answers"));
+  expect(solution).toHaveBeenCalledWith("/col/alpha.tex", undefined);
+  fireEvent.click(screen.getByLabelText("Exercise actions · Alpha"));
+  fireEvent.click(within(await screen.findByRole("menu")).getByText("Document Creator"));
+  expect(creator).toHaveBeenCalledWith("workspace", [expect.objectContaining({ id: "r1" })]);
+  expect(dbState.selectResource).not.toHaveBeenCalled();
+});
+
 it("opens the creator from selected table rows without changing the basket, and retains quick drafts", async () => {
   const open = vi.fn();
   basketState.items = [resources[2]];

@@ -70,6 +70,12 @@
       "exportPageImage": "ページを画像として書き出す"
     }
   },
+  "exerciseMenu": { "actions": "問題の操作" },
+  "documentActions": {
+    "moveSuccess": "移動しました",
+    "moveSuccessMessage": "ファイルをコレクション「{{collection}}」に移動しました。",
+    "moveFailed": "移動に失敗しました"
+  },
   "common": {
     "cancel": "キャンセル",
     "clear": "クリア",

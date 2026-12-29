@@ -12,6 +12,7 @@ import {
   type DocumentSettings, type PersonalTemplate, type Preset,
 } from "./documentSettings";
 import { isImage } from "./NodeEditor";
+import { hintLanguages, hintModes, parseDeduction, deductionText, type HintOutput } from "./hints";
 import styles from "./CreatorWorkspace.module.css";
 
 type Choice = Preset & { name?: string };
@@ -42,7 +43,7 @@ export function DocumentSettingsDialog({ draft, scope, resources, disabled, onCa
   draft: DocumentDraft; scope: string; resources: Resource[]; disabled: boolean; onCancel: () => void;
   onApply: (action: Extract<DraftAction, { type: "configure" }>) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const label = (key: string) => t(`creator.page.${key}`);
   const [title, setTitle] = useState(draft.title);
   const [layout, setLayout] = useState(draft.type);
@@ -53,6 +54,11 @@ export function DocumentSettingsDialog({ draft, scope, resources, disabled, onCa
   const [fonts, setFonts] = useState<string[]>([]);
   const [name, setName] = useState("");
   const [message, setMessage] = useState("");
+  const [hintMode, setHintMode] = useState<"none" | HintOutput["mode"]>(draft.hintOutput?.mode ?? "none");
+  const [hintLanguage, setHintLanguage] = useState<HintOutput["language"]>(
+    draft.hintOutput?.language ?? (i18n.language.startsWith("el") ? "el" : "en"));
+  const [useDeduction, setUseDeduction] = useState(draft.hintOutput?.deduction != null);
+  const [deduction, setDeduction] = useState(deductionText(draft.hintOutput?.deduction, i18n.language.startsWith("el")));
   useEffect(() => {
     let active = true;
     void invoke<string[]>("get_system_fonts").then(list => {
@@ -83,6 +89,14 @@ export function DocumentSettingsDialog({ draft, scope, resources, disabled, onCa
   }
   const valid = validSettings(settings);
   const incompatible = !!settings.font.trim() && engine === "pdflatex";
+  const activeLayout = enabled ? layout : draft.type;
+  const exam = activeLayout === "exam";
+  const deductionCents = parseDeduction(deduction);
+  const hintInvalid = hintMode !== "none" && !exam && useDeduction && deductionCents === null;
+  const hintOutput: HintOutput | undefined = hintMode === "none" || exam || hintInvalid ? undefined : {
+    mode: hintMode, layout: activeLayout as Exclude<typeof activeLayout, "exam">, language: hintLanguage,
+    ...(useDeduction ? { deduction: deductionCents! } : {}),
+  };
   const images = resources.filter(r => isImage(r.path)).map(r => ({ value: r.id, label: r.path }));
   if (settings.logoId && !images.some(r => r.value === settings.logoId)) {
     images.push({ value: settings.logoId, label: `${label("unloaded")} · ${settings.logoId}` });
@@ -105,6 +119,27 @@ export function DocumentSettingsDialog({ draft, scope, resources, disabled, onCa
       <TemplatePicker scope={scope} value={enabled ? { layout, settings, engine, name: personalName } : undefined} onChange={choose}/>
       {!enabled && <Text size="sm" c="dimmed">{label("plainHint")}</Text>}
       <TextInput data-autofocus required label={label("title")} value={title} onChange={e => setTitle(e.currentTarget.value)}/>
+      <Stack gap="xs">
+        <Text fw={500} size="sm">{label("hintOutput")}</Text>
+        {exam ? <Text size="xs" c="dimmed">{label("hintsExam")}</Text> : <>
+          <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="xs">
+            <NativeSelect label={label("hintMode")} value={hintMode}
+              onChange={e => { setHintMode(e.currentTarget.value as typeof hintMode); setMessage(""); }}
+              data={hintModes.map(mode => ({ value: mode, label: t(`creator.page.hintModes.${mode}`) }))}/>
+            <NativeSelect label={label("hintLanguage")} value={hintLanguage} disabled={hintMode === "none"}
+              onChange={e => { setHintLanguage(e.currentTarget.value as HintOutput["language"]); setMessage(""); }}
+              data={hintLanguages.map(language => ({ value: language, label: t(`creator.page.hintLanguages.${language}`) }))}/>
+          </SimpleGrid>
+          {hintMode !== "none" && <>
+            <Checkbox label={label("hintDeduction")} checked={useDeduction}
+              onChange={e => { setUseDeduction(e.currentTarget.checked); setMessage(""); }}/>
+            {useDeduction && <TextInput label={label("hintDeductionPoints")} value={deduction} maxLength={8}
+              error={deductionCents === null ? label("hintInvalid") : undefined}
+              onChange={e => { setDeduction(e.currentTarget.value); setMessage(""); }}/>}
+            <Text size="xs" c="dimmed">{label("hintHint")}</Text>
+          </>}
+        </>}
+      </Stack>
       {enabled && <>
         <Tabs defaultValue="details">
           <Tabs.List>
@@ -157,6 +192,7 @@ export function DocumentSettingsDialog({ draft, scope, resources, disabled, onCa
           </Tabs.Panel>
         </Tabs>
         {(!valid || incompatible) && <Alert role="alert" color="red">{label(incompatible ? "incompatible" : "invalid")}</Alert>}
+        {hintInvalid && <Alert role="alert" color="red">{label("hintInvalid")}</Alert>}
         <details className={styles.personal}>
           <summary>{label("personal")}</summary>
           <Text size="xs" mt="xs">{label("personalHint")}</Text>
@@ -170,9 +206,9 @@ export function DocumentSettingsDialog({ draft, scope, resources, disabled, onCa
       </>}
       <Group justify="end" className={styles.settingsActions}>
         <Button variant="default" onClick={onCancel}>{t("common.cancel")}</Button>
-        <Button disabled={disabled || !title.trim() || enabled && (!valid || incompatible)}
+        <Button disabled={disabled || !title.trim() || enabled && (!valid || incompatible) || hintInvalid}
           onClick={() => onApply({ type: "configure", title: title.trim(), layout: enabled ? layout : draft.type,
-            engine: enabled ? engine : draft.engine, settings: enabled ? settings : undefined })}>
+            engine: enabled ? engine : draft.engine, settings: enabled ? settings : undefined, hintOutput })}>
           {t("common.save")}
         </Button>
       </Group>
