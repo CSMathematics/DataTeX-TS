@@ -150,7 +150,7 @@ export const PrivacySettings: React.FC = () => {
         <Button
           size="xs"
           variant="light"
-          color="red"
+          color="var(--app-danger)"
           leftSection={<IconTrash size={13} />}
           disabled={conversationCount === 0}
           onClick={() => setClearOpen(true)}
@@ -188,7 +188,7 @@ export const PrivacySettings: React.FC = () => {
           </Button>
           <Button
             size="xs"
-            color="red"
+            color="var(--app-danger)"
             onClick={() => {
               deleteAllConversations();
               setClearOpen(false);

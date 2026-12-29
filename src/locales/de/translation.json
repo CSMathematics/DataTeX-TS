@@ -1,4 +1,6 @@
 {
+  "creatorDrafts": { "title": "Entwürfe" },
+  "creator": { "fromSelection": "Aus ausgewählten .tex-Dateien ({{count}})" },
   "pdfViewer": {
     "errors": {
       "missingLocalPath": "Dieses PDF hat keinen lokalen Dateipfad.",
@@ -68,6 +70,7 @@
       "exportPageImage": "Seite als Bild exportieren"
     }
   },
+  "exerciseMenu": { "actions": "Aufgabenaktionen" },
   "common": {
     "cancel": "Abbrechen",
     "clear": "Leeren",
@@ -262,6 +265,10 @@
       "minimap": {
         "label": "Minimap",
         "description": "Steuert, ob die Minimap angezeigt wird."
+      },
+      "spellCheck": {
+        "label": "LaTeX-Rechtschreibprüfung",
+        "description": "Markiert Rechtschreibfehler in englischem Text und ignoriert LaTeX-Befehle, Mathematik, Labels, Zitate und Dateipfade."
       }
     },
     "editorBehavior": {
@@ -819,6 +826,12 @@
       "moveTo": "Verschieben nach...",
       "removeFromDatabase": "Aus Datenbank entfernen"
     },
+    "favorites": {
+      "column": "Favoriten",
+      "add": "Zu Favoriten hinzufügen: {{title}}",
+      "remove": "Aus Favoriten entfernen: {{title}}",
+      "filter": "Nur Favoriten anzeigen"
+    },
     "table": {
       "collectionsCount": "{{count}} Sammlungen",
       "filesCount": "{{shown}} / {{total}} Dateien",
@@ -899,6 +912,10 @@
       "addToDocument": "Zum Dokument hinzufügen",
       "target": "Hinzufügen zu: {{title}}",
       "noTarget": "Öffnen Sie ein .tex-Dokument, um Dateien hinzuzufügen.",
+      "insertionReport": "Nichts eingefügt",
+      "failedFiles": "Dateien mit Fehlern: {{n}}. Sie bleiben im Korb.",
+      "insertReady": "Nur bereite Dateien einfügen ({{n}})",
+      "reviewReady": "Nur bereite Dateien in Package Studio prüfen ({{n}})",
       "preview": "Vorschau",
       "newDoc": {
         "menu": "Neues Dokument aus Auswahl…",
@@ -915,6 +932,13 @@
         "failed": "Erstellung fehlgeschlagen"
       },
       "tab": "Korb ({{count}})",
+      "quick": "Schnellansicht",
+      "cards": "Karten",
+      "reading": "Leseansicht",
+      "hidden": "{{count}} ausgeblendet",
+      "organize": "Organisieren",
+      "undo": "Rückgängig",
+      "storageError": "Auswahl konnte nicht geladen oder gespeichert werden.",
       "order": "Einfügereihenfolge",
       "empty": "Der Korb ist leer.",
       "code": "Code",
@@ -941,7 +965,15 @@
         "count": "{{count}} Dateien",
         "load": "Laden",
         "delete": "Löschen"
-      }
+      },
+      "column": "Korb",
+      "allToggle": "Alle",
+      "buttonAdd": "Korb",
+      "inBasket": "Im Korb",
+      "addAtOrder": "Als #{{order}} hinzufügen",
+      "addRow": "In den Korb legen: {{title}}",
+      "removeRow": "Aus dem Korb entfernen: {{title}} (Position #{{order}})",
+      "onlyTex": "Nur .tex"
     },
     "dialogs": {
       "texDocument": "TeX-Dokument",
@@ -1037,13 +1069,71 @@
   "statusBar": {
     "ready": "Bereit",
     "wordCount": "Wortanzahl",
+    "wordCountLoading": "Wörter werden gezählt…",
+    "wordCountFailed": "Wortzählung fehlgeschlagen: {{message}}",
+    "wordCountSaveFailed": "Das Dokument konnte vor der Wortzählung nicht gespeichert werden.",
     "spellCheck": "Rechtschreibprüfung",
+    "spellCheckOn": "An",
+    "spellCheckOff": "Aus",
+    "spellChecking": "Prüfung läuft…",
+    "spellNoIssues": "Keine Probleme",
+    "spellIssues_one": "{{count}} Problem",
+    "spellIssues_other": "{{count}} Probleme",
+    "spellMarkerMessage": "Möglicher Rechtschreibfehler: \"{{word}}\"",
+    "spellMarkerSuggestions": "Vorschläge: {{suggestions}}",
+    "spellMarkerNoSuggestions": "Keine Vorschläge",
     "connected": "Verbunden",
+    "connecting": "Verbinde…",
     "disconnected": "Getrennt",
     "ln": "Zn",
     "col": "Sp",
     "plainText": "Reiner Text",
-    "dbPrefix": "DataTex DB:"
+    "dbPrefix": "DataTex DB:",
+    "dbTooltip": "DataTex-Datenbank",
+    "dbPath": "Datenbank: {{path}}",
+    "dbError": "Letzter Fehler: {{message}}",
+    "openDatabase": "Datenbankbereich öffnen",
+    "saving": "Speichern…",
+    "saved": "Gespeichert",
+    "saveError": "Speichern fehlgeschlagen",
+    "unsavedChanges": "Ungespeicherte Änderungen",
+    "compiling": "Kompiliere…",
+    "compileError": "Kompilierungsfehler",
+    "errorCount_one": "{{count}} Fehler",
+    "errorCount_other": "{{count}} Fehler",
+    "warningCount_one": "{{count}} Warnung",
+    "warningCount_other": "{{count}} Warnungen",
+    "openLog": "Kompilierungsprotokoll öffnen",
+    "goToLine": "Zu Zeile springen",
+    "moreActions": "Weitere Aktionen der Statusleiste",
+    "gitBranch": "Git-Branch: {{branch}}",
+    "gitDirty": "Nicht committete Änderungen",
+    "gitClean": "Arbeitsbaum sauber",
+    "openGit": "Git-Bereich öffnen",
+    "indexing": "Indiziere {{current}}/{{total}}",
+    "indexingStarting": "Indiziere…",
+    "indexingTitle": "KI-Wissensindex wird erstellt",
+    "activeTool": "Aktives Stoicheia-Werkzeug",
+    "objects_one": "{{count}} Objekt",
+    "objects_other": "{{count}} Objekte",
+    "latexPreview": "LaTeX-Vorschau",
+    "instantPreview": "Sofortvorschau",
+    "snapOn": "Raster ein",
+    "snapOff": "Raster aus",
+    "performance": {
+      "parseRoundTrip": "Parse-Roundtrip",
+      "rustParse": "Rust-Parser",
+      "rustGeometry": "Rust-Geometrie",
+      "rustViewport": "Rust-Viewport",
+      "tsViewport": "TS-Viewport",
+      "renderer": "Renderer",
+      "compileRoundTrip": "Kompilierungs-Roundtrip",
+      "reportReady": "Leistungsbericht abschließen und kopieren",
+      "reportMissing": "Fehlt: {{metrics}}",
+      "reportCopied": "Leistungsbericht kopiert",
+      "reportFailed": "Leistungsbericht konnte nicht kopiert werden",
+      "reportAction": "Stoicheia-Leistungsbericht abschließen und kopieren"
+    }
   },
   "search": {
     "placeholder": "In Dateien suchen...",
@@ -1094,7 +1184,15 @@
     "compiling": "Wird kompiliert…",
     "stop": "Stopp",
     "compileUnavailable": "Öffnen Sie eine .tex-Datei zum Kompilieren",
-    "addToCollection": "Zu Sammlung hinzufügen"
+    "addToCollection": "Zu Sammlung hinzufügen",
+    "importBlocked": "Import blockiert",
+    "importSuccess": "Zur Sammlung hinzugefügt",
+    "importSuccessMessage": "Die Datei wurde zur Sammlung „{{collection}}“ hinzugefügt.",
+    "copySuccess": "Zur Sammlung kopiert",
+    "copySuccessMessage": "Die Datei wurde zur Sammlung „{{collection}}“ kopiert.",
+    "moveSuccess": "Zur Sammlung verschoben",
+    "moveSuccessMessage": "Die Datei wurde zur Sammlung „{{collection}}“ verschoben.",
+    "moveFailed": "Verschieben fehlgeschlagen"
   },
   "editorActionBar": {
     "compileTooltip": "Kompilieren ({{engine}})",
@@ -1138,6 +1236,11 @@
     "addToCollectionAria": "Zur Sammlung hinzufügen",
     "addToCollectionLabel": "Zur Sammlung hinzufügen...",
     "noCollectionsFound": "Keine Sammlungen gefunden",
+    "noOtherCollectionsFound": "Keine weiteren Sammlungen",
+    "copyToItemTitle": "Nach {{collection}} kopieren",
+    "moveToItemTitle": "Nach {{collection}} verschieben",
+    "addToItemTitle": "Zu {{collection}} hinzufügen",
+    "alreadyInCollection": "Diese Datei ist bereits in der Sammlung „{{collection}}“.",
     "insertImage": "Bild einfügen",
     "showEditorToolbar": "Symbolleiste anzeigen",
     "hideEditorToolbar": "Symbolleiste ausblenden",
@@ -1174,6 +1277,14 @@
       "mode": "Filtermodus",
       "add": "Hinzufügen",
       "clear": "Leeren",
+      "addFilter": "Filter hinzufügen",
+      "searchTags": "Tags suchen",
+      "noMatches": "Keine Tags gefunden",
+      "rule": "Regel",
+      "mustHave": "Muss enthalten",
+      "atLeastOne": "Mindestens eins",
+      "mustNotHave": "Darf nicht enthalten",
+      "remove": "Entfernen",
       "hiddenByTable_one": "{{count}} markierte Ressource wird durch den Datei-/Typfilter der Tabelle ausgeblendet",
       "hiddenByTable_other": "{{count}} markierte Ressourcen werden durch den Datei-/Typfilter der Tabelle ausgeblendet",
       "showAllTypes": "Alle Typen anzeigen"

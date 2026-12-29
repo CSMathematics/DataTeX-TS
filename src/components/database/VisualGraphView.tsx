@@ -100,6 +100,10 @@ const collisionForce = (radiusOf: (node: any) => number) => {
 export const VisualGraphView = ({ onOpenFile, onOpenSolution }: VisualGraphViewProps) => {
   const { t } = useTranslation();
   const theme = useMantineTheme();
+  const colorScheme = useComputedColorScheme("dark", {
+    getInitialValueInEffect: true,
+  });
+  const isDark = colorScheme === "dark";
   // Granular selectors - prevents re-renders when unrelated state changes
   const solutionRevision = useDatabaseStore((state) => state.solutionRevision);
   const selectResource = useDatabaseStore((state) => state.selectResource);
@@ -337,79 +341,43 @@ export const VisualGraphView = ({ onOpenFile, onOpenSolution }: VisualGraphViewP
   }, [theme]);
 
   const getNodeColor = (kind: string) => {
+    const shade = isDark ? 4 : 7;
     switch (normalizeKind(kind)) {
       case "solution":
-        return theme.colors.green[7];
+        return theme.colors.green[shade];
       case "proof":
-        return theme.colors.indigo[6];
+        return theme.colors.indigo[isDark ? 4 : 6];
       case "preamble":
-        return theme.colors.teal[7];
+        return theme.colors.teal[shade];
       case "package":
-        return theme.colors.orange[7];
+        return theme.colors.orange[shade];
       case "class":
-        return theme.colors.violet[7];
+        return theme.colors.violet[shade];
       case "bibliography":
-        return theme.colors.yellow[7];
+        return theme.colors.yellow[shade];
       case "image":
-        return theme.colors.pink[7];
+        return theme.colors.pink[shade];
       case "dtx":
-        return theme.colors.cyan[7];
+        return theme.colors.cyan[shade];
       case "ins":
-        return theme.colors.grape[7];
+        return theme.colors.grape[shade];
       default:
-        return theme.colors.blue[7]; // Standard document
+        return theme.colors.blue[shade]; // Standard document
     }
   };
 
   const legendItems = [
     { kind: "solution", label: t("solution.solutions"), color: getNodeColor("solution") },
     { kind: "proof", label: t("solution.proofs"), color: getNodeColor("proof") },
-    {
-      kind: "document",
-      label: t("database.graph.legend.document"),
-      color: theme.colors.blue[7],
-    },
-    {
-      kind: "preamble",
-      label: t("database.graph.legend.preamble"),
-      color: theme.colors.teal[7],
-    },
-    {
-      kind: "package",
-      label: t("database.graph.legend.package"),
-      color: theme.colors.orange[7],
-    },
-    {
-      kind: "class",
-      label: t("database.graph.legend.class"),
-      color: theme.colors.violet[7],
-    },
-    {
-      kind: "bibliography",
-      label: t("database.graph.legend.bibliography"),
-      color: theme.colors.yellow[7],
-    },
-    {
-      kind: "image",
-      label: t("database.graph.legend.image"),
-      color: theme.colors.pink[7],
-    },
-    {
-      kind: "dtx",
-      label: t("database.graph.legend.dtx"),
-      color: theme.colors.cyan[7],
-    },
-    {
-      kind: "ins",
-      label: t("database.graph.legend.ins"),
-      color: theme.colors.grape[7],
-    },
+    { kind: "document", label: t("database.graph.legend.document"), color: getNodeColor("document") },
+    { kind: "preamble", label: t("database.graph.legend.preamble"), color: getNodeColor("preamble") },
+    { kind: "package", label: t("database.graph.legend.package"), color: getNodeColor("package") },
+    { kind: "class", label: t("database.graph.legend.class"), color: getNodeColor("class") },
+    { kind: "bibliography", label: t("database.graph.legend.bibliography"), color: getNodeColor("bibliography") },
+    { kind: "image", label: t("database.graph.legend.image"), color: getNodeColor("image") },
+    { kind: "dtx", label: t("database.graph.legend.dtx"), color: getNodeColor("dtx") },
+    { kind: "ins", label: t("database.graph.legend.ins"), color: getNodeColor("ins") },
   ];
-
-  const colorScheme = useComputedColorScheme("dark", {
-    getInitialValueInEffect: true,
-  });
-  const isDark = colorScheme === "dark";
 
   const kindOf = (node: any) => normalizeKind(node.kind);
 
@@ -626,7 +594,7 @@ export const VisualGraphView = ({ onOpenFile, onOpenSolution }: VisualGraphViewP
             >
               <ActionIcon
                 variant="subtle"
-                color="gray"
+                color="var(--app-text-muted)"
                 onClick={() => {
                   if (graphRef.current) {
                     graphRef.current.zoom(graphRef.current.zoom() * 1.2, 400); // 1.2x zoom
@@ -642,7 +610,7 @@ export const VisualGraphView = ({ onOpenFile, onOpenSolution }: VisualGraphViewP
             >
               <ActionIcon
                 variant="subtle"
-                color="gray"
+                color="var(--app-text-muted)"
                 onClick={() => {
                   if (graphRef.current) {
                     graphRef.current.zoom(graphRef.current.zoom() / 1.2, 400); // 1.2x zoom out
@@ -658,7 +626,7 @@ export const VisualGraphView = ({ onOpenFile, onOpenSolution }: VisualGraphViewP
             >
               <ActionIcon
                 variant="subtle"
-                color="gray"
+                color="var(--app-text-muted)"
                 onClick={() => {
                   if (graphRef.current) {
                     graphRef.current.zoomToFit(400, 50);
@@ -686,7 +654,7 @@ export const VisualGraphView = ({ onOpenFile, onOpenSolution }: VisualGraphViewP
             >
               <ActionIcon
                 variant="subtle"
-                color="gray"
+                color="var(--app-text-muted)"
                 onClick={() => setShowControls(!showControls)}
               >
                 {showControls ? (
@@ -934,7 +902,9 @@ export const VisualGraphView = ({ onOpenFile, onOpenSolution }: VisualGraphViewP
             ctx.strokeStyle =
               isActive || isHovered
                 ? getAccentColor()
-                : "rgba(255,255,255,0.35)";
+                : isDark
+                  ? "rgba(255,255,255,0.35)"
+                  : "rgba(0,0,0,0.28)";
             ctx.lineWidth = (isActive || isHovered ? 2 : 1) / globalScale;
             ctx.stroke();
 
@@ -971,9 +941,11 @@ export const VisualGraphView = ({ onOpenFile, onOpenSolution }: VisualGraphViewP
               const boxY = node.y - radius - 4 / globalScale - boxHeight / 2;
 
               ctx.globalAlpha = Math.min(opacity, 0.92);
-              ctx.fillStyle = isDark
-                ? "rgba(20,22,27,0.9)"
-                : "rgba(255,255,255,0.92)";
+              ctx.fillStyle = String(
+                isDark
+                  ? theme.other?.panelBg ?? "rgba(20,22,27,0.9)"
+                  : theme.other?.panelBg ?? "rgba(255,255,255,0.92)",
+              );
               ctx.beginPath();
               if (ctx.roundRect) {
                 ctx.roundRect(
@@ -993,7 +965,9 @@ export const VisualGraphView = ({ onOpenFile, onOpenSolution }: VisualGraphViewP
               }
               ctx.fill();
 
-              ctx.fillStyle = isDark ? "#ffffff" : "#111418";
+              ctx.fillStyle = String(
+                theme.other?.appText ?? (isDark ? "#ffffff" : "#111418"),
+              );
               ctx.fillText(label, node.x, boxY);
             }
 
@@ -1045,7 +1019,7 @@ export const VisualGraphView = ({ onOpenFile, onOpenSolution }: VisualGraphViewP
             const target =
               typeof link.target === "object" ? link.target.id : link.target;
 
-            const color = isAnswerLink(link) ? getNodeColor(link.type) : theme.colors.gray[4];
+            const color = isAnswerLink(link) ? getNodeColor(link.type) : theme.colors.gray[isDark ? 5 : 4];
             if (hoveredNodeId) {
               if (source === hoveredNodeId || target === hoveredNodeId)
                 return color;
@@ -1054,7 +1028,7 @@ export const VisualGraphView = ({ onOpenFile, onOpenSolution }: VisualGraphViewP
             if (focusMode && activeResourceId) {
               if (source === activeResourceId || target === activeResourceId)
                 return color;
-              return "rgba(0,0,0,0.02)"; // Fade others
+              return isDark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.03)"; // Fade others
             }
             return color;
           }}

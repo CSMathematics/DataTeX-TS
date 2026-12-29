@@ -11,6 +11,10 @@ export type SolutionKind = "solution" | "proof";
 export interface SolutionMetadata {
   date?: string | null;
   solutionMethod?: string;
+  solutionGrade?: string;
+  solutionExtent?: string;
+  estimatedMinutes?: number | null;
+  requiredConcepts?: string[];
   fileDescription?: string;
   buildCommand?: string | null;
   preambleId?: string | null;

@@ -147,7 +147,7 @@ export const AISidebar: React.FC<AISidebarProps> = ({
           </Button>
           <Button
             size="xs"
-            color="red"
+            color="var(--app-danger)"
             onClick={() => {
               clearMessages();
               setClearConfirmOpen(false);
@@ -193,7 +193,7 @@ export const AISidebar: React.FC<AISidebarProps> = ({
                 <Tooltip label={t("ai.settings.title")}>
                   <ActionIcon
                     variant="subtle"
-                    color="gray"
+                    color="var(--app-text-muted)"
                     size="sm"
                     className={styles.headerIconButton}
                     onClick={() => setShowSettings(true)}
@@ -220,7 +220,7 @@ export const AISidebar: React.FC<AISidebarProps> = ({
                   <Tooltip label={t("ai.viewHistory")}>
                     <ActionIcon
                       variant="subtle"
-                      color="gray"
+                      color="var(--app-text-muted)"
                       size="sm"
                       className={styles.headerIconButton}
                       onClick={() => setDrawerOpen(true)}
@@ -232,7 +232,7 @@ export const AISidebar: React.FC<AISidebarProps> = ({
                   <Tooltip label={t("ai.newChatTooltip")}>
                     <ActionIcon
                       variant="subtle"
-                      color="gray"
+                      color="var(--app-text-muted)"
                       size="sm"
                       className={styles.headerIconButton}
                       onClick={() => createConversation()}
@@ -244,7 +244,7 @@ export const AISidebar: React.FC<AISidebarProps> = ({
                   <Tooltip label={t("ai.clearChatTooltip")}>
                     <ActionIcon
                       variant="subtle"
-                      color="gray"
+                      color="var(--app-text-muted)"
                       size="sm"
                       className={styles.headerIconButton}
                       onClick={() => setClearConfirmOpen(true)}

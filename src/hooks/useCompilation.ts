@@ -114,6 +114,12 @@ export function useCompilation({
   // compileError managed externally
   const [logEntries, setLogEntries] = useState<LogEntry[]>([]);
   const [showLogPanel, setShowLogPanel] = useState(false);
+
+  // Compilation diagnostics belong to the document that produced them.
+  useEffect(() => {
+    setLogEntries([]);
+    setShowLogPanel(false);
+  }, [activeTab?.id]);
   const [pdfRefreshVersions, setPdfRefreshVersions] = useState<
     Record<string, number>
   >({});
@@ -186,6 +192,7 @@ export function useCompilation({
       try {
         setIsCompiling(true);
         setCompileError(null);
+        setLogEntries([]);
 
         const texSettings = useSettingsStore.getState().settings.texEngine;
         const defaultEngine = resolveLatexEngine(texSettings);

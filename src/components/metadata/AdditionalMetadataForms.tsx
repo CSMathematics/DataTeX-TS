@@ -124,7 +124,7 @@ export const BibliographyMetadataForm: React.FC<
               }}
             />
             <ActionIcon
-              color="red"
+              color="var(--app-danger)"
               variant="subtle"
               onClick={() => {
                 const newList = list.filter((_, i) => i !== index);

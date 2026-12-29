@@ -1,0 +1,72 @@
+\documentclass[aspectratio=169,11pt]{beamer}
+\usepackage[utf8]{inputenc}
+\usepackage[table]{xcolor}
+\usepackage[english,greek]{babel}
+\usepackage{alphabeta}
+\usepackage{amsmath, amssymb}
+\usepackage{pxfonts}
+\usepackage{nimbusserif}
+\definecolor{accent}{HTML}{1F4E79}
+\definecolor{accent2}{HTML}{2A9D8F}
+\definecolor{soft}{HTML}{F4F7FB}
+\definecolor{ink}{HTML}{1E293B}
+\usetheme{Madrid}
+\usecolortheme[named=accent]{structure}
+\setbeamercolor{palette primary}{bg=accent,fg=white}
+\setbeamercolor{palette secondary}{bg=accent2,fg=white}
+\setbeamercolor{palette tertiary}{bg=accent!80!black,fg=white}
+\setbeamercolor{block title}{bg=accent,fg=white}
+\setbeamercolor{block body}{bg=soft,fg=ink}
+\setbeamertemplate{navigation symbols}{}
+\setbeamerfont{title}{size=\LARGE,series=\bfseries}
+
+\title{<<TITLE>>}
+\author{<<AUTHOR>>}
+\institute{<<INSTITUTE>>}
+\date{<<DATE>>}
+
+\begin{document}
+
+\begin{frame}
+    \titlepage
+\end{frame}
+
+\begin{frame}{Περιεχόμενα}
+    \tableofcontents
+\end{frame}
+
+\section{Εισαγωγή}
+\begin{frame}{Εισαγωγή}
+    \begin{itemize}
+        \item Καλωσόρισμα και στόχοι
+        \item Σύντομη επισκόπηση
+    \end{itemize}
+\end{frame}
+
+\section{Κύριο Μέρος}
+\begin{frame}{Θεωρία}
+    \begin{block}{Ορισμός}
+        Μια συνάρτηση $f$ είναι παραγωγίσιμη στο $x_0$ αν το όριο
+        \[
+          \lim_{h\to 0}\frac{f(x_0+h)-f(x_0)}{h}
+        \]
+        υπάρχει και είναι πεπερασμένο.
+    \end{block}
+
+    \begin{alertblock}{Προσοχή}
+        Η συνέχεια δεν συνεπάγεται παραγωγισιμότητα.
+    \end{alertblock}
+\end{frame}
+
+\section{Συμπεράσματα}
+\begin{frame}{Επίλογος}
+    \begin{itemize}
+        \item Σύνοψη βασικών σημείων
+        \item Ερωτήσεις και συζήτηση
+    \end{itemize}
+    \vfill
+    \centering
+    Ευχαριστώ για την προσοχή σας!
+\end{frame}
+
+\end{document}

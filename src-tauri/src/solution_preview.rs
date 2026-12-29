@@ -9,6 +9,15 @@ use tempfile::TempDir;
 pub(crate) struct Previews(Mutex<HashMap<String, TempDir>>);
 
 impl Previews {
+    pub(crate) fn keep(&self, id: String, dir: TempDir) {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).insert(id, dir);
+    }
+
+    pub(crate) fn release(&self, id: &str) {
+        let dir = self.0.lock().unwrap_or_else(|e| e.into_inner()).remove(id);
+        drop(dir);
+    }
+
     pub fn clear(&self) {
         self.0.lock().unwrap_or_else(|e| e.into_inner()).clear();
     }
@@ -189,11 +198,7 @@ pub(crate) async fn compile_solution_cmd(
         .await
         .map_err(|error| error.to_string())??;
     if preview.tex_path.is_some() {
-        previews
-            .0
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(compilation_id, dir);
+        previews.keep(compilation_id, dir);
     }
     Ok(preview)
 }
@@ -203,12 +208,7 @@ pub(crate) async fn release_solution_preview_cmd(
     compilation_id: String,
     previews: State<'_, Previews>,
 ) -> Result<(), String> {
-    let dir = previews
-        .0
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .remove(&compilation_id);
-    drop(dir);
+    previews.release(&compilation_id);
     Ok(())
 }
 

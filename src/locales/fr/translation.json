@@ -1,4 +1,6 @@
 {
+  "creatorDrafts": { "title": "Brouillons" },
+  "creator": { "fromSelection": "À partir des fichiers .tex sélectionnés ({{count}})" },
   "pdfViewer": {
     "errors": {
       "missingLocalPath": "Ce PDF n'a pas de chemin local.",
@@ -67,6 +69,12 @@
       "splitVertical": "Afficher le PDF sous l’éditeur",
       "exportPageImage": "Exporter la page en image"
     }
+  },
+  "exerciseMenu": { "actions": "Actions de l’exercice" },
+  "documentActions": {
+    "moveSuccess": "Déplacement réussi",
+    "moveSuccessMessage": "Le fichier a été déplacé vers la collection « {{collection}} ».",
+    "moveFailed": "Échec du déplacement"
   },
   "common": {
     "cancel": "Annuler",
@@ -262,6 +270,10 @@
       "minimap": {
         "label": "Minicarte",
         "description": "Contrôle si la minicarte est affichée."
+      },
+      "spellCheck": {
+        "label": "Vérification orthographique LaTeX",
+        "description": "Signale les fautes dans le texte anglais en ignorant les commandes LaTeX, les mathématiques, les étiquettes, les citations et les chemins de fichiers."
       }
     },
     "editorBehavior": {
@@ -713,6 +725,12 @@
   },
   "database": {
     "title": "Collections",
+    "favorites": {
+      "column": "Favoris",
+      "add": "Ajouter aux favoris : {{title}}",
+      "remove": "Retirer des favoris : {{title}}",
+      "filter": "Afficher uniquement les favoris"
+    },
     "table": {
       "collectionsCount": "{{count}} bases de données",
       "filesCount": "{{shown}} / {{total}} fichiers",
@@ -948,6 +966,10 @@
       "addToDocument": "Ajouter au document",
       "target": "Ajouter à : {{title}}",
       "noTarget": "Ouvrez un document .tex pour ajouter des fichiers.",
+      "insertionReport": "Aucune insertion",
+      "failedFiles": "Fichiers en erreur : {{n}}. Ils resteront dans le panier.",
+      "insertReady": "Insérer uniquement les fichiers prêts ({{n}})",
+      "reviewReady": "Vérifier uniquement les fichiers prêts ({{n}}) dans Package Studio",
       "preview": "Aperçu",
       "newDoc": {
         "menu": "Nouveau document à partir de la sélection…",
@@ -964,6 +986,13 @@
         "failed": "Échec de la création"
       },
       "tab": "Panier ({{count}})",
+      "quick": "Aperçu rapide",
+      "cards": "Cartes",
+      "reading": "Lecture",
+      "hidden": "{{count}} masqués",
+      "organize": "Organiser",
+      "undo": "Annuler",
+      "storageError": "Impossible de lire ou d’enregistrer la sélection.",
       "order": "Ordre d'insertion",
       "empty": "Le panier est vide.",
       "code": "Code",
@@ -990,7 +1019,15 @@
         "count": "{{count}} fichiers",
         "load": "Charger",
         "delete": "Supprimer"
-      }
+      },
+      "column": "Panier",
+      "allToggle": "Tout",
+      "buttonAdd": "Panier",
+      "inBasket": "Au panier",
+      "addAtOrder": "Ajouter en #{{order}}",
+      "addRow": "Ajouter au panier : {{title}}",
+      "removeRow": "Retirer du panier : {{title}} (position #{{order}})",
+      "onlyTex": ".tex uniquement"
     },
     "dialogs": {
       "texDocument": "Document TeX",
@@ -1037,13 +1074,71 @@
   "statusBar": {
     "ready": "Prêt",
     "wordCount": "Nombre Mots",
+    "wordCountLoading": "Comptage des mots…",
+    "wordCountFailed": "Échec du comptage des mots : {{message}}",
+    "wordCountSaveFailed": "Impossible d'enregistrer le document avant de compter les mots.",
     "spellCheck": "Vérif. Orthographe",
+    "spellCheckOn": "Activé",
+    "spellCheckOff": "Désactivé",
+    "spellChecking": "Vérification…",
+    "spellNoIssues": "Aucun problème",
+    "spellIssues_one": "{{count}} problème",
+    "spellIssues_other": "{{count}} problèmes",
+    "spellMarkerMessage": "Faute d'orthographe possible : \"{{word}}\"",
+    "spellMarkerSuggestions": "Suggestions : {{suggestions}}",
+    "spellMarkerNoSuggestions": "Aucune suggestion",
     "connected": "Connecté",
+    "connecting": "Connexion…",
     "disconnected": "Déconnecté",
     "ln": "Li",
     "col": "Col",
     "plainText": "Texte Brut",
-    "dbPrefix": "BD DataTex:"
+    "dbPrefix": "BD DataTex:",
+    "dbTooltip": "Base de données DataTex",
+    "dbPath": "Base de données : {{path}}",
+    "dbError": "Dernière erreur : {{message}}",
+    "openDatabase": "Ouvrir le panneau de base de données",
+    "saving": "Enregistrement…",
+    "saved": "Enregistré",
+    "saveError": "Échec de l'enregistrement",
+    "unsavedChanges": "Modifications non enregistrées",
+    "compiling": "Compilation…",
+    "compileError": "Erreur de compilation",
+    "errorCount_one": "{{count}} erreur",
+    "errorCount_other": "{{count}} erreurs",
+    "warningCount_one": "{{count}} avertissement",
+    "warningCount_other": "{{count}} avertissements",
+    "openLog": "Ouvrir le journal de compilation",
+    "goToLine": "Aller à la ligne",
+    "moreActions": "Plus d'actions de la barre d'état",
+    "gitBranch": "Branche Git : {{branch}}",
+    "gitDirty": "Modifications non validées",
+    "gitClean": "Arbre de travail propre",
+    "openGit": "Ouvrir le panneau Git",
+    "indexing": "Indexation {{current}}/{{total}}",
+    "indexingStarting": "Indexation…",
+    "indexingTitle": "Création de l'index de connaissances IA",
+    "activeTool": "Outil Stoicheia actif",
+    "objects_one": "{{count}} objet",
+    "objects_other": "{{count}} objets",
+    "latexPreview": "Aperçu LaTeX",
+    "instantPreview": "Aperçu instantané",
+    "snapOn": "Magnétisme activé",
+    "snapOff": "Magnétisme désactivé",
+    "performance": {
+      "parseRoundTrip": "Aller-retour d'analyse",
+      "rustParse": "Analyse Rust",
+      "rustGeometry": "Géométrie Rust",
+      "rustViewport": "Viewport Rust",
+      "tsViewport": "Viewport TS",
+      "renderer": "Rendu",
+      "compileRoundTrip": "Aller-retour de compilation",
+      "reportReady": "Terminer et copier le rapport de performances",
+      "reportMissing": "Manquant : {{metrics}}",
+      "reportCopied": "Rapport de performances copié",
+      "reportFailed": "Impossible de copier le rapport de performances",
+      "reportAction": "Terminer et copier le rapport de performances Stoicheia"
+    }
   },
   "search": {
     "placeholder": "Rechercher dans les fichiers...",
@@ -1119,6 +1214,14 @@
       "mode": "Mode de filtre",
       "add": "Ajouter",
       "clear": "Effacer",
+      "addFilter": "Ajouter un filtre",
+      "searchTags": "Rechercher des étiquettes",
+      "noMatches": "Aucune étiquette trouvée",
+      "rule": "Règle",
+      "mustHave": "Doit contenir",
+      "atLeastOne": "Au moins une",
+      "mustNotHave": "Ne doit pas contenir",
+      "remove": "Retirer",
       "hiddenByTable_one": "{{count}} ressource étiquetée est masquée par le filtre de fichier/type du tableau",
       "hiddenByTable_other": "{{count}} ressources étiquetées sont masquées par le filtre de fichier/type du tableau",
       "showAllTypes": "Afficher tous les types"

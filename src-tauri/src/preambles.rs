@@ -76,7 +76,7 @@ pub fn is_native_engine(engine: &str) -> bool {
     engine.contains("xelatex") || engine.contains("lualatex")
 }
 
-fn engine_block(engine: &str) -> &'static str {
+pub(crate) fn engine_block(engine: &str) -> &'static str {
     if is_native_engine(engine) {
         "\\usepackage{fontspec}"
     } else {

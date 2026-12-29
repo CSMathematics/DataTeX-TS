@@ -39,6 +39,7 @@ rayon = "1.10"
 pdfium-render = "0.9.3"
 jpeg-encoder = { version = "0.7.1", features = ["simd"] }
 tempfile = "3"
+pathdiff = "0.2"
 # Git integration & Local History
 git2 = "0.19"
 sha2 = "0.10"
@@ -53,6 +54,9 @@ keyring = "4.2.0"
 flate2 = "1.0"
 tar = "0.4"
 zip = "2.2"
+
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+rustix = { version = "1", features = ["fs"] }
 
 [dev-dependencies]
 image = { version = "0.25", default-features = false, features = ["jpeg"] }

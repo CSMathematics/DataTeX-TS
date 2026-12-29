@@ -1,0 +1,84 @@
+\documentclass[a4paper,11pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[table]{xcolor}
+\usepackage[english,greek]{babel}
+\usepackage{alphabeta}
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{pxfonts}
+\usepackage{nimbusserif}
+\usepackage[top=1.8cm, bottom=1.8cm, left=2cm, right=2cm]{geometry}
+\usepackage{titlesec}
+\usepackage{tcolorbox}
+\usepackage{booktabs,tabularx}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+\usepackage{fancyhdr}
+\usepackage{multicol}
+\definecolor{accent}{HTML}{1F4E79}
+\definecolor{accent2}{HTML}{D97706}
+\definecolor{soft}{HTML}{F4F7FB}
+\definecolor{ink}{HTML}{1E293B}
+\definecolor{muted}{HTML}{64748B}
+\color{ink}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.55em}
+\renewcommand{\arraystretch}{1.25}
+\setlist[itemize]{leftmargin=*, itemsep=2pt}
+\setlist[enumerate]{leftmargin=*, itemsep=2pt}
+\titleformat{\section}{\large\bfseries\color{accent}}{\thesection}{0.6em}{}
+\titlespacing*{\section}{0pt}{1.1em}{0.45em}
+\titleformat{\subsection}{\normalsize\bfseries\color{accent2}}{\thesubsection}{0.5em}{}
+
+\newtcolorbox{titlebox}[1][]{colback=accent, colframe=accent, coltext=white, arc=2mm, boxrule=0pt, left=6mm, right=6mm, top=4mm, bottom=4mm, #1}
+\newtcolorbox{infobox}[2][]{colback=soft, colframe=accent2, coltitle=accent, colbacktitle=soft, arc=1.5mm, boxrule=0.7pt, left=4mm, right=4mm, top=3mm, bottom=3mm, fonttitle=\bfseries, title={#2}, #1}
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\setlength{\headheight}{14pt}
+\renewcommand{\headrule}{{\color{accent}\hrule height 0.6pt width \headwidth}}
+\fancyhead[L]{\small\color{accent}\textbf{<<SUBJECT>>}}
+\fancyhead[R]{\small\color{muted}<<DATE>>}
+\fancyfoot[C]{\small\color{accent}\thepage}
+
+\begin{document}
+\begin{titlebox}
+\centering
+{\LARGE\bfseries <<TITLE>>}\\[4pt]
+{\large Τάξη: <<CLASS>> \quad\textbullet\quad Διάρκεια: <<DURATION>>}
+\end{titlebox}
+
+\section*{ΘΕΜΑ Α}
+\textbf{Α1.} Να διατυπώσετε τον ορισμό της παραγώγου μιας συνάρτησης $f$ στο σημείο $x_0$. \hfill \textcolor{accent2}{\textbf{(5 μον.)}}
+
+\textbf{Α2.} Να αποδείξετε ότι η συνάρτηση $f(x)=x^2$ είναι παραγωγίσιμη στο $\mathbb{R}$ και να βρείτε την $f'(x)$. \hfill \textcolor{accent2}{\textbf{(10 μον.)}}
+
+\textbf{Α3.} Να χαρακτηρίσετε τις προτάσεις ως Σωστές ή Λανθασμένες:
+\begin{enumerate}[label=\arabic*)]
+    \item Κάθε συνεχής συνάρτηση είναι παραγωγίσιμη. \hfill (Σ / Λ)
+    \item Αν $f'(x)=0$ για κάθε $x$, τότε η $f$ είναι σταθερή. \hfill (Σ / Λ)
+\end{enumerate}
+\hfill \textcolor{accent2}{\textbf{(10 μον.)}}
+
+\section*{ΘΕΜΑ Β}
+Δίνεται η συνάρτηση $f(x)=x^3-3x^2+2$.
+\begin{enumerate}[label=\textbf{Β\arabic*.}]
+    \item Να βρείτε το πεδίο ορισμού και την παράγωγο $f'(x)$. \hfill \textcolor{accent2}{\textbf{(8 μον.)}}
+    \item Να μελετήσετε την $f$ ως προς τη μονοτονία και να βρείτε τα τοπικά ακρότατα. \hfill \textcolor{accent2}{\textbf{(9 μον.)}}
+    \item Να βρείτε τα σημεία τομής της γραφικής παράστασης με τους άξονες. \hfill \textcolor{accent2}{\textbf{(8 μον.)}}
+\end{enumerate}
+
+\section*{ΘΕΜΑ Γ}
+Να υπολογίσετε τα παρακάτω όρια:
+\begin{multicols}{2}
+\begin{enumerate}[label=\textbf{Γ\arabic*.}]
+    \item $\displaystyle \lim_{x\to 2}\frac{x^2-4}{x-2}$
+    \item $\displaystyle \lim_{x\to 0}\frac{\sin 3x}{x}$
+\end{enumerate}
+\end{multicols}
+\hfill \textcolor{accent2}{\textbf{(25 μον.)}}
+
+\begin{infobox}{ΘΕΜΑ Δ}
+Να βρείτε την εξίσωση της εφαπτομένης της γραφικής παράστασης $C_f$ της $f(x)=\ln x$ στο σημείο $A(1,0)$. \hfill \textcolor{accent2}{\textbf{(25 μον.)}}
+\end{infobox}
+\end{document}

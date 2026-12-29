@@ -1,4 +1,6 @@
 {
+  "creatorDrafts": { "title": "草稿" },
+  "creator": { "fromSelection": "从所选 .tex 文件创建（{{count}} 个）" },
   "pdfViewer": {
     "errors": {
       "missingLocalPath": "此 PDF 没有本地文件路径。",
@@ -67,6 +69,12 @@
       "splitVertical": "在编辑器下方显示 PDF",
       "exportPageImage": "将页面导出为图片"
     }
+  },
+  "exerciseMenu": { "actions": "习题操作" },
+  "documentActions": {
+    "moveSuccess": "已移动文件",
+    "moveSuccessMessage": "文件已移至集合“{{collection}}”。",
+    "moveFailed": "移动失败"
   },
   "common": {
     "cancel": "取消",
@@ -260,6 +268,10 @@
       "minimap": {
         "label": "缩略图",
         "description": "控制是否显示缩略图。"
+      },
+      "spellCheck": {
+        "label": "LaTeX 拼写检查",
+        "description": "标记英文文本中的拼写错误，并忽略 LaTeX 命令、数学公式、标签、引用和文件路径。"
       }
     },
     "editorBehavior": {
@@ -585,17 +597,6 @@
       "on": "开",
       "off": "关"
     },
-    "statusBar": {
-      "ready": "就绪",
-      "wordCount": "字数统计",
-      "spellCheck": "拼写检查",
-      "connected": "已连接",
-      "disconnected": "未连接",
-      "ln": "行",
-      "col": "列",
-      "plainText": "纯文本",
-      "dbPrefix": "DataTex 数据库:"
-    },
     "search": {
       "placeholder": "在文件中搜索...",
       "replacePlaceholder": "替换...",
@@ -609,6 +610,75 @@
       "replaceError": "替换失败: {{error}}",
       "errorPrefix": "错误: {{error}}",
       "stats": "{{files}} 个文件中有 {{matches}} 个匹配 ({{duration}}ms)"
+    }
+  },
+  "statusBar": {
+    "ready": "就绪",
+    "wordCount": "字数统计",
+    "wordCountLoading": "正在统计字数…",
+    "wordCountFailed": "字数统计失败：{{message}}",
+    "wordCountSaveFailed": "统计字数前无法保存文档。",
+    "spellCheck": "拼写检查",
+    "spellCheckOn": "开",
+    "spellCheckOff": "关",
+    "spellChecking": "检查中…",
+    "spellNoIssues": "没有问题",
+    "spellIssues_one": "{{count}} 个问题",
+    "spellIssues_other": "{{count}} 个问题",
+    "spellMarkerMessage": "可能拼写错误：\"{{word}}\"",
+    "spellMarkerSuggestions": "建议：{{suggestions}}",
+    "spellMarkerNoSuggestions": "无建议",
+    "connected": "已连接",
+    "connecting": "正在连接…",
+    "disconnected": "未连接",
+    "ln": "行",
+    "col": "列",
+    "plainText": "纯文本",
+    "dbPrefix": "DataTex 数据库:",
+    "dbTooltip": "DataTex 数据库",
+    "dbPath": "数据库：{{path}}",
+    "dbError": "最近错误：{{message}}",
+    "openDatabase": "打开数据库面板",
+    "saving": "正在保存…",
+    "saved": "已保存",
+    "saveError": "保存失败",
+    "unsavedChanges": "未保存的更改",
+    "compiling": "正在编译…",
+    "compileError": "编译错误",
+    "errorCount_one": "{{count}} 个错误",
+    "errorCount_other": "{{count}} 个错误",
+    "warningCount_one": "{{count}} 个警告",
+    "warningCount_other": "{{count}} 个警告",
+    "openLog": "打开编译日志",
+    "goToLine": "跳转到行",
+    "moreActions": "更多状态栏操作",
+    "gitBranch": "Git 分支：{{branch}}",
+    "gitDirty": "未提交的更改",
+    "gitClean": "工作区干净",
+    "openGit": "打开 Git 面板",
+    "indexing": "正在建立索引 {{current}}/{{total}}",
+    "indexingStarting": "正在建立索引…",
+    "indexingTitle": "正在构建 AI 知识索引",
+    "activeTool": "当前 Stoicheia 工具",
+    "objects_one": "{{count}} 个对象",
+    "objects_other": "{{count}} 个对象",
+    "latexPreview": "LaTeX 预览",
+    "instantPreview": "即时预览",
+    "snapOn": "吸附开启",
+    "snapOff": "吸附关闭",
+    "performance": {
+      "parseRoundTrip": "解析往返",
+      "rustParse": "Rust 解析",
+      "rustGeometry": "Rust 几何",
+      "rustViewport": "Rust 视口",
+      "tsViewport": "TS 视口",
+      "renderer": "渲染器",
+      "compileRoundTrip": "编译往返",
+      "reportReady": "完成并复制性能报告",
+      "reportMissing": "缺少：{{metrics}}",
+      "reportCopied": "性能报告已复制",
+      "reportFailed": "无法复制性能报告",
+      "reportAction": "完成并复制 Stoicheia 性能报告"
     }
   },
   "menu": {
@@ -736,6 +806,12 @@
   },
   "database": {
     "title": "数据库",
+    "favorites": {
+      "column": "收藏",
+      "add": "添加到收藏：{{title}}",
+      "remove": "从收藏中移除：{{title}}",
+      "filter": "仅显示收藏"
+    },
     "table": {
       "collectionsCount": "{{count}} 个数据库",
       "filesCount": "{{shown}} / {{total}} 个文件",
@@ -971,6 +1047,10 @@
       "addToDocument": "添加到文档",
       "target": "添加到：{{title}}",
       "noTarget": "请打开一个 .tex 文档以添加文件。",
+      "insertionReport": "尚未插入任何内容",
+      "failedFiles": "有错误的文件：{{n}} 个。这些文件将保留在篮子中。",
+      "insertReady": "仅插入已就绪的 {{n}} 个文件",
+      "reviewReady": "仅在 Package Studio 中检查已就绪的 {{n}} 个文件",
       "preview": "预览",
       "newDoc": {
         "menu": "从所选内容新建文档…",
@@ -987,6 +1067,13 @@
         "failed": "创建失败"
       },
       "tab": "篮子（{{count}}）",
+      "quick": "快速预览",
+      "cards": "卡片",
+      "reading": "阅读",
+      "hidden": "已隐藏 {{count}} 项",
+      "organize": "整理",
+      "undo": "撤销",
+      "storageError": "无法读取或保存所选内容。",
       "order": "插入顺序",
       "empty": "篮子为空。",
       "code": "代码",
@@ -1013,7 +1100,15 @@
         "count": "{{count}} 个文件",
         "load": "加载",
         "delete": "删除"
-      }
+      },
+      "column": "篮子",
+      "allToggle": "全选",
+      "buttonAdd": "篮子",
+      "inBasket": "已加入",
+      "addAtOrder": "添加为 #{{order}}",
+      "addRow": "加入篮子：{{title}}",
+      "removeRow": "从篮子移除：{{title}}（第 {{order}} 位）",
+      "onlyTex": "仅 .tex"
     },
     "dialogs": {
       "texDocument": "TeX 文档",
@@ -1117,6 +1212,14 @@
       "mode": "筛选模式",
       "add": "添加",
       "clear": "清除",
+      "addFilter": "添加筛选",
+      "searchTags": "搜索标签",
+      "noMatches": "未找到标签",
+      "rule": "规则",
+      "mustHave": "必须包含",
+      "atLeastOne": "至少一个",
+      "mustNotHave": "不能包含",
+      "remove": "移除",
       "hiddenByTable_one": "{{count}} 个已标记资源被表格的文件/类型筛选隐藏",
       "hiddenByTable_other": "{{count}} 个已标记资源被表格的文件/类型筛选隐藏",
       "showAllTypes": "显示所有类型"

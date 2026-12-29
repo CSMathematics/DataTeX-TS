@@ -217,7 +217,7 @@ export function PreambleLibraryWorkspace({
   const busyModal = choosingPath || busy;
   const labelDetails = t("preambles.details", { defaultValue: "Details" });
   const labelBrowse = t("preambles.browse", { defaultValue: "Browse preambles" });
-  const errorAlert = error && <Alert color="red" role="alert">{error}</Alert>;
+  const errorAlert = error && <Alert color="var(--app-danger)" role="alert">{error}</Alert>;
   const showStatus = library.issue || library.syncWarning || library.notice || library.testPdf ||
     operation === "test" || (catalogStatus === "ready" && library.missingReferences.length > 0) ||
     (!pending && !create && rename === null && !removing && (error || localFeedback));
@@ -308,7 +308,7 @@ export function PreambleLibraryWorkspace({
               </Stack>
             )}
             {unavailable && (
-              <Alert color="yellow" role="status" withCloseButton onClose={() => setUnavailable(null)}
+              <Alert color="var(--app-warning)" role="status" withCloseButton onClose={() => setUnavailable(null)}
                 closeButtonLabel={t("common.clear", { defaultValue: "Dismiss" })}>
                 {t("preambles.unavailableEntry", { defaultValue: "Preamble “{{id}}” is unavailable. Select another preamble to continue.", id: unavailable })}
               </Alert>
@@ -324,8 +324,8 @@ export function PreambleLibraryWorkspace({
                 <Group justify="space-between" gap="xs" align="flex-start">
                   <Group gap="xs" style={{ minWidth: 0 }}>
                     <Title order={3} size="h5" style={{ overflowWrap: "anywhere" }}>{entry.label}</Title>
-                    {entry.kind !== "user" && <Badge variant="light" color="gray">{t("preambles.readOnly", { defaultValue: "Read-only" })}</Badge>}
-                    {dirty && <Badge variant="light" color="orange">{t("preambles.unsaved", { defaultValue: "Unsaved" })}</Badge>}
+                    {entry.kind !== "user" && <Badge variant="light" color="var(--app-text-muted)">{t("preambles.readOnly", { defaultValue: "Read-only" })}</Badge>}
+                    {dirty && <Badge variant="light" color="var(--app-warning)">{t("preambles.unsaved", { defaultValue: "Unsaved" })}</Badge>}
                   </Group>
                   <Group gap="xs">
                     <Button size="compact-sm" variant="subtle" disabled={!canActOnContent || !content}
@@ -375,7 +375,7 @@ export function PreambleLibraryWorkspace({
             )}
           </Box>
           {showStatus && <Stack gap={6} px="md" py="xs" style={{ flexShrink: 0, borderTop: "1px solid var(--app-border-color)" }}>
-            {library.issue && <Text size="sm" c="red" role="status">{t(`preambles.validation.${library.issue.code}`, { defaultValue: library.issue.message })}</Text>}
+            {library.issue && <Text size="sm" c="var(--app-danger)" role="status">{t(`preambles.validation.${library.issue.code}`, { defaultValue: library.issue.message })}</Text>}
             {library.syncWarning && (
               <Group gap="xs">
                 <Text size="sm" role="status">{library.syncWarning}</Text>
@@ -434,7 +434,7 @@ export function PreambleLibraryWorkspace({
             <Button data-autofocus variant="default" disabled={busy} onClick={() => setPending(null)}>
               {t("preambles.stay", { defaultValue: "Keep editing" })}
             </Button>
-            <Button color="red" variant="light" disabled={busy} onClick={() => void continueTransition(false)}>
+            <Button color="var(--app-danger)" variant="light" disabled={busy} onClick={() => void continueTransition(false)}>
               {t("preambles.discardChanges", { defaultValue: "Discard changes" })}
             </Button>
             <Button loading={operation === "save"} disabled={!canSave} onClick={() => void continueTransition(true)}>
@@ -463,7 +463,7 @@ export function PreambleLibraryWorkspace({
               data={[{ value: "", label: t("preambles.articleSkeleton", { defaultValue: "Basic article" }) }, ...entries.map(({ id, label }) => ({ value: id, label }))]}
               value={startFrom ?? ""} onChange={setStartFrom} allowDeselect={false} searchable />
           )}
-          {localFeedback?.error && <Alert color="red" role="alert">{localFeedback.message}</Alert>}
+          {localFeedback?.error && <Alert color="var(--app-danger)" role="alert">{localFeedback.message}</Alert>}
           {errorAlert}
           <Group justify="flex-end" gap="xs">
             <Button variant="default" disabled={busyModal} onClick={() => setCreate(null)}>{t("common.cancel", { defaultValue: "Cancel" })}</Button>
@@ -497,7 +497,7 @@ export function PreambleLibraryWorkspace({
           <Text size="sm">{t("preambles.removeKeepsFile", { defaultValue: "The .tex file will stay on disk." })}</Text>
           {entry?.isDefault && <Text size="sm">{t("preambles.removeResetsDefault", { defaultValue: "The compilation default will return to Auto." })}</Text>}
           {Boolean(entry?.usageCount) && (
-            <Alert color="yellow">
+            <Alert color="var(--app-warning)">
               <Text size="sm">{t("preambles.reassignBeforeRemove", { defaultValue: "Change or clear these file assignments before removing this preamble." })}</Text>
               {entry?.usedBy.map((file) => (
                 <Button key={file.id} variant="subtle" size="compact-sm" onClick={() => showFile(file)}>
@@ -509,7 +509,7 @@ export function PreambleLibraryWorkspace({
           {errorAlert}
           <Group justify="flex-end" gap="xs">
             <Button data-autofocus variant="default" disabled={busy} onClick={() => setRemoving(false)}>{t("common.cancel", { defaultValue: "Cancel" })}</Button>
-            <Button color="red" disabled={Boolean(entry?.usageCount) || !entry || catalogStatus !== "ready"} loading={operation === "remove"}
+            <Button color="var(--app-danger)" disabled={Boolean(entry?.usageCount) || !entry || catalogStatus !== "ready"} loading={operation === "remove"}
               onClick={() => void library.removeSelected().then((ok) => { if (ok) setRemoving(false); })}>
               {t("preambles.remove", { defaultValue: "Remove" })}
             </Button>

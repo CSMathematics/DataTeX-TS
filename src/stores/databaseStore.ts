@@ -2,8 +2,10 @@ import { create } from "zustand";
 import { invoke } from "@tauri-apps/api/core";
 import i18n from "../i18n";
 import { useSettingsStore } from "./settingsStore";
+import { useFavoriteResourceStore } from "./favoriteResourceStore";
 import { markPerf } from "../services/perfMarks";
 import type { SolutionLink } from "../components/database/solutionLinks";
+import type { ExerciseProfile } from "../types/exerciseProfile";
 
 // Sentinel returned by `import_file_cmd` when the file already lives inside the
 // target collection, followed by the collection name.
@@ -23,9 +25,8 @@ export interface Collection {
   created_at?: string;
 }
 
-export interface LatexFileMetadata {
+export interface LatexFileMetadata extends ExerciseProfile {
   description?: string;
-  difficulty?: number; // 1-5
   field?: string;
   chapters?: string[];
   sections?: string[];
@@ -68,7 +69,12 @@ export interface CollectionStats {
   lastModified?: string | null;
 }
 
-interface DatabaseState {
+export type DatabaseConnectionStatus =
+  | "connecting"
+  | "connected"
+  | "disconnected";
+
+export interface DatabaseState {
   collections: Collection[];
   resources: Resource[];
   activeCollection: string | null;
@@ -76,6 +82,10 @@ interface DatabaseState {
   isLoading: boolean;
   error: string | null;
   loadedCollections: string[];
+  connectionStatus: DatabaseConnectionStatus;
+  dbPath: string | null;
+  lastConnectionError: string | null;
+  refreshConnectionStatus: () => Promise<void>;
 
   allLoadedResources: Resource[];
   /** Aggregates per loaded collection, keyed by collection name. They are read
@@ -92,6 +102,12 @@ interface DatabaseState {
     path: string,
   ) => Promise<void>;
   createCollection: (name: string, path: string) => Promise<void>;
+  createDatabase: (input: {
+    name: string;
+    description?: string;
+    parentPath: string;
+    folderName: string;
+  }) => Promise<void>;
   selectResource: (id: string | null) => void;
   toggleCollectionLoaded: (name: string) => Promise<void>;
   setLoadedCollections: (collections: string[]) => Promise<void>;
@@ -104,6 +120,7 @@ interface DatabaseState {
     collection: string,
     content: string,
     metadata?: LatexFileMetadata,
+    createNew?: boolean,
   ) => Promise<void>;
   createFolder: (path: string, collection: string) => Promise<void>;
   importFile: (path: string, collection: string) => Promise<void>;
@@ -130,6 +147,7 @@ interface DatabaseState {
   compileResource: (
     id: string,
     preambleOverride?: string,
+    shellEscape?: boolean,
   ) => Promise<string>; // Returns PDF path
   getResourceById: (id: string) => Promise<Resource | null>;
 
@@ -211,18 +229,48 @@ export const useDatabaseStore = create<DatabaseState>((set, get) => ({
   loadedCollections: [],
   allLoadedResources: [],
   collectionStats: {},
+  connectionStatus: "connecting",
+  dbPath: null,
+  lastConnectionError: null,
+
+  refreshConnectionStatus: async () => {
+    if (get().connectionStatus !== "connected") {
+      set({ connectionStatus: "connecting", lastConnectionError: null });
+    }
+    try {
+      const dbPath = await invoke<string>("get_db_path");
+      set({ dbPath });
+    } catch {
+      // The path probe is best-effort; the collections query below is the
+      // actual connectivity check.
+    }
+    await get().fetchCollections();
+  },
 
   fetchCollections: async () => {
     set({ isLoading: true, error: null });
     try {
       const collections = await invoke<Collection[]>("get_collections_cmd");
-      set({ collections, isLoading: false });
+      const dbPath = await invoke<string>("get_db_path").catch(() => null);
+      set((state) => ({
+        collections,
+        isLoading: false,
+        connectionStatus: "connected",
+        dbPath: dbPath ?? state.dbPath,
+        lastConnectionError: null,
+      }));
       // Warm the rows of the first collection so its first click does not pay
       // the query. Runs after the set, so it never delays this render.
       const firstCollection = collections[0]?.name;
       if (firstCollection) void prefetchResources([firstCollection]);
     } catch (err: any) {
-      set({ error: err.toString(), isLoading: false });
+      const message = typeof err === "string" ? err : err?.toString?.() ?? String(err);
+      set({
+        error: message,
+        isLoading: false,
+        connectionStatus: "disconnected",
+        lastConnectionError: message,
+      });
     }
   },
 
@@ -453,10 +501,41 @@ export const useDatabaseStore = create<DatabaseState>((set, get) => ({
     }
   },
 
+  createDatabase: async ({ name, description, parentPath, folderName }) => {
+    invalidateResourcesCache();
+    set({ isLoading: true, error: null });
+    try {
+      await invoke("create_database_cmd", {
+        name,
+        description,
+        parentPath,
+        folderName,
+      });
+      await get().fetchCollections();
+      set({ isLoading: false });
+    } catch (err: any) {
+      set({
+        error: typeof err === "string" ? err : err?.toString?.() ?? String(err),
+        isLoading: false,
+      });
+    }
+  },
+
   deleteCollection: async (name: string) => {
     invalidateResourcesCache();
     set({ isLoading: true, error: null });
     try {
+      // Clean up favorites of the collection's resources, even if it was not loaded.
+      try {
+        const rows = await invoke<Resource[]>("get_resources_by_collection_cmd", {
+          collection: name,
+        });
+        useFavoriteResourceStore
+          .getState()
+          .removeMany(rows.map((row) => row.id));
+      } catch {
+        // Best effort: deleting the collection must still proceed.
+      }
       // Call the backend command to delete the collection
       await invoke("delete_collection_cmd", { collectionName: name });
 
@@ -498,6 +577,7 @@ export const useDatabaseStore = create<DatabaseState>((set, get) => ({
 
   removeResourceLocal: (id) => {
     invalidateResourcesCache();
+    useFavoriteResourceStore.getState().remove(id);
     ++loadedResourcesRequest;
     set(({ resources, allLoadedResources, activeResourceId }) => ({
       resources: resources.filter((row) => row.id !== id),
@@ -512,6 +592,7 @@ export const useDatabaseStore = create<DatabaseState>((set, get) => ({
     collection: string,
     content: string,
     metadata?: LatexFileMetadata,
+    createNew = false,
   ) => {
     invalidateResourcesCache();
     set({ isLoading: true, error: null });
@@ -521,12 +602,14 @@ export const useDatabaseStore = create<DatabaseState>((set, get) => ({
         collectionName: collection,
         content,
         metadata,
+        createNew,
       });
       // Refresh to show new file
       await get().fetchResourcesForLoadedCollections();
       set({ isLoading: false });
     } catch (err: any) {
       set({ error: err.toString(), isLoading: false });
+      if (createNew) throw err;
     }
   },
 
@@ -551,8 +634,16 @@ export const useDatabaseStore = create<DatabaseState>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       await invoke("import_file_cmd", { path, collectionName: collection });
-      // Refresh to show new file
-      await get().fetchResourcesForLoadedCollections();
+      // Refresh to show the new file. A collection that is not loaded in the
+      // workspace yet must be added to the loaded set first; otherwise the new
+      // resource stays invisible and the editor toolbar keeps offering "Add".
+      invalidateResourcesCache();
+      const { loadedCollections } = get();
+      if (loadedCollections.includes(collection)) {
+        await get().fetchResourcesForLoadedCollections();
+      } else {
+        await get().setLoadedCollections([...loadedCollections, collection]);
+      }
       set({ isLoading: false });
     } catch (err: any) {
       const message = err instanceof Error ? err.message : String(err);
@@ -688,8 +779,9 @@ export const useDatabaseStore = create<DatabaseState>((set, get) => ({
         value: newCollection,
       });
 
+      invalidateResourcesCache();
       // Update local state
-      const { resources, allLoadedResources } = get();
+      const { resources, allLoadedResources, loadedCollections } = get();
       const update = (r: Resource) =>
         r.id === id ? { ...r, collection: newCollection } : r;
 
@@ -698,12 +790,20 @@ export const useDatabaseStore = create<DatabaseState>((set, get) => ({
         allLoadedResources: allLoadedResources.map(update),
         isLoading: false,
       });
+
+      // Load the destination collection so the moved file is visible there
+      // without a manual refresh.
+      if (!loadedCollections.includes(newCollection)) {
+        await get().setLoadedCollections([...loadedCollections, newCollection]);
+      }
     } catch (err: any) {
-      set({ error: err.toString(), isLoading: false });
+      const message = err instanceof Error ? err.message : String(err);
+      set({ error: message, isLoading: false });
+      throw new Error(message);
     }
   },
 
-  compileResource: async (id: string, preambleOverride?: string) => {
+  compileResource: async (id: string, preambleOverride?: string, shellEscape?: boolean) => {
     try {
       return await invoke("compile_resource_cmd", {
         id,
@@ -711,8 +811,7 @@ export const useDatabaseStore = create<DatabaseState>((set, get) => ({
         defaultPreamble:
           useSettingsStore.getState().settings.compilation
             .defaultFilePreamble || "auto",
-        shellEscape:
-          useSettingsStore.getState().settings.texEngine.shellEscape,
+        shellEscape: shellEscape ?? useSettingsStore.getState().settings.texEngine.shellEscape,
       });
     } catch (err: any) {
       console.error("Failed to compile resource", err);

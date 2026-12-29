@@ -1,0 +1,172 @@
+{
+  "article": {
+    "el": {
+      "pageCount": 1,
+      "sourceHash": "1cedf4e34a91f41ce5ecbefe8e465c2a5d6b72b29dffc5b49ea33f36aba40a3a"
+    },
+    "en": {
+      "pageCount": 1,
+      "sourceHash": "15d6e829e64527007d6acff6a2aace691341ec986c783d558c53e9d1db786437"
+    }
+  },
+  "book": {
+    "el": {
+      "pageCount": 10,
+      "sourceHash": "175f9504231f278f825174d8396e17c6504dcc3ed9f4f1287eb00e8991964024"
+    },
+    "en": {
+      "pageCount": 10,
+      "sourceHash": "c2d39e708d9ba286ca8de17f461c48a42286acbfa17ca221a3ded8af428a9acc"
+    }
+  },
+  "cv": {
+    "el": {
+      "pageCount": 1,
+      "sourceHash": "96d472f9edbe4cca3e810651f40c781f252107ee0d8c63c8057d05b0f21b9abb"
+    },
+    "en": {
+      "pageCount": 1,
+      "sourceHash": "90d5e7195cf87debb116959f0c9d08a01ffe5f83390d4d93d23f5dc0c0abb98d"
+    }
+  },
+  "exam": {
+    "el": {
+      "pageCount": 1,
+      "sourceHash": "72cd4e4bebb1a273c0e0b70b263a92888f5c8d4fb1fabb5f6a9ce2e7f6ed566e"
+    },
+    "en": {
+      "pageCount": 1,
+      "sourceHash": "72f0fd3e1aded05e831a1c9cddea072a696027d1086264dc5ff4b94331db91df"
+    }
+  },
+  "formula-sheet": {
+    "el": {
+      "pageCount": 1,
+      "sourceHash": "1d12c4d158b7f9012a877dc8c3b2ced47fcedfa0c95e2a04764c7612e8a67c15"
+    },
+    "en": {
+      "pageCount": 1,
+      "sourceHash": "c76a4a01747849e785d9918cebc62a29dd886c6398de97b37d5086d9f1a8863d"
+    }
+  },
+  "homework": {
+    "el": {
+      "pageCount": 1,
+      "sourceHash": "c27a108ef9ba637c95d8af71e78b5f81e0963adfdb8145743426588becd79b25"
+    },
+    "en": {
+      "pageCount": 1,
+      "sourceHash": "0477cbedd0115a43cbb20b1d8b2539e411dc25576178860fb204d66da0a57c26"
+    }
+  },
+  "lab-report": {
+    "el": {
+      "pageCount": 1,
+      "sourceHash": "e8cc13feac21271e6cec09eb67632f1b56cc5bd2ff7fcfc9f8baf24f7dcd8f48"
+    },
+    "en": {
+      "pageCount": 1,
+      "sourceHash": "6806da87eb36c101c5bf61cb711c82ca93ccf70991aee277b06122e89ec3860f"
+    }
+  },
+  "lesson-plan": {
+    "el": {
+      "pageCount": 1,
+      "sourceHash": "06cd906ee1e5bb27cca350d8f26e8a5de7895b4a6e94bcafc72275cee683580f"
+    },
+    "en": {
+      "pageCount": 1,
+      "sourceHash": "2d6162a9dd4410c89e5044b8ab2ff801598af8f8cfe5c7b1b7b8e70da294880c"
+    }
+  },
+  "letter": {
+    "el": {
+      "pageCount": 1,
+      "sourceHash": "fccc2fb26e1a576d8f1237b3027f0cffb9d35cebd085488a9a8366f801f92e55"
+    },
+    "en": {
+      "pageCount": 1,
+      "sourceHash": "bd0802ffe399a35bbb99674c2b3ed5b9aed7cf2aa845fc82dd0062d9bdfc058e"
+    }
+  },
+  "meeting-minutes": {
+    "el": {
+      "pageCount": 1,
+      "sourceHash": "a6ca760a4402e62706a8934a17a1154227e146616942e0dcef9339a5eb619ae7"
+    },
+    "en": {
+      "pageCount": 1,
+      "sourceHash": "b6fe1f64f2d013b9b2286169870e9f9bce55056dd672749856ad70f89ff87bd5"
+    }
+  },
+  "notes": {
+    "el": {
+      "pageCount": 3,
+      "sourceHash": "fb838d3e7c3665e55071b175d2cbd69e0065bb3b2e7fb1a4f2deba32eb95e656"
+    },
+    "en": {
+      "pageCount": 3,
+      "sourceHash": "5f05b73bf618ef38851a5f7ab8b7314c3b29fdf60a9cea5a969c83e0a65bca91"
+    }
+  },
+  "poster": {
+    "el": {
+      "pageCount": 1,
+      "sourceHash": "4c35bb50acb84d582e64d076e92f82f3978ca94fde682297242ccb753d03ce07"
+    },
+    "en": {
+      "pageCount": 1,
+      "sourceHash": "7120f48c3322ac8379987d76a4c9ff1c671b0bb6d2fa2faeb72127f73f07c674"
+    }
+  },
+  "presentation": {
+    "el": {
+      "pageCount": 5,
+      "sourceHash": "10ee167f74a6bc808028b60effb86f4ef69cb3a137eda7824777cd6180129565"
+    },
+    "en": {
+      "pageCount": 5,
+      "sourceHash": "4c2276b454cdd85ed881f2e66a0a265bba08686ce9c7aa25167dcb2b755cf8a8"
+    }
+  },
+  "standalone": {
+    "el": {
+      "pageCount": 1,
+      "sourceHash": "9bcf22f47bd7976d5eb314f1f48a7395dc44c1ef611230c0dcc7bb566113cde7"
+    },
+    "en": {
+      "pageCount": 1,
+      "sourceHash": "f43cd8c57fc292c209ec1cb862c385bbfe899887ba552ecd27aa82f5589636c3"
+    }
+  },
+  "technical-report": {
+    "el": {
+      "pageCount": 1,
+      "sourceHash": "cbc3d4b04c50943a83afd1b2d590ba57524b089e5dd2c0e2c166b9fd910bebe1"
+    },
+    "en": {
+      "pageCount": 1,
+      "sourceHash": "1ca0c729562e2f127cf0b313da80af28990b88074f916b50823769d3d2010f4b"
+    }
+  },
+  "thesis": {
+    "el": {
+      "pageCount": 9,
+      "sourceHash": "f5b70b57407075cb2a82f48188769b44819e7924c4cfb47cfbd8531f322a289f"
+    },
+    "en": {
+      "pageCount": 9,
+      "sourceHash": "7bc2977836de5ba9ef8b0f73fe66b78a165c6170f782e2822f0c1825113072af"
+    }
+  },
+  "worksheet": {
+    "el": {
+      "pageCount": 1,
+      "sourceHash": "24b2d4b442b36a63c21dd0df99e3a27d430f3f8a395f4c6c9258bcbba82edbc0"
+    },
+    "en": {
+      "pageCount": 1,
+      "sourceHash": "6240924f6392ab2dc90c875e114a2e91994ce791e4dfc9e45b8d6c875da48ba5"
+    }
+  }
+}

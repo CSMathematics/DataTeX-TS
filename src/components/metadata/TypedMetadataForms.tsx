@@ -3,7 +3,6 @@ import React, { useEffect, useState } from "react";
 import {
   Stack,
   Textarea,
-  NumberInput,
   Checkbox,
   Loader,
   Select,
@@ -16,6 +15,8 @@ import { useTranslation } from "react-i18next";
 import { readPreambleReference } from "../../data/preambles";
 import { FilePreambleField } from "../preambles/FilePreambleField";
 import type { FileMetadata } from "../../types/typedMetadata";
+import type { ProfileInput } from "../../types/exerciseProfile";
+import { ExerciseProfileFields } from "./ExerciseProfileFields";
 import { HierarchyEditor } from "./HierarchyEditor";
 import { ManageableSelect, ManageableMultiSelect } from "./ManageableSelect";
 
@@ -190,10 +191,11 @@ export const CreatableMultiSelect: React.FC<CreatableMultiSelectProps> = ({
 // File Metadata Form
 // ============================================================================
 
+type FileInput = Omit<FileMetadata, keyof ProfileInput> & ProfileInput;
 interface FileMetadataFormProps {
   resourceId: string;
-  initialMetadata?: FileMetadata;
-  onChange?: (metadata: FileMetadata) => void;
+  initialMetadata?: FileInput;
+  onChange?: (metadata: FileInput) => void;
   collectionName?: string;
 }
 
@@ -205,7 +207,7 @@ export const FileMetadataForm: React.FC<FileMetadataFormProps> = ({
   onChange,
   collectionName,
 }) => {
-  const [metadata, setMetadata] = useState<FileMetadata>(initialMetadata);
+  const [metadata, setMetadata] = useState<FileInput>(initialMetadata);
   const { t } = useTranslation();
   // Keep the read-only flag live without reinitializing unrelated form edits.
   const resource = useDatabaseStore((state) =>
@@ -239,9 +241,9 @@ export const FileMetadataForm: React.FC<FileMetadataFormProps> = ({
     (state) => state.deleteExerciseType,
   );
 
-  const handleChange = <K extends keyof FileMetadata>(
+  const handleChange = <K extends keyof FileInput>(
     field: K,
-    value: FileMetadata[K],
+    value: FileInput[K],
   ) => {
     const updated = { ...metadata, [field]: value };
     setMetadata(updated);
@@ -309,21 +311,11 @@ export const FileMetadataForm: React.FC<FileMetadataFormProps> = ({
         onChange={(value) => handleChange("preambleId", value)}
       />
 
-      <NumberInput
-        label="Difficulty Level"
-        placeholder="1-5"
-        min={1}
-        max={5}
-        allowDecimal={false}
-        step={1}
-        value={metadata.difficulty}
-        onChange={(value) =>
-          handleChange(
-            "difficulty",
-            typeof value === "number" ? value : undefined,
-          )
-        }
-      />
+      <ExerciseProfileFields value={metadata} onChange={patch => {
+        const updated = { ...metadata, ...patch };
+        setMetadata(updated);
+        onChange?.(updated);
+      }}/>
 
       <Textarea
         label="Description"

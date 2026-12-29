@@ -1,0 +1,74 @@
+\documentclass[a4paper,11pt]{report}
+\usepackage[utf8]{inputenc}
+\usepackage[table]{xcolor}
+\usepackage[english,greek]{babel}
+\usepackage{alphabeta}
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{pxfonts}
+\usepackage{nimbusserif}
+\usepackage[top=2.4cm, bottom=2.4cm, left=2.4cm, right=2.4cm]{geometry}
+\usepackage{titlesec}
+\usepackage{tcolorbox}
+\usepackage{booktabs,tabularx}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+\usepackage{setspace}
+\definecolor{accent}{HTML}{3730A3}
+\definecolor{accent2}{HTML}{0F766E}
+\definecolor{soft}{HTML}{F4F7FB}
+\definecolor{ink}{HTML}{1E293B}
+\definecolor{muted}{HTML}{64748B}
+\color{ink}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.55em}
+\renewcommand{\arraystretch}{1.25}
+\setlist[itemize]{leftmargin=*, itemsep=2pt}
+\setlist[enumerate]{leftmargin=*, itemsep=2pt}
+\titleformat{\section}{\large\bfseries\color{accent}}{\thesection}{0.6em}{}
+\titlespacing*{\section}{0pt}{1.1em}{0.45em}
+\titleformat{\subsection}{\normalsize\bfseries\color{accent2}}{\thesubsection}{0.5em}{}
+\titleformat{\chapter}{\Huge\bfseries\color{accent}}{\thechapter}{1em}{}
+\titlespacing*{\chapter}{0pt}{-10pt}{18pt}
+\newtcolorbox{titlebox}[1][]{colback=accent, colframe=accent, coltext=white, arc=2mm, boxrule=0pt, left=6mm, right=6mm, top=4mm, bottom=4mm, #1}
+\newtcolorbox{infobox}[2][]{colback=soft, colframe=accent2, coltitle=accent, colbacktitle=soft, arc=1.5mm, boxrule=0.7pt, left=4mm, right=4mm, top=3mm, bottom=3mm, fonttitle=\bfseries, title={#2}, #1}
+
+\newtheorem{theorem}{Θεώρημα}[chapter]
+\newtheorem{definition}{Ορισμός}[chapter]
+\newtheorem{example}{Παράδειγμα}[chapter]
+\begin{document}
+\begin{titlebox}
+\centering
+{\Huge\bfseries <<TITLE>>}\\[4pt]
+{\Large <<SUBTITLE>>}\\[6pt]
+{\small <<AUTHOR>> \quad\textbullet\quad <<DATE>>}
+\end{titlebox}
+
+\tableofcontents
+
+\chapter{Όρια και Συνέχεια}
+\section{Βασικές Έννοιες}
+\begin{definition}
+Έστω $f$ μια συνάρτηση ορισμένη σε ένα διάστημα $I$. Λέμε ότι η $f$ είναι συνεχής στο $x_0\in I$ αν
+\[
+\lim_{x\to x_0} f(x) = f(x_0).
+\]
+\end{definition}
+
+\begin{theorem}[Θεώρημα Ενδιάμεσης Τιμής]
+Αν η $f$ είναι συνεχής στο $[a,b]$ και $f(a)\neq f(b)$, τότε για κάθε $y$ μεταξύ των $f(a)$ και $f(b)$ υπάρχει $x\in(a,b)$ με $f(x)=y$.
+\end{theorem}
+
+\begin{proof}
+Εφαρμόζουμε το θεώρημα Bolzano στη συνάρτηση $g(x)=f(x)-y$.
+\end{proof}
+
+\begin{infobox}{Σημαντική Σημείωση}
+Η συνέχεια είναι απαραίτητη προϋπόθεση για την εφαρμογή του θεωρήματος.
+\end{infobox}
+
+\section{Παραδείγματα}
+\begin{example}
+Να δειχθεί ότι η εξίσωση $x^3+x-1=0$ έχει τουλάχιστον μία ρίζα στο $(0,1)$.
+\end{example}
+\end{document}

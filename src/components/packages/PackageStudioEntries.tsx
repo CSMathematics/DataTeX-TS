@@ -41,7 +41,7 @@ function packageStudioEntry<Props extends object>(
     const error = panelError ?? catalogError;
     if (error !== undefined) {
       return (
-        <Alert color="red" m="sm" title="Package Studio">
+        <Alert color="var(--app-danger)" m="sm" title="Package Studio">
           <Text size="sm">{error}</Text>
           <Group mt="xs" gap="xs">
             <Button size="xs" onClick={load}>

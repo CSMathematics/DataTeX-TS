@@ -108,6 +108,12 @@ export interface PdfViewerAnnotation {
 
 export interface PdfViewMemory {
   zoom?: Exclude<ZoomMode, "custom"> | number;
+  bookmark?: ReturnType<typeof viewportBookmark>;
+}
+
+export interface PdfViewLink {
+  scroll?: (fraction: number) => void;
+  zoom?: (value: NonNullable<PdfViewMemory["zoom"]>) => void;
 }
 
 interface PdfViewerContainerProps {
@@ -116,6 +122,7 @@ interface PdfViewerContainerProps {
   documentKey?: string;
   /** Owned by the preview, so switching documents can release the native viewer. */
   viewMemory?: PdfViewMemory;
+  comparison?: { self: PdfViewLink; peer: PdfViewLink };
   pdfUrl: string | null;
   isVisible?: boolean;
   workspaceSplit?: "x" | "y";
@@ -151,7 +158,7 @@ interface PdfiumPageSize {
   height: number;
 }
 
-interface PdfiumOpenDocumentResponse {
+export interface PdfiumOpenDocumentResponse {
   docId: string;
   path: string;
   versionKey: string;
@@ -267,7 +274,7 @@ const clampPage = (page: number, numPages: number) =>
 const lastPageStorageKey = (pdfPath: string) =>
   `datatex-pdf-last-page:${pdfPath}`;
 
-const releaseDocument = (docId: string) => {
+export const releaseDocument = (docId: string) => {
   pdfRenderQueue.clearDocument(docId);
   clearPdfPageLayoutCache(docId);
   void invoke("pdfium_close_document_cmd", { docId }).catch(() => {});
@@ -475,7 +482,7 @@ const PdfToolbar = memo(
           <Tooltip label={t("pdfViewer.toolbar.zoomOut")}>
             <ActionIcon
               variant="subtle"
-              color="gray"
+              color="var(--app-text-muted)"
               size="xs"
               aria-label={t("pdfViewer.toolbar.zoomOut")}
               onClick={onZoomOut}
@@ -512,7 +519,7 @@ const PdfToolbar = memo(
           <Tooltip label={t("pdfViewer.toolbar.zoomIn")}>
             <ActionIcon
               variant="subtle"
-              color="gray"
+              color="var(--app-text-muted)"
               size="xs"
               aria-label={t("pdfViewer.toolbar.zoomIn")}
               onClick={onZoomIn}
@@ -539,7 +546,7 @@ const PdfToolbar = memo(
           <Tooltip label={t("pdfViewer.toolbar.previousPage")}>
             <ActionIcon
               variant="subtle"
-              color="gray"
+              color="var(--app-text-muted)"
               size="xs"
               aria-label={t("pdfViewer.toolbar.previousPage")}
               onClick={() => onPageChange(Math.max(1, currentPage - 1))}
@@ -571,7 +578,7 @@ const PdfToolbar = memo(
           <Tooltip label={t("pdfViewer.toolbar.nextPage")}>
             <ActionIcon
               variant="subtle"
-              color="gray"
+              color="var(--app-text-muted)"
               size="xs"
               aria-label={t("pdfViewer.toolbar.nextPage")}
               onClick={() => onPageChange(Math.min(numPages, currentPage + 1))}
@@ -615,7 +622,7 @@ const PdfToolbar = memo(
           <Tooltip label={t("pdfViewer.toolbar.rotateClockwise")}>
             <ActionIcon
               variant="subtle"
-              color="gray"
+              color="var(--app-text-muted)"
               size="xs"
               className="pdf-toolbar-compact-hidden"
               aria-label={t("pdfViewer.toolbar.rotateClockwise")}
@@ -686,7 +693,7 @@ const PdfToolbar = memo(
           <Tooltip label={t("pdfViewer.toolbar.copyPageText")}>
             <ActionIcon
               variant="subtle"
-              color="gray"
+              color="var(--app-text-muted)"
               size="xs"
               aria-label={t("pdfViewer.toolbar.copyPageText")}
               onClick={onCopyPageText}
@@ -698,7 +705,7 @@ const PdfToolbar = memo(
           <Tooltip label={t("pdfViewer.toolbar.copyPageLink")}>
             <ActionIcon
               variant="subtle"
-              color="gray"
+              color="var(--app-text-muted)"
               size="xs"
               aria-label={t("pdfViewer.toolbar.copyPageLink")}
               onClick={onCopyPageLink}
@@ -709,7 +716,7 @@ const PdfToolbar = memo(
           <Tooltip label={t("pdfViewer.toolbar.exportPageImage")}>
             <ActionIcon
               variant="subtle"
-              color="gray"
+              color="var(--app-text-muted)"
               size="xs"
               aria-label={t("pdfViewer.toolbar.exportPageImage")}
               onClick={onExportPageImage}
@@ -766,7 +773,7 @@ const PdfToolbar = memo(
           <Tooltip label={t("common.download")}>
             <ActionIcon
               variant="subtle"
-              color="gray"
+              color="var(--app-text-muted)"
               size="xs"
               className="pdf-toolbar-optional"
               aria-label={t("common.download")}
@@ -778,7 +785,7 @@ const PdfToolbar = memo(
           <Tooltip label={t("common.print")}>
             <ActionIcon
               variant="subtle"
-              color="gray"
+              color="var(--app-text-muted)"
               size="xs"
               className="pdf-toolbar-optional"
               aria-label={t("common.print")}
@@ -801,6 +808,7 @@ export const PdfViewerContainer = memo(
     pdfPath,
     documentKey = pdfPath ?? undefined,
     viewMemory,
+    comparison,
     pdfUrl,
     isVisible = true,
     workspaceSplit,
@@ -868,6 +876,7 @@ export const PdfViewerContainer = memo(
     const currentPageRef = useRef(currentPage);
     const numPagesRef = useRef(numPages);
     const scrollFrameRef = useRef<number | null>(null);
+    const syncedTop = useRef<number | null>(null);
     const rowStrideRef = useRef(DEFAULT_PAGE_HEIGHT + PAGE_GAP);
     const appliedRowStrideRef = useRef(DEFAULT_PAGE_HEIGHT + PAGE_GAP);
     const resizeFocusRef = useRef<number | null>(null);
@@ -998,12 +1007,13 @@ export const PdfViewerContainer = memo(
           stride,
           totalPages,
         );
+        if (viewMemory) viewMemory.bookmark = viewportBookmark(nextPage, lastViewportRef.current, totalPages);
         if (nextPage !== currentPageRef.current) {
           currentPageRef.current = nextPage;
           setCurrentPage(nextPage);
         }
       },
-      [],
+      [viewMemory],
     );
 
     // The displayed snapshot belongs to the path, not to an individual open
@@ -1283,7 +1293,10 @@ export const PdfViewerContainer = memo(
         const preference = layoutReady ? zoomMode : viewMemory?.zoom ?? defaultZoomRef.current ?? "actual";
         const mode = typeof preference === "number" ? "custom" : preference;
         if (!layoutReady) {
-          pendingRestoreRef.current = { page: currentPage, offset: null, left: 0 };
+          const bookmark = viewMemory?.bookmark;
+          pendingRestoreRef.current = bookmark
+            ? { ...bookmark, page: clampPage(bookmark.page, pdfiumDocument.numPages) }
+            : { page: currentPage, offset: null, left: 0 };
         }
         setZoomMode(mode);
         if (isFitMode(mode)) {
@@ -1401,9 +1414,13 @@ export const PdfViewerContainer = memo(
         scrollFrameRef.current = requestAnimationFrame(() => {
           scrollFrameRef.current = null;
           applyViewport(container);
+          if (comparison && syncedTop.current !== container.scrollTop) {
+            comparison.peer.scroll?.(container.scrollTop / Math.max(1, container.scrollHeight - container.clientHeight));
+          }
+          syncedTop.current = null;
         });
       },
-      [applyViewport, canRender],
+      [applyViewport, canRender, comparison],
     );
 
     // Handle page change from toolbar - scroll to page. When SyncTeX supplies
@@ -1596,7 +1613,8 @@ export const PdfViewerContainer = memo(
     const changeZoomBy = useCallback((step: number) => {
       setZoomMode("custom");
       setScale((current) => clampScale(current + step));
-    }, []);
+      comparison?.peer.zoom?.(clampScale(scale + step));
+    }, [comparison, scale]);
 
     const handleZoomIn = useCallback(() => changeZoomBy(0.25), [changeZoomBy]);
     const handleZoomOut = useCallback(() => changeZoomBy(-0.25), [changeZoomBy]);
@@ -1605,18 +1623,39 @@ export const PdfViewerContainer = memo(
       if (!layoutReady) return;
       setZoomMode(newScale === 1 ? "actual" : "custom");
       commitScale(newScale);
-    }, [commitScale, layoutReady]);
+      comparison?.peer.zoom?.(newScale);
+    }, [commitScale, layoutReady, comparison]);
 
     // Fit modes measure the scroll viewport, so they keep working when the
     // pages column is wider than the container (it centres and overflows).
-    const fitToViewport = useCallback((mode: FitMode, angle = rotation) => {
+    const fitToViewport = useCallback((mode: FitMode, angle = rotation, relay = true) => {
       const viewport = containerRef.current;
       const size =
         pdfiumDocument?.pageSizes[currentPage - 1] ?? pageDimensions;
       if (!layoutReady || !viewport || !size || viewport.clientWidth <= 0 || viewport.clientHeight <= 0) return;
       setZoomMode(mode);
       commitScale(fitScale(mode, viewport, size, angle));
-    }, [commitScale, currentPage, layoutReady, pageDimensions, pdfiumDocument, rotation]);
+      if (relay) comparison?.peer.zoom?.(mode);
+    }, [commitScale, currentPage, layoutReady, pageDimensions, pdfiumDocument, rotation, comparison]);
+
+    useEffect(() => {
+      if (!comparison || !canRender) return;
+      const { self } = comparison;
+      self.scroll = fraction => {
+        const node = containerRef.current;
+        if (!node) return;
+        node.scrollTop = fraction * (node.scrollHeight - node.clientHeight);
+        syncedTop.current = node.scrollTop;
+      };
+      self.zoom = value => {
+        if (value === "fit-width" || value === "fit-page") fitToViewport(value, rotation, false);
+        else {
+          setZoomMode(typeof value === "number" ? "custom" : "actual");
+          commitScale(typeof value === "number" ? value : 1);
+        }
+      };
+      return () => { delete self.scroll; delete self.zoom; };
+    }, [comparison, canRender, commitScale, fitToViewport, rotation]);
 
     const handleRotateClockwise = useCallback(() => {
       const angle = (rotation + 90) % 360;
@@ -1995,7 +2034,7 @@ export const PdfViewerContainer = memo(
               </Text>
               <ActionIcon
                 variant="subtle"
-                color="gray"
+                color="var(--app-text-muted)"
                 size="xs"
                 aria-label={t("pdfViewer.panel.close")}
                 onClick={() => setSidePanel(null)}
@@ -2072,7 +2111,7 @@ export const PdfViewerContainer = memo(
             bg="var(--mantine-color-body)"
             style={{ zIndex: 3 }}
           >
-            <Text size="xs" c="orange" lineClamp={2} style={{ flex: 1 }}>
+            <Text size="xs" c="var(--app-warning)" lineClamp={2} style={{ flex: 1 }}>
               {t(error.key, { message: error.message ?? "" })}
             </Text>
             <Button size="xs" variant="light" onClick={() => {
@@ -2126,7 +2165,7 @@ export const PdfViewerContainer = memo(
           )}
           {pdfiumOpenError && !error && !isPdfiumActive && (
             <Box px="sm" py={6}>
-              <Text size="xs" c="orange">
+              <Text size="xs" c="var(--app-warning)">
                 {t(pdfiumOpenError, {
                   message: pdfiumStatus?.message ?? "",
                 })}
@@ -2380,7 +2419,7 @@ export const PdfViewerContainer = memo(
             <Tooltip label={t("pdfViewer.search.previous")}>
               <ActionIcon
                 variant="subtle"
-                color="gray"
+                color="var(--app-text-muted)"
                 size="xs"
                 aria-label={t("pdfViewer.search.previous")}
                 disabled={searchMatches.length === 0}
@@ -2392,7 +2431,7 @@ export const PdfViewerContainer = memo(
             <Tooltip label={t("pdfViewer.search.next")}>
               <ActionIcon
                 variant="subtle"
-                color="gray"
+                color="var(--app-text-muted)"
                 size="xs"
                 aria-label={t("pdfViewer.search.next")}
                 disabled={searchMatches.length === 0}
@@ -2404,7 +2443,7 @@ export const PdfViewerContainer = memo(
             <Tooltip label={t("pdfViewer.search.close")}>
               <ActionIcon
                 variant="subtle"
-                color="gray"
+                color="var(--app-text-muted)"
                 size="xs"
                 aria-label={t("pdfViewer.search.close")}
                 onClick={() => setSearchOpen(false)}
@@ -2635,12 +2674,12 @@ const PdfiumRenderedPage = memo(function PdfiumRenderedPage({
       <Box
         h="100%"
         w="100%"
-        bg="white"
+        bg="var(--app-surface)"
         p="sm"
         style={{ display: "grid", placeItems: "center" }}
       >
         <Stack gap="xs" align="center">
-          <Text size="xs" c="red" ta="center">
+          <Text size="xs" c="var(--app-danger)" ta="center">
             {t("pdfViewer.errors.pageRenderFailed", { message: renderError })}
           </Text>
           <Button
@@ -2854,7 +2893,7 @@ interface PdfiumThumbnailPreviewProps {
   isActive: boolean;
 }
 
-const PdfiumThumbnailPreview = memo(function PdfiumThumbnailPreview({
+export const PdfiumThumbnailPreview = memo(function PdfiumThumbnailPreview({
   docId,
   pageNumber,
   pageSize,
@@ -2873,7 +2912,7 @@ const PdfiumThumbnailPreview = memo(function PdfiumThumbnailPreview({
 
   if (renderError) {
     return (
-      <Text size="xs" c="red" ta="center">
+      <Text size="xs" c="var(--app-danger)" ta="center">
         {pageNumber}
       </Text>
     );

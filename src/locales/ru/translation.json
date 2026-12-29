@@ -1,4 +1,6 @@
 {
+  "creatorDrafts": { "title": "Черновики" },
+  "creator": { "fromSelection": "Из выбранных файлов .tex ({{count}})" },
   "pdfViewer": {
     "errors": {
       "missingLocalPath": "У этого PDF нет локального пути.",
@@ -67,6 +69,12 @@
       "splitVertical": "Показать PDF под редактором",
       "exportPageImage": "Экспортировать страницу как изображение"
     }
+  },
+  "exerciseMenu": { "actions": "Действия с заданием" },
+  "documentActions": {
+    "moveSuccess": "Файл перемещён",
+    "moveSuccessMessage": "Файл перемещён в коллекцию «{{collection}}».",
+    "moveFailed": "Не удалось переместить файл"
   },
   "common": {
     "cancel": "Отмена",
@@ -262,6 +270,10 @@
       "minimap": {
         "label": "Мини-карта",
         "description": "Управляет отображением мини-карты."
+      },
+      "spellCheck": {
+        "label": "Проверка орфографии LaTeX",
+        "description": "Отмечает орфографические ошибки в английском тексте, игнорируя команды LaTeX, математику, метки, цитаты и пути к файлам."
       }
     },
     "editorBehavior": {
@@ -587,17 +599,6 @@
       "on": "Вкл",
       "off": "Выкл"
     },
-    "statusBar": {
-      "ready": "Готов",
-      "wordCount": "Слов",
-      "spellCheck": "Проверка орфографии",
-      "connected": "Подключено",
-      "disconnected": "Отключено",
-      "ln": "Стр",
-      "col": "Кол",
-      "plainText": "Простой текст",
-      "dbPrefix": "DataTex БД:"
-    },
     "search": {
       "placeholder": "Поиск по файлам...",
       "replacePlaceholder": "Заменить...",
@@ -611,6 +612,75 @@
       "replaceError": "Ошибка замены: {{error}}",
       "errorPrefix": "Ошибка: {{error}}",
       "stats": "{{matches}} совпадений в {{files}} файлах ({{duration}}мс)"
+    }
+  },
+  "statusBar": {
+    "ready": "Готов",
+    "wordCount": "Слов",
+    "wordCountLoading": "Подсчёт слов…",
+    "wordCountFailed": "Ошибка подсчёта слов: {{message}}",
+    "wordCountSaveFailed": "Не удалось сохранить документ перед подсчётом слов.",
+    "spellCheck": "Проверка орфографии",
+    "spellCheckOn": "Вкл",
+    "spellCheckOff": "Выкл",
+    "spellChecking": "Проверка…",
+    "spellNoIssues": "Ошибок нет",
+    "spellIssues_one": "{{count}} проблема",
+    "spellIssues_other": "{{count}} проблем",
+    "spellMarkerMessage": "Возможная орфографическая ошибка: \"{{word}}\"",
+    "spellMarkerSuggestions": "Варианты: {{suggestions}}",
+    "spellMarkerNoSuggestions": "Нет вариантов",
+    "connected": "Подключено",
+    "connecting": "Подключение…",
+    "disconnected": "Отключено",
+    "ln": "Стр",
+    "col": "Кол",
+    "plainText": "Простой текст",
+    "dbPrefix": "DataTex БД:",
+    "dbTooltip": "База данных DataTex",
+    "dbPath": "База данных: {{path}}",
+    "dbError": "Последняя ошибка: {{message}}",
+    "openDatabase": "Открыть панель базы данных",
+    "saving": "Сохранение…",
+    "saved": "Сохранено",
+    "saveError": "Ошибка сохранения",
+    "unsavedChanges": "Несохранённые изменения",
+    "compiling": "Компиляция…",
+    "compileError": "Ошибка компиляции",
+    "errorCount_one": "{{count}} ошибка",
+    "errorCount_other": "{{count}} ошибок",
+    "warningCount_one": "{{count}} предупреждение",
+    "warningCount_other": "{{count}} предупреждений",
+    "openLog": "Открыть журнал компиляции",
+    "goToLine": "Перейти к строке",
+    "moreActions": "Другие действия строки состояния",
+    "gitBranch": "Ветка Git: {{branch}}",
+    "gitDirty": "Незакоммиченные изменения",
+    "gitClean": "Рабочее дерево чистое",
+    "openGit": "Открыть панель Git",
+    "indexing": "Индексация {{current}}/{{total}}",
+    "indexingStarting": "Индексация…",
+    "indexingTitle": "Построение индекса знаний ИИ",
+    "activeTool": "Активный инструмент Stoicheia",
+    "objects_one": "{{count}} объект",
+    "objects_other": "{{count}} объектов",
+    "latexPreview": "Предпросмотр LaTeX",
+    "instantPreview": "Мгновенный предпросмотр",
+    "snapOn": "Привязка вкл",
+    "snapOff": "Привязка выкл",
+    "performance": {
+      "parseRoundTrip": "Полный цикл разбора",
+      "rustParse": "Разбор Rust",
+      "rustGeometry": "Геометрия Rust",
+      "rustViewport": "Viewport Rust",
+      "tsViewport": "Viewport TS",
+      "renderer": "Рендерер",
+      "compileRoundTrip": "Полный цикл компиляции",
+      "reportReady": "Завершить и скопировать отчёт о производительности",
+      "reportMissing": "Отсутствует: {{metrics}}",
+      "reportCopied": "Отчёт о производительности скопирован",
+      "reportFailed": "Не удалось скопировать отчёт о производительности",
+      "reportAction": "Завершить и скопировать отчёт о производительности Stoicheia"
     }
   },
   "menu": {
@@ -738,6 +808,12 @@
   },
   "database": {
     "title": "Базы Данных",
+    "favorites": {
+      "column": "Избранное",
+      "add": "Добавить в избранное: {{title}}",
+      "remove": "Убрать из избранного: {{title}}",
+      "filter": "Показать только избранное"
+    },
     "table": {
       "collectionsCount": "{{count}} баз данных",
       "filesCount": "{{shown}} / {{total}} файлов",
@@ -973,6 +1049,10 @@
       "addToDocument": "Добавить в документ",
       "target": "Добавить в: {{title}}",
       "noTarget": "Откройте документ .tex, чтобы добавить файлы.",
+      "insertionReport": "Ничего не вставлено",
+      "failedFiles": "Файлов с ошибками: {{n}}. Они останутся в корзине.",
+      "insertReady": "Вставить только готовые файлы ({{n}})",
+      "reviewReady": "Проверить только готовые файлы ({{n}}) в Package Studio",
       "preview": "Предпросмотр",
       "newDoc": {
         "menu": "Новый документ из выбранного…",
@@ -989,6 +1069,13 @@
         "failed": "Не удалось создать"
       },
       "tab": "Корзина ({{count}})",
+      "quick": "Быстрый просмотр",
+      "cards": "Карточки",
+      "reading": "Чтение",
+      "hidden": "Скрыто: {{count}}",
+      "organize": "Упорядочить",
+      "undo": "Отменить",
+      "storageError": "Не удалось прочитать или сохранить выборку.",
       "order": "Порядок вставки",
       "empty": "Корзина пуста.",
       "code": "Код",
@@ -1015,7 +1102,15 @@
         "count": "{{count}} файлов",
         "load": "Загрузить",
         "delete": "Удалить"
-      }
+      },
+      "column": "Корзина",
+      "allToggle": "Все",
+      "buttonAdd": "Корзина",
+      "inBasket": "В корзине",
+      "addAtOrder": "Добавить как #{{order}}",
+      "addRow": "Добавить в корзину: {{title}}",
+      "removeRow": "Удалить из корзины: {{title}} (позиция #{{order}})",
+      "onlyTex": "Только .tex"
     },
     "dialogs": {
       "texDocument": "Документ TeX",
@@ -1119,6 +1214,14 @@
       "mode": "Режим фильтра",
       "add": "Добавить",
       "clear": "Очистить",
+      "addFilter": "Добавить фильтр",
+      "searchTags": "Поиск тегов",
+      "noMatches": "Теги не найдены",
+      "rule": "Правило",
+      "mustHave": "Должен содержать",
+      "atLeastOne": "Хотя бы один",
+      "mustNotHave": "Не должен содержать",
+      "remove": "Удалить",
       "hiddenByTable_one": "{{count}} ресурс с тегом скрыт фильтром файлов/типов таблицы",
       "hiddenByTable_other": "{{count}} ресурсов с тегом скрыто фильтром файлов/типов таблицы",
       "showAllTypes": "Показать все типы"

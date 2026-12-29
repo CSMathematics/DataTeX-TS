@@ -1,7 +1,6 @@
 import React from "react";
-import { Badge, Tooltip, UnstyledButton } from "@mantine/core";
-import { tagTextColor, tagBackgroundColor, tagBorderColor } from "../../utils/tagColor";
-import { useColorScheme } from "@mantine/hooks";
+import { Badge, Tooltip, UnstyledButton, useComputedColorScheme, useMantineTheme } from "@mantine/core";
+import { tagTextColor, tagBackgroundColor, tagBorderColor, hexToRgb, relativeLuminance } from "../../utils/tagColor";
 
 interface TagChipProps {
   name: string;
@@ -19,10 +18,16 @@ export const TagChip: React.FC<TagChipProps> = ({
   onRemove,
 }) => {
   const hex = color || "#868e96";
-  const colorScheme = useColorScheme();
+  const colorScheme = useComputedColorScheme("dark");
+  const theme = useMantineTheme();
   const isDark = colorScheme === "dark";
+  const appBg = theme.other?.appBg;
+  const appBgRgb = typeof appBg === "string" ? hexToRgb(appBg) : null;
+  const backgroundLuminance = appBgRgb
+    ? relativeLuminance(appBgRgb.r, appBgRgb.g, appBgRgb.b)
+    : undefined;
 
-  const textColor = tagTextColor(hex, isDark);
+  const textColor = tagTextColor(hex, isDark, backgroundLuminance);
   const bgColor = tagBackgroundColor(hex);
   const borderColor = tagBorderColor(hex);
 

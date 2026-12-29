@@ -3165,7 +3165,7 @@ export const PackageStudioWorkspace: React.FC<
         }}
       >
         <Group gap="sm" wrap="nowrap" style={{ minWidth: 0 }}>
-          <ThemeIcon size={32} radius="md" variant="light" color="blue">
+          <ThemeIcon size={32} radius="md" variant="light" color="var(--app-accent-color)">
             <FontAwesomeIcon icon={faBoxOpen} />
           </ThemeIcon>
           <Box style={{ minWidth: 0 }}>
@@ -3207,7 +3207,7 @@ export const PackageStudioWorkspace: React.FC<
           <Button
             size="xs"
             variant="light"
-            color="gray"
+            color="var(--app-text-muted)"
             leftSection={<FontAwesomeIcon icon={faArrowLeft} />}
             onClick={
               activeBuilder?.id === "graphics-studio"
@@ -3310,7 +3310,7 @@ export const PackageStudioWorkspace: React.FC<
                       <Button
                         size="compact-xs"
                         variant="subtle"
-                        color="gray"
+                        color="var(--app-text-muted)"
                         onClick={() => setConfirmGraphicsTargetChange(true)}
                       >
                         Change target
@@ -3425,7 +3425,7 @@ export const PackageStudioWorkspace: React.FC<
                       </Button>
                       <Button
                         size="compact-xs"
-                        color="red"
+                        color="var(--app-danger)"
                         variant="light"
                         onClick={handleConfirmGraphicsTargetChange}
                       >
@@ -3466,10 +3466,10 @@ export const PackageStudioWorkspace: React.FC<
             ) : staleDraft ? (
               <Box p="xl" style={{ overflow: "auto" }}>
                 <Stack maw={820} mx="auto">
-                  <Alert color="yellow">{t("packageStudio.live.draftConflict", {
+                  <Alert color="var(--app-warning)">{t("packageStudio.live.draftConflict", {
                     defaultValue: "The document changed. The previous draft is kept in this tab. Restore the original document to resume it with its undo history.",
                   })}</Alert>
-                  {graphicsTargetError && <Alert color="red">{graphicsTargetError}</Alert>}
+                  {graphicsTargetError && <Alert color="var(--app-danger)">{graphicsTargetError}</Alert>}
                   <Textarea readOnly minRows={8} autosize maxRows={18} label="LaTeX"
                     value={staleDraft.draft.canvas?.source ?? (staleDraft.mode.kind === "newDrawing"
                       ? staleDraft.mode.template.source : staleDraft.baseline)} />
@@ -3492,7 +3492,7 @@ export const PackageStudioWorkspace: React.FC<
                     <Button variant="default" onClick={handleGraphicsBack}>
                       {t("packageStudio.live.backToEditor", { defaultValue: "Back to editor" })}
                     </Button>
-                    <Button color="red" variant={confirmGraphicsTargetChange ? "light" : "subtle"}
+                    <Button color="var(--app-danger)" variant={confirmGraphicsTargetChange ? "light" : "subtle"}
                       disabled={graphicsTargetLoading} onClick={() => confirmGraphicsTargetChange
                         ? handleConfirmGraphicsTargetChange() : setConfirmGraphicsTargetChange(true)}>
                       {confirmGraphicsTargetChange
@@ -3525,7 +3525,7 @@ export const PackageStudioWorkspace: React.FC<
 
                   {graphicsTargetError && (
                     <Alert
-                      color="red"
+                      color="var(--app-danger)"
                       variant="light"
                       icon={
                         <FontAwesomeIcon icon={faExclamationTriangle} />
@@ -3551,7 +3551,7 @@ export const PackageStudioWorkspace: React.FC<
                               into {activeFilePath}.
                             </Text>
                           </Box>
-                          <Badge color="blue" variant="light">
+                          <Badge color="var(--app-accent-color)" variant="light">
                             Scratch canvas
                           </Badge>
                         </Group>
@@ -3655,7 +3655,7 @@ export const PackageStudioWorkspace: React.FC<
                       </Group>
                     </Paper>
                   ) : !activeFilePath || activeFileContent === undefined ? (
-                    <Alert color="yellow" variant="light">
+                    <Alert color="var(--app-warning)" variant="light">
                       Open a LaTeX editor tab before starting Graphics Studio.
                     </Alert>
                   ) : graphicsDiscovery?.targets.length ? (
@@ -3699,7 +3699,7 @@ export const PackageStudioWorkspace: React.FC<
                                 <Text fw={600} size="sm">
                                   {target.label}
                                 </Text>
-                                <Badge variant="outline" color="gray">
+                                <Badge variant="outline" color="var(--app-text-muted)">
                                   #{target.ordinal + 1}
                                 </Badge>
                               </Group>
@@ -3833,7 +3833,7 @@ export const PackageStudioWorkspace: React.FC<
                 </Group>
               ) : (
                 <Alert
-                  color="red"
+                  color="var(--app-danger)"
                   variant="light"
                   py={6}
                   icon={<FontAwesomeIcon icon={faExclamationTriangle} />}
@@ -4018,7 +4018,7 @@ export const PackageStudioWorkspace: React.FC<
                 </ActiveBuilderSubscriptionContext.Provider>
                 </StudioContext.Provider>
                 {!NATIVE_BUILDER_IDS.has(activeBuilder.id) && (
-                  <Alert variant="light" color="blue">
+                  <Alert variant="light" color="var(--app-accent-color)">
                     {t("packageStudio.nextStepNote", {
                       defaultValue:
                         "Next, attach native forms to these builders and reuse the generated Rust output for insertion.",
@@ -4136,10 +4136,10 @@ const BuilderActivationBar: React.FC<BuilderActivationBarProps> = React.memo(({
       radius="md"
       style={{
         borderColor: enabled
-          ? "var(--mantine-color-teal-7)"
+          ? "var(--app-success)"
           : "var(--app-border-color)",
         background: enabled
-          ? "color-mix(in srgb, var(--mantine-color-teal-9), transparent 88%)"
+          ? "color-mix(in srgb, var(--app-success), transparent 88%)"
           : undefined,
       }}
     >
@@ -4149,7 +4149,7 @@ const BuilderActivationBar: React.FC<BuilderActivationBarProps> = React.memo(({
             size="md"
             checked={enabled}
             disabled={!canApply}
-            color="teal"
+            color="var(--app-success)"
             onChange={(event) => {
               const checked = inputChecked(event);
               apply(checked);
@@ -4407,18 +4407,18 @@ function BuilderPresetPanelBase<TRequest extends object>({
                 <Badge size="xs" variant="light" color="violet">
                   {presets.length}
                 </Badge>
-                <Badge size="xs" variant="outline" color="gray">
+                <Badge size="xs" variant="outline" color="var(--app-text-muted)">
                   App
                 </Badge>
               </Group>
               <Group gap={5} mt={3}>
                 {normalizedRequiredPackages.slice(0, 4).map((packageId) => (
-                  <Badge key={packageId} size="xs" variant="dot" color="blue">
+                  <Badge key={packageId} size="xs" variant="dot" color="var(--app-accent-color)">
                     {packageId}
                   </Badge>
                 ))}
                 {normalizedRequiredPackages.length > 4 && (
-                  <Badge size="xs" variant="light" color="gray">
+                  <Badge size="xs" variant="light" color="var(--app-text-muted)">
                     +{normalizedRequiredPackages.length - 4}
                   </Badge>
                 )}
@@ -4479,7 +4479,7 @@ function BuilderPresetPanelBase<TRequest extends object>({
           <Button
             size="xs"
             variant="light"
-            color="blue"
+            color="var(--app-accent-color)"
             leftSection={<FontAwesomeIcon icon={faCheck} />}
             disabled={!selectedPreset}
             onClick={loadSelectedPreset}
@@ -4491,7 +4491,7 @@ function BuilderPresetPanelBase<TRequest extends object>({
           <Button
             size="xs"
             variant={deleteArmedId === selectedPreset?.id ? "filled" : "subtle"}
-            color="red"
+            color="var(--app-danger)"
             leftSection={<FontAwesomeIcon icon={faTrash} />}
             disabled={!selectedPreset}
             loading={deleting}
@@ -4673,7 +4673,7 @@ const GeometryBuilderPanelBase: React.FC<{
             <Button
               size="xs"
               variant="subtle"
-              color="gray"
+              color="var(--app-text-muted)"
               onClick={() => setRequest(DEFAULT_GEOMETRY_REQUEST)}
             >
               {t("packageStudio.reset", { defaultValue: "Reset" })}
@@ -4682,7 +4682,7 @@ const GeometryBuilderPanelBase: React.FC<{
         </Group>
 
         {error && (
-          <Alert color="red" variant="light">
+          <Alert color="var(--app-danger)" variant="light">
             {error}
           </Alert>
         )}
@@ -4846,7 +4846,7 @@ const GeometryBuilderPanelBase: React.FC<{
                       }}
                     />
                     {request.sidedness === "twoside" && (
-                      <Alert variant="light" color="blue">
+                      <Alert variant="light" color="var(--app-accent-color)">
                         <Text size="xs">
                           {t("packageStudio.geometry.twosideHint", {
                             defaultValue:
@@ -5046,7 +5046,7 @@ const GeometryBuilderPanelBase: React.FC<{
                           key={requirement.packageId}
                           size="xs"
                           variant="outline"
-                          color="gray"
+                          color="var(--app-text-muted)"
                         >
                           {requirement.packageId} ·{" "}
                           {requirement.options.length} options
@@ -5095,7 +5095,7 @@ const GeometryPagePreview: React.FC<{ request: GeometryBuilderRequest }> = React
           <Text size="sm" fw={600}>
             Live layout sketch
           </Text>
-          <Badge size="xs" variant="light" color="gray">
+          <Badge size="xs" variant="light" color="var(--app-text-muted)">
             instant
           </Badge>
         </Group>
@@ -5105,7 +5105,7 @@ const GeometryPagePreview: React.FC<{ request: GeometryBuilderRequest }> = React
             display: "flex",
             justifyContent: "center",
             alignItems: "center",
-            background: "var(--mantine-color-dark-7)",
+            background: "var(--app-panel-bg)",
             borderRadius: 8,
             overflow: "hidden",
           }}
@@ -5125,9 +5125,9 @@ const GeometryPagePreview: React.FC<{ request: GeometryBuilderRequest }> = React
             <Box
               style={{
                 height: "100%",
-                border: "1px dashed var(--mantine-color-blue-5)",
+                border: "1px dashed var(--app-accent-color)",
                 background:
-                  "linear-gradient(180deg, rgba(34,139,230,0.12), rgba(34,139,230,0.04))",
+                  "linear-gradient(180deg, color-mix(in srgb, var(--app-accent-color) 12%, transparent), color-mix(in srgb, var(--app-accent-color) 4%, transparent))",
                 display: "grid",
                 gridTemplateColumns:
                   request.columns === "two" ? "1fr 1fr" : "1fr",
@@ -5138,14 +5138,14 @@ const GeometryPagePreview: React.FC<{ request: GeometryBuilderRequest }> = React
               <Box
                 style={{
                   borderRadius: 3,
-                  background: "rgba(34, 139, 230, 0.25)",
+                  background: "color-mix(in srgb, var(--app-accent-color) 25%, transparent)",
                 }}
               />
               {request.columns === "two" && (
                 <Box
                   style={{
                     borderRadius: 3,
-                    background: "rgba(34, 139, 230, 0.25)",
+                    background: "color-mix(in srgb, var(--app-accent-color) 25%, transparent)",
                   }}
                 />
               )}
@@ -5283,7 +5283,7 @@ const GraphicxBuilderPanelBase: React.FC<{
         <Group justify="space-between" align="flex-start" gap="md">
           <Box>
             <Group gap="xs">
-              <ThemeIcon size="sm" radius="sm" variant="light" color="orange">
+              <ThemeIcon size="sm" radius="sm" variant="light" color="var(--app-warning)">
                 <FontAwesomeIcon icon={faImage} />
               </ThemeIcon>
               <Text fw={600}>
@@ -5304,7 +5304,7 @@ const GraphicxBuilderPanelBase: React.FC<{
             <Button
               size="xs"
               variant="subtle"
-              color="gray"
+              color="var(--app-text-muted)"
               onClick={() => setRequest(DEFAULT_GRAPHICX_REQUEST)}
             >
               {t("packageStudio.reset", { defaultValue: "Reset" })}
@@ -5312,7 +5312,7 @@ const GraphicxBuilderPanelBase: React.FC<{
             <Button
               size="xs"
               variant="light"
-              color="orange"
+              color="var(--app-warning)"
               disabled={!activeFileContent}
               onClick={() => void importFromDocument()}
             >
@@ -5324,7 +5324,7 @@ const GraphicxBuilderPanelBase: React.FC<{
         </Group>
 
         {error && (
-          <Alert color="red" variant="light">
+          <Alert color="var(--app-danger)" variant="light">
             {error}
           </Alert>
         )}
@@ -5367,7 +5367,7 @@ const GraphicxBuilderPanelBase: React.FC<{
                     <Button
                       size="xs"
                       variant="light"
-                      color="orange"
+                      color="var(--app-warning)"
                       leftSection={<FontAwesomeIcon icon={faFolderOpen} />}
                       onClick={handleBrowseImage}
                     >
@@ -5387,7 +5387,7 @@ const GraphicxBuilderPanelBase: React.FC<{
                         defaultValue: "Dimensions and transform",
                       })}
                     </Text>
-                    <Badge size="xs" variant="light" color="orange">
+                    <Badge size="xs" variant="light" color="var(--app-warning)">
                       \\includegraphics
                     </Badge>
                   </Group>
@@ -5557,7 +5557,7 @@ const GraphicxBuilderPanelBase: React.FC<{
                         defaultValue: "Generated body snippet",
                       })}
                     </Text>
-                    <Badge size="xs" variant="light" color="orange">
+                    <Badge size="xs" variant="light" color="var(--app-warning)">
                       Rust
                     </Badge>
                   </Group>
@@ -5586,7 +5586,7 @@ const GraphicxBuilderPanelBase: React.FC<{
                           key={requirement.packageId}
                           size="xs"
                           variant="outline"
-                          color="gray"
+                          color="var(--app-text-muted)"
                         >
                           {requirement.packageId}
                         </Badge>
@@ -5658,12 +5658,12 @@ const TableGridCell: React.FC<{
         height: rowSpan > 1 ? "100%" : undefined,
         minHeight: rowSpan > 1 ? 36 * rowSpan : undefined,
         borderColor: isActive
-          ? "var(--mantine-color-cyan-5)"
+          ? "var(--app-accent-color)"
           : isSelected
-            ? "var(--mantine-color-cyan-7)"
+            ? "var(--app-accent-color)"
             : undefined,
         backgroundColor: isSelected
-          ? "color-mix(in srgb, var(--mantine-color-cyan-9), transparent 82%)"
+          ? "color-mix(in srgb, var(--app-accent-color), transparent 82%)"
           : backgroundColor || undefined,
         color: textColor || undefined,
         fontWeight: bold || rowIndex === 0 ? 700 : 400,
@@ -6430,7 +6430,7 @@ const TableBuilderPanelBase: React.FC<{
           <Button
             size="xs"
             variant="subtle"
-            color="gray"
+            color="var(--app-text-muted)"
             onClick={() => setRequest(DEFAULT_TABLE_REQUEST)}
           >
             {t("packageStudio.reset", { defaultValue: "Reset" })}
@@ -6438,7 +6438,7 @@ const TableBuilderPanelBase: React.FC<{
         </Group>
 
         {error && (
-          <Alert color="red" variant="light">
+          <Alert color="var(--app-danger)" variant="light">
             {error}
           </Alert>
         )}
@@ -6554,7 +6554,7 @@ const TableBuilderPanelBase: React.FC<{
                         <ActionIcon
                           size="sm"
                           variant="light"
-                          color="red"
+                          color="var(--app-danger)"
                           disabled={request.rows <= 1}
                           onClick={removeActiveTableRow}
                           aria-label="Remove active row"
@@ -6564,7 +6564,7 @@ const TableBuilderPanelBase: React.FC<{
                         <ActionIcon
                           size="sm"
                           variant="light"
-                          color="red"
+                          color="var(--app-danger)"
                           disabled={request.columns <= 1}
                           onClick={removeActiveTableColumn}
                           aria-label="Remove active column"
@@ -6841,7 +6841,7 @@ const TableBuilderPanelBase: React.FC<{
                         <ActionIcon
                           size="sm"
                           variant="subtle"
-                          color="gray"
+                          color="var(--app-text-muted)"
                           onClick={clearSelectedTableStyles}
                           aria-label="Clear selected table cell styles"
                         >
@@ -6861,7 +6861,7 @@ const TableBuilderPanelBase: React.FC<{
                         <Button
                           size="xs"
                           variant="subtle"
-                          color="gray"
+                          color="var(--app-text-muted)"
                           disabled={
                             activeCellSpan.rowSpan <= 1 &&
                             activeCellSpan.colSpan <= 1
@@ -6997,7 +6997,7 @@ const TableBuilderPanelBase: React.FC<{
                           key={requirement.packageId}
                           size="xs"
                           variant="outline"
-                          color="gray"
+                          color="var(--app-text-muted)"
                         >
                           {requirement.packageId}
                         </Badge>
@@ -7108,7 +7108,7 @@ const MathImportRow = React.memo(({
       <Group justify="space-between" gap={6} wrap="nowrap">
         <Box style={{ minWidth: 0, flex: 1 }}>
           <Group gap={6} wrap="nowrap">
-            <Badge size="xs" variant="dot" color="teal">
+            <Badge size="xs" variant="dot" color="var(--app-success)">
               {snippet.kind}
             </Badge>
             <Text size="xs" fw={600} truncate>
@@ -7121,7 +7121,7 @@ const MathImportRow = React.memo(({
             </Text>
           )}
         </Box>
-        <Badge size="xs" variant="outline" color="gray">
+        <Badge size="xs" variant="outline" color="var(--app-text-muted)">
           L{snippet.line}
         </Badge>
       </Group>
@@ -7443,7 +7443,7 @@ const MathBuilderPanelBase: React.FC<{
         <Group justify="space-between" align="flex-start" gap="md">
           <Box>
             <Group gap="xs">
-              <ThemeIcon size="sm" radius="sm" variant="light" color="teal">
+              <ThemeIcon size="sm" radius="sm" variant="light" color="var(--app-success)">
                 <FontAwesomeIcon icon={faSquareRootAlt} />
               </ThemeIcon>
               <Text fw={600}>AMS Math Tools</Text>
@@ -7456,7 +7456,7 @@ const MathBuilderPanelBase: React.FC<{
           <Button
             size="xs"
             variant="subtle"
-            color="gray"
+            color="var(--app-text-muted)"
             onClick={() => {
               setSelectedMathImportId(null);
               setRequest(DEFAULT_MATH_REQUEST);
@@ -7469,18 +7469,18 @@ const MathBuilderPanelBase: React.FC<{
         <Paper withBorder p="xs" radius="md">
           <Group gap="xs" justify="space-between" wrap="wrap">
             <Group gap="xs" wrap="wrap">
-              <Badge size="sm" variant="light" color="teal">
+              <Badge size="sm" variant="light" color="var(--app-success)">
                 {activeMode?.label || request.mode}
               </Badge>
-              <Badge size="sm" variant="outline" color="gray">
+              <Badge size="sm" variant="outline" color="var(--app-text-muted)">
                 {activeRequirementSummary}
               </Badge>
               {selectedMathImport ? (
-                <Badge size="sm" variant="light" color="blue">
+                <Badge size="sm" variant="light" color="var(--app-accent-color)">
                   Imported · L{selectedMathImport.line}
                 </Badge>
               ) : (
-                <Badge size="sm" variant="light" color="gray">
+                <Badge size="sm" variant="light" color="var(--app-text-muted)">
                   Draft
                 </Badge>
               )}
@@ -7494,7 +7494,7 @@ const MathBuilderPanelBase: React.FC<{
         </Paper>
 
         {error && (
-          <Alert color="red" variant="light">
+          <Alert color="var(--app-danger)" variant="light">
             {error}
           </Alert>
         )}
@@ -7539,7 +7539,7 @@ const MathBuilderPanelBase: React.FC<{
                         apply to that snippet.
                       </Text>
                     </Box>
-                    <Badge size="xs" variant="dot" color="teal">
+                    <Badge size="xs" variant="dot" color="var(--app-success)">
                       {request.mode}
                     </Badge>
                   </Group>
@@ -7964,7 +7964,7 @@ const MathBuilderPanelBase: React.FC<{
                           }
                         />
                       )}
-                      <Alert color="teal" variant="light">
+                      <Alert color="var(--app-success)" variant="light">
                         <Text size="xs">
                           Equation references use amsmath for \eqref; tag forms
                           and mathtools references use mathtools. Use the switch
@@ -7995,7 +7995,7 @@ const MathBuilderPanelBase: React.FC<{
                           }))
                         }
                       />
-                      <Alert color="blue" variant="light">
+                      <Alert color="var(--app-accent-color)" variant="light">
                         <Text size="xs">
                           Delimited math preserves inline and display delimiters
                           such as \\( ... \\), \\[ ... \\], $ ... $, and $$
@@ -8018,7 +8018,7 @@ const MathBuilderPanelBase: React.FC<{
                       <Text size="sm" fw={600}>
                         Detected math snippets
                       </Text>
-                      <Badge size="xs" variant="light" color="blue">
+                      <Badge size="xs" variant="light" color="var(--app-accent-color)">
                         {mathImports.length}
                       </Badge>
                     </Group>
@@ -8042,7 +8042,7 @@ const MathBuilderPanelBase: React.FC<{
                       <Text size="sm" fw={600}>
                         Detected math snippets
                       </Text>
-                      <Badge size="xs" variant="light" color="gray">
+                      <Badge size="xs" variant="light" color="var(--app-text-muted)">
                         0
                       </Badge>
                     </Group>
@@ -8069,7 +8069,7 @@ const MathBuilderPanelBase: React.FC<{
                         Review the LaTeX to insert or use as a replacement.
                       </Text>
                     </Box>
-                    <Badge size="xs" variant="light" color="teal">
+                    <Badge size="xs" variant="light" color="var(--app-success)">
                       {request.mode}
                     </Badge>
                   </Group>
@@ -8099,13 +8099,13 @@ const MathBuilderPanelBase: React.FC<{
                             key={requirement.packageId}
                             size="xs"
                             variant="outline"
-                            color="gray"
+                            color="var(--app-text-muted)"
                           >
                             {requirement.packageId}
                           </Badge>
                         ))
                       ) : (
-                        <Badge size="xs" variant="outline" color="gray">
+                        <Badge size="xs" variant="outline" color="var(--app-text-muted)">
                           no package
                         </Badge>
                       )}
@@ -8115,7 +8115,7 @@ const MathBuilderPanelBase: React.FC<{
                         <Button
                           size="xs"
                           variant="light"
-                          color="teal"
+                          color="var(--app-success)"
                           leftSection={<FontAwesomeIcon icon={faFileImport} />}
                           disabled={!canReplaceImportedSnippet}
                           onClick={reviewImportedSnippetReplacement}
@@ -8186,7 +8186,7 @@ const MathLatexPreview: React.FC<{
           </Text>
           <Group gap={6}>
             {preview.note && (
-              <Badge size="xs" variant="light" color="yellow">
+              <Badge size="xs" variant="light" color="var(--app-warning)">
                 {preview.note}
               </Badge>
             )}
@@ -8205,7 +8205,7 @@ const MathLatexPreview: React.FC<{
               minHeight: 96,
               maxHeight: 220,
               overflow: "auto",
-              border: "1px solid var(--mantine-color-dark-4)",
+              border: "1px solid var(--app-border)",
               borderRadius: 8,
               padding: "16px 12px",
               background: "var(--app-panel-bg)",
@@ -8213,14 +8213,14 @@ const MathLatexPreview: React.FC<{
           >
             <Box
               style={{
-                color: "var(--mantine-color-gray-1)",
+                color: "var(--app-text)",
                 fontSize: 18,
               }}
               dangerouslySetInnerHTML={{ __html: preview.html }}
             />
           </Box>
         ) : (
-          <Alert color="yellow" variant="light">
+          <Alert color="var(--app-warning)" variant="light">
             <Text size="xs" fw={600}>
               Preview unavailable
             </Text>
@@ -8612,7 +8612,7 @@ const SiunitxBuilderPanelBase: React.FC<{
         <Group justify="space-between" align="flex-start" gap="md">
           <Box>
             <Group gap="xs">
-              <ThemeIcon size="sm" radius="sm" variant="light" color="teal">
+              <ThemeIcon size="sm" radius="sm" variant="light" color="var(--app-success)">
                 <FontAwesomeIcon icon={faSquareRootAlt} />
               </ThemeIcon>
               <Text fw={600}>
@@ -8632,7 +8632,7 @@ const SiunitxBuilderPanelBase: React.FC<{
           <Button
             size="xs"
             variant="subtle"
-            color="gray"
+            color="var(--app-text-muted)"
             onClick={() => setRequest(DEFAULT_SIUNITX_REQUEST)}
           >
             New siunitx snippet
@@ -8642,13 +8642,13 @@ const SiunitxBuilderPanelBase: React.FC<{
         <Paper withBorder p="xs" radius="md">
           <Group gap="xs" justify="space-between" wrap="wrap">
             <Group gap="xs" wrap="wrap">
-              <Badge size="sm" variant="light" color="teal">
+              <Badge size="sm" variant="light" color="var(--app-success)">
                 {request.snippetMode}
               </Badge>
-              <Badge size="sm" variant="outline" color="gray">
+              <Badge size="sm" variant="outline" color="var(--app-text-muted)">
                 {siunitxTarget}
               </Badge>
-              <Badge size="sm" variant="light" color="blue">
+              <Badge size="sm" variant="light" color="var(--app-accent-color)">
                 siunitx
               </Badge>
               <Badge
@@ -8670,7 +8670,7 @@ const SiunitxBuilderPanelBase: React.FC<{
         </Paper>
 
         {error && (
-          <Alert color="red" variant="light">
+          <Alert color="var(--app-danger)" variant="light">
             {error}
           </Alert>
         )}
@@ -8715,7 +8715,7 @@ const SiunitxBuilderPanelBase: React.FC<{
                         range, or setup fields that apply.
                       </Text>
                     </Box>
-                    <Badge size="xs" variant="dot" color="teal">
+                    <Badge size="xs" variant="dot" color="var(--app-success)">
                       {siunitxTarget}
                     </Badge>
                   </Group>
@@ -8950,7 +8950,7 @@ const SiunitxBuilderPanelBase: React.FC<{
                         <ActionIcon
                           size="sm"
                           variant="subtle"
-                          color="red"
+                          color="var(--app-danger)"
                           disabled={request.units.length <= 1}
                           onClick={() => removeUnit(index)}
                           aria-label="Remove siunitx unit component"
@@ -8977,7 +8977,7 @@ const SiunitxBuilderPanelBase: React.FC<{
                     <Text size="sm" fw={600}>
                       Generated siunitx code
                     </Text>
-                    <Badge size="xs" variant="light" color="teal">
+                    <Badge size="xs" variant="light" color="var(--app-success)">
                       {isSetup ? "preamble" : "body"}
                     </Badge>
                   </Group>
@@ -9004,7 +9004,7 @@ const SiunitxBuilderPanelBase: React.FC<{
                           key={requirement.packageId}
                           size="xs"
                           variant="outline"
-                          color="gray"
+                          color="var(--app-text-muted)"
                         >
                           {requirement.packageId}
                         </Badge>
@@ -9081,11 +9081,11 @@ const SiunitxLivePreview: React.FC<{
           <Text size="sm" fw={600}>
             Live siunitx preview
           </Text>
-          <Badge size="xs" variant="light" color="teal">
+          <Badge size="xs" variant="light" color="var(--app-success)">
             {request.snippetMode}
           </Badge>
         </Group>
-        <Paper p="sm" radius="sm" bg="var(--mantine-color-dark-6)">
+        <Paper p="sm" radius="sm" bg="var(--app-surface)">
           <Stack gap={4}>
             <Text size="xs" c="dimmed" fw={500}>
               {previewTitle}
@@ -9102,7 +9102,7 @@ const SiunitxLivePreview: React.FC<{
         </Paper>
         <Group gap={6}>
           {activeNumberOptions.map((option) => (
-            <Badge key={option} size="xs" variant="light" color="blue">
+            <Badge key={option} size="xs" variant="light" color="var(--app-accent-color)">
               {option}
             </Badge>
           ))}
@@ -9117,12 +9117,12 @@ const SiunitxLivePreview: React.FC<{
             </>
           )}
           {output?.warnings.length ? (
-            <Badge size="xs" variant="light" color="orange">
+            <Badge size="xs" variant="light" color="var(--app-warning)">
               {output.warnings.length} warning
               {output.warnings.length === 1 ? "" : "s"}
             </Badge>
           ) : (
-            <Badge size="xs" variant="light" color="green">
+            <Badge size="xs" variant="light" color="var(--app-success)">
               no warnings
             </Badge>
           )}
@@ -9269,7 +9269,7 @@ const TablePreview: React.FC<{
             gridTemplateColumns: `repeat(${request.columns}, minmax(70px, 1fr))`,
             borderTop:
               request.hlines || request.mode === "booktabs"
-                ? "2px solid var(--mantine-color-cyan-5)"
+                ? "2px solid var(--app-accent-color)"
                 : "1px solid var(--app-border-color)",
             minWidth: request.columns * 76,
           }}
@@ -9307,7 +9307,7 @@ const GraphicxPreview: React.FC<{ request: GraphicxBuilderRequest }> = React.mem
         <Text size="sm" fw={600}>
           Figure sketch
         </Text>
-        <Badge size="xs" variant="light" color="orange">
+        <Badge size="xs" variant="light" color="var(--app-warning)">
           {request.useFigure ? "figure" : "includegraphics"}
         </Badge>
       </Group>
@@ -9315,7 +9315,7 @@ const GraphicxPreview: React.FC<{ request: GraphicxBuilderRequest }> = React.mem
         style={{
           height: 240,
           borderRadius: 8,
-          background: "var(--mantine-color-dark-7)",
+          background: "var(--app-panel-bg)",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
@@ -9327,8 +9327,8 @@ const GraphicxPreview: React.FC<{ request: GraphicxBuilderRequest }> = React.mem
             width: request.width ? 190 : 150,
             height: request.height ? 130 : 115,
             borderRadius: 8,
-            border: "1px dashed var(--mantine-color-orange-4)",
-            background: "var(--mantine-color-dark-6)",
+            border: "1px dashed var(--app-warning)",
+            background: "var(--app-surface)",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
@@ -9549,7 +9549,7 @@ const CodeHighlightingBuilderPanelBase: React.FC<{
             <Button
               size="xs"
               variant="subtle"
-              color="gray"
+              color="var(--app-text-muted)"
               onClick={() => setRequest(DEFAULT_CODE_HIGHLIGHTING_REQUEST)}
             >
               {t("packageStudio.reset", { defaultValue: "Reset" })}
@@ -9558,7 +9558,7 @@ const CodeHighlightingBuilderPanelBase: React.FC<{
         </Group>
 
         {error && (
-          <Alert color="red" variant="light">
+          <Alert color="var(--app-danger)" variant="light">
             {error}
           </Alert>
         )}
@@ -9785,7 +9785,7 @@ const CodeHighlightingBuilderPanelBase: React.FC<{
                   <Stack gap="sm">
                     <Alert
                       variant="light"
-                      color="orange"
+                      color="var(--app-warning)"
                       icon={<FontAwesomeIcon icon={faExclamationTriangle} />}
                     >
                       {t("packageStudio.codeHighlighting.mintedRequirement", {
@@ -9842,7 +9842,7 @@ const CodeHighlightingBuilderPanelBase: React.FC<{
                       </Group>
                     </Group>
                     {snippetError && (
-                      <Alert color="red" variant="light">
+                      <Alert color="var(--app-danger)" variant="light">
                         {snippetError}
                       </Alert>
                     )}
@@ -9922,7 +9922,7 @@ const CodeHighlightingBuilderPanelBase: React.FC<{
                     </Text>
                     <Group gap={6}>
                       {output?.buildProfile.shellEscapeRequired && (
-                        <Badge size="xs" color="orange" variant="light">
+                        <Badge size="xs" color="var(--app-warning)" variant="light">
                           shell-escape
                         </Badge>
                       )}
@@ -9955,7 +9955,7 @@ const CodeHighlightingBuilderPanelBase: React.FC<{
                           key={requirement.packageId}
                           size="xs"
                           variant="outline"
-                          color="gray"
+                          color="var(--app-text-muted)"
                         >
                           {requirement.packageId}
                         </Badge>
@@ -9999,7 +9999,7 @@ const CodeHighlightingPreview: React.FC<{
           style={{
             borderRadius: 8,
             border: request.showFrame
-              ? "1px solid var(--mantine-color-gray-6)"
+              ? "1px solid var(--app-border)"
               : "1px solid transparent",
             background:
               request.engine === "listings"
@@ -10367,7 +10367,7 @@ const OptionControlLabel: React.FC<{
           size={24}
           radius="xl"
           variant="subtle"
-          color="gray"
+          color="var(--app-text-muted)"
           aria-label={`More about ${descriptor.label}`}
           tabIndex={0}
           onClick={(event) => {
@@ -10514,7 +10514,7 @@ const PackageOptionCatalog: React.FC<{
           <Group gap={6}>
             <FontAwesomeIcon
               icon={faWandMagicSparkles}
-              style={{ color: "var(--mantine-color-violet-5)", width: 13 }}
+              style={{ color: "var(--app-accent-color)", width: 13 }}
             />
             <Text size="xs" fw={600}>
               {t("packageStudio.optionCatalog.title", {
@@ -10886,7 +10886,7 @@ const EnumitemBuilderPanelBase: React.FC<{
           <Button
             size="xs"
             variant="subtle"
-            color="gray"
+            color="var(--app-text-muted)"
             onClick={() => {
               setRequest(DEFAULT_ENUMITEM_REQUEST);
               resetCustomListDraft();
@@ -10897,7 +10897,7 @@ const EnumitemBuilderPanelBase: React.FC<{
         </Group>
 
         {error && (
-          <Alert color="red" variant="light">
+          <Alert color="var(--app-danger)" variant="light">
             {error}
           </Alert>
         )}
@@ -11021,7 +11021,7 @@ const EnumitemBuilderPanelBase: React.FC<{
                   </Group>
 
                   {formError && (
-                    <Alert color="yellow" variant="light">
+                    <Alert color="var(--app-warning)" variant="light">
                       {formError}
                     </Alert>
                   )}
@@ -11400,7 +11400,7 @@ const EnumitemBuilderPanelBase: React.FC<{
                                 <ActionIcon
                                   size="sm"
                                   variant="subtle"
-                                  color="red"
+                                  color="var(--app-danger)"
                                   aria-label={t(
                                     "packageStudio.enumitem.removeList",
                                     { defaultValue: "Remove custom list" },
@@ -11637,7 +11637,7 @@ const FancyhdrBuilderPanelBase: React.FC<{
             <Button
               size="xs"
               variant="subtle"
-              color="gray"
+              color="var(--app-text-muted)"
               onClick={() => setRequest(DEFAULT_FANCYHDR_REQUEST)}
             >
               {t("packageStudio.reset", { defaultValue: "Reset" })}
@@ -11646,7 +11646,7 @@ const FancyhdrBuilderPanelBase: React.FC<{
         </Group>
 
         {error && (
-          <Alert color="red" variant="light">
+          <Alert color="var(--app-danger)" variant="light">
             {error}
           </Alert>
         )}
@@ -11787,7 +11787,7 @@ const FancyhdrBuilderPanelBase: React.FC<{
                         })}
                       </Text>
                     </Box>
-                    <Badge size="xs" variant="light" color="gray">
+                    <Badge size="xs" variant="light" color="var(--app-text-muted)">
                       {request.packageOptions.length}
                     </Badge>
                   </Group>
@@ -11824,12 +11824,12 @@ const FancyhdrBuilderPanelBase: React.FC<{
                         <Badge
                           key={option}
                           variant="outline"
-                          color="gray"
+                          color="var(--app-text-muted)"
                           rightSection={
                             <ActionIcon
                               size={14}
                               variant="transparent"
-                              color="gray"
+                              color="var(--app-text-muted)"
                               aria-label={`Remove ${option}`}
                               onClick={() => removePackageOption(option)}
                             >
@@ -12192,7 +12192,7 @@ const FancyhdrPreview: React.FC<{
             display: "flex",
             justifyContent: "center",
             alignItems: "center",
-            background: "var(--mantine-color-dark-7)",
+            background: "var(--app-panel-bg)",
             borderRadius: 8,
           }}
         >
@@ -12532,7 +12532,7 @@ const XcolorBuilderPanelBase: React.FC<{
         <Group justify="space-between" align="flex-start" gap="md">
           <Box>
             <Group gap="xs">
-              <ThemeIcon size="sm" radius="sm" variant="light" color="blue">
+              <ThemeIcon size="sm" radius="sm" variant="light" color="var(--app-accent-color)">
                 <FontAwesomeIcon icon={faImage} />
               </ThemeIcon>
               <Text fw={600}>
@@ -12553,7 +12553,7 @@ const XcolorBuilderPanelBase: React.FC<{
             <Button
               size="xs"
               variant="subtle"
-              color="gray"
+              color="var(--app-text-muted)"
               onClick={() => setRequest(DEFAULT_XCOLOR_REQUEST)}
             >
               {t("packageStudio.reset", { defaultValue: "Reset" })}
@@ -12562,7 +12562,7 @@ const XcolorBuilderPanelBase: React.FC<{
         </Group>
 
         {error && (
-          <Alert color="red" variant="light">
+          <Alert color="var(--app-danger)" variant="light">
             {error}
           </Alert>
         )}
@@ -12619,7 +12619,7 @@ const XcolorBuilderPanelBase: React.FC<{
                         })}
                       </Text>
                     </Box>
-                    <Badge size="xs" variant="light" color="blue">
+                    <Badge size="xs" variant="light" color="var(--app-accent-color)">
                       \\definecolor
                     </Badge>
                   </Group>
@@ -12715,7 +12715,7 @@ const XcolorBuilderPanelBase: React.FC<{
                     })}
                   </Text>
                 </Box>
-                <Badge size="xs" variant="light" color="blue">
+                <Badge size="xs" variant="light" color="var(--app-accent-color)">
                   {request.colors.length}
                 </Badge>
               </Group>
@@ -12751,7 +12751,7 @@ const XcolorBuilderPanelBase: React.FC<{
                             <ActionIcon
                               size="sm"
                               variant="subtle"
-                              color="gray"
+                              color="var(--app-text-muted)"
                               aria-label={
                                 color.name
                                   ? `${t("packageStudio.xcolor.duplicateColor", {
@@ -12774,7 +12774,7 @@ const XcolorBuilderPanelBase: React.FC<{
                             <ActionIcon
                               size="sm"
                               variant="subtle"
-                              color="red"
+                              color="var(--app-danger)"
                               aria-label={
                                 color.name
                                   ? `${t("packageStudio.xcolor.removeColor", {
@@ -13097,7 +13097,7 @@ const XcolorBuilderPanelBase: React.FC<{
                     )}
                   </SimpleGrid>
                   {snippetType === "rowcolor" && (
-                    <Alert color="blue" variant="light" py="xs">
+                    <Alert color="var(--app-accent-color)" variant="light" py="xs">
                       {t("packageStudio.xcolor.rowColorHint", {
                         defaultValue:
                           "Package Studio enabled the table option. Review the package changes before compiling.",
@@ -13139,7 +13139,7 @@ const XcolorBuilderPanelBase: React.FC<{
                         defaultValue: "Palette preview",
                       })}
                     </Text>
-                    <Badge size="xs" variant="light" color="blue">
+                    <Badge size="xs" variant="light" color="var(--app-accent-color)">
                       xcolor
                     </Badge>
                   </Group>
@@ -13208,7 +13208,7 @@ const XcolorBuilderPanelBase: React.FC<{
                         defaultValue: "Generated code",
                       })}
                     </Text>
-                    <Badge size="xs" variant="light" color="blue">
+                    <Badge size="xs" variant="light" color="var(--app-accent-color)">
                       Rust
                     </Badge>
                   </Group>
@@ -13420,8 +13420,8 @@ const InlineEditDiff: React.FC<{
         px="xs"
         py={6}
         style={{
-          borderBottom: "1px solid var(--app-border-color)",
-          background: "rgba(255,255,255,0.03)",
+          borderBottom: "1px solid var(--app-border)",
+          background: "var(--app-surface)",
         }}
       >
         <Text size="xs" fw={600}>
@@ -13430,10 +13430,10 @@ const InlineEditDiff: React.FC<{
           })}
         </Text>
         <Group gap={6}>
-          <Badge size="xs" color="red" variant="light">
+          <Badge size="xs" color="var(--app-danger)" variant="light">
             - {removeCount}
           </Badge>
-          <Badge size="xs" color="green" variant="light">
+          <Badge size="xs" color="var(--app-success)" variant="light">
             + {addCount}
           </Badge>
         </Group>
@@ -13461,14 +13461,14 @@ const InlineEditDiff: React.FC<{
                 columnGap: 8,
                 padding: "2px 8px",
                 background: isRemove
-                  ? "rgba(250, 82, 82, 0.13)"
+                  ? "color-mix(in srgb, var(--app-danger) 13%, transparent)"
                   : isAdd
-                    ? "rgba(64, 192, 87, 0.13)"
+                    ? "color-mix(in srgb, var(--app-success) 13%, transparent)"
                     : "transparent",
                 color: isRemove
-                  ? "var(--mantine-color-red-2)"
+                  ? "var(--app-danger)"
                   : isAdd
-                    ? "var(--mantine-color-green-2)"
+                    ? "var(--app-success)"
                     : undefined,
               }}
             >
@@ -13556,13 +13556,13 @@ const PackageEditReviewPanel: React.FC<{
       p="md"
       radius="md"
       style={{
-        borderColor: "var(--mantine-color-blue-5)",
+        borderColor: "var(--app-accent-color)",
       }}
     >
       <Stack gap="sm">
         <Group justify="space-between" align="flex-start" gap="md">
           <Group gap="xs" align="flex-start" style={{ minWidth: 0 }}>
-            <ThemeIcon size="sm" radius="sm" variant="light" color="blue">
+            <ThemeIcon size="sm" radius="sm" variant="light" color="var(--app-accent-color)">
               <FontAwesomeIcon icon={faWandMagicSparkles} />
             </ThemeIcon>
             <Box style={{ minWidth: 0 }}>
@@ -13575,27 +13575,27 @@ const PackageEditReviewPanel: React.FC<{
                 {review.plan.title} · {review.plan.summary}
               </Text>
               <Group gap={6} mt={6}>
-                <Badge size="xs" variant="light" color="blue">
+                <Badge size="xs" variant="light" color="var(--app-accent-color)">
                   {fileName}
                 </Badge>
                 {destinationFileName && (
                   <Badge
                     size="xs"
                     variant="light"
-                    color="teal"
+                    color="var(--app-success)"
                     title={destinationFilePath}
                   >
                     Save as → {destinationFileName}
                   </Badge>
                 )}
-                <Badge size="xs" variant="light" color="gray">
+                <Badge size="xs" variant="light" color="var(--app-text-muted)">
                   {review.plan.edits.length}{" "}
                   {t("packageStudio.editReview.edits", {
                     defaultValue: "edits",
                   })}
                 </Badge>
                 {review.plan.diagnostics.length > 0 && (
-                  <Badge size="xs" variant="light" color="orange">
+                  <Badge size="xs" variant="light" color="var(--app-warning)">
                     {review.plan.diagnostics.length} diagnostics
                   </Badge>
                 )}
@@ -13608,7 +13608,7 @@ const PackageEditReviewPanel: React.FC<{
               <Button
                 size="compact-xs"
                 variant="light"
-                color="gray"
+                color="var(--app-text-muted)"
                 leftSection={<FontAwesomeIcon icon={faExternalLinkAlt} />}
                 onClick={() => onRevealSourceLine(firstEditLine)}
               >
@@ -13620,7 +13620,7 @@ const PackageEditReviewPanel: React.FC<{
             <Button
               size="compact-xs"
               variant="subtle"
-              color="gray"
+              color="var(--app-text-muted)"
               leftSection={<FontAwesomeIcon icon={faXmark} />}
               onClick={onDismiss}
               disabled={!onDismiss}
@@ -13631,7 +13631,7 @@ const PackageEditReviewPanel: React.FC<{
             </Button>
             <Button
               size="compact-xs"
-              color="blue"
+              color="var(--app-accent-color)"
               leftSection={<FontAwesomeIcon icon={faCheck} />}
               onClick={onApply}
               disabled={!onApply || review.plan.edits.length === 0}
@@ -13647,7 +13647,7 @@ const PackageEditReviewPanel: React.FC<{
         {review.plan.diagnostics.length > 0 && (
           <Alert
             variant="light"
-            color="orange"
+            color="var(--app-warning)"
             icon={<FontAwesomeIcon icon={faExclamationTriangle} />}
           >
             <Stack gap={4}>
@@ -13679,7 +13679,7 @@ const PackageEditReviewPanel: React.FC<{
                   <Stack gap="xs">
                     <Group justify="space-between" gap="xs">
                       <Group gap={6}>
-                        <Badge size="xs" variant="light" color="blue">
+                        <Badge size="xs" variant="light" color="var(--app-accent-color)">
                           {t("packageStudio.currentDocument.line", {
                             defaultValue: "line",
                           })}{" "}
@@ -13699,7 +13699,7 @@ const PackageEditReviewPanel: React.FC<{
                         <Button
                           size="compact-xs"
                           variant="subtle"
-                          color="gray"
+                          color="var(--app-text-muted)"
                           onClick={() =>
                             onRevealSourceLine(edit.range.start.line)
                           }
@@ -13824,7 +13824,7 @@ const CompactBuilderContext: React.FC<{
       <Stack gap={8}>
         <Group justify="space-between" gap="xs" wrap="nowrap">
           <Group gap={7} wrap="nowrap" style={{ minWidth: 0 }}>
-            <ThemeIcon size="sm" radius="sm" variant="light" color="teal">
+            <ThemeIcon size="sm" radius="sm" variant="light" color="var(--app-success)">
               <FontAwesomeIcon icon={faFileLines} />
             </ThemeIcon>
             <Box style={{ minWidth: 0 }}>
@@ -13847,7 +13847,7 @@ const CompactBuilderContext: React.FC<{
                 <ActionIcon
                   size="sm"
                   variant="subtle"
-                  color="teal"
+                  color="var(--app-success)"
                   aria-label={t("packageStudio.currentDocument.jumpToDeclaration", {
                     defaultValue: "Jump to declaration",
                   })}
@@ -13867,7 +13867,7 @@ const CompactBuilderContext: React.FC<{
                   })}
             </Badge>
             {diagnostics.length > 0 && (
-              <Badge size="xs" variant="light" color="orange">
+              <Badge size="xs" variant="light" color="var(--app-warning)">
                 {diagnostics.length} diagnostics
               </Badge>
             )}
@@ -13875,7 +13875,7 @@ const CompactBuilderContext: React.FC<{
         </Group>
 
         {error ? (
-          <Text size="xs" c="red" lineClamp={2}>
+          <Text size="xs" c="var(--app-danger)" lineClamp={2}>
             {error}
           </Text>
         ) : (
@@ -13905,7 +13905,7 @@ const CompactBuilderContext: React.FC<{
             <Text size="xs" c="dimmed" mx={2}>·</Text>
             {activeBuilder.outputTargets.map((target) => (
               <Tooltip key={target} label={t("packageStudio.outputTargets", { defaultValue: "Output target" })}>
-                <Badge size="xs" variant="light" color="blue">
+                <Badge size="xs" variant="light" color="var(--app-accent-color)">
                   {OUTPUT_TARGET_LABELS[target]}
                 </Badge>
               </Tooltip>
@@ -13935,7 +13935,7 @@ const CompactBuilderContext: React.FC<{
             <Group gap={6} wrap="nowrap" style={{ minWidth: 0 }}>
               <FontAwesomeIcon
                 icon={faExclamationTriangle}
-                style={{ color: "var(--mantine-color-orange-5)", flexShrink: 0 }}
+                style={{ color: "var(--app-warning)", flexShrink: 0 }}
               />
               <Tooltip label={firstDiagnostic.message} multiline maw={420}>
                 <Text size="xs" c="dimmed" truncate>
@@ -13947,7 +13947,7 @@ const CompactBuilderContext: React.FC<{
               <Button
                 size="compact-xs"
                 variant="subtle"
-                color="orange"
+                color="var(--app-warning)"
                 onClick={() => onFixDiagnostic(firstDiagnostic)}
               >
                 {t("packageStudio.currentDocument.reviewFix", {
@@ -14043,7 +14043,7 @@ export const CurrentDocumentPackageStatus: React.FC<{
       <Stack gap="sm">
         <Group justify="space-between" gap="sm" align="flex-start">
           <Group gap="xs" style={{ minWidth: 0 }}>
-            <ThemeIcon size="sm" radius="sm" variant="light" color="teal">
+            <ThemeIcon size="sm" radius="sm" variant="light" color="var(--app-success)">
               <FontAwesomeIcon icon={faFileLines} />
             </ThemeIcon>
             <Box style={{ minWidth: 0 }}>
@@ -14066,7 +14066,7 @@ export const CurrentDocumentPackageStatus: React.FC<{
               <Button
                 size="compact-xs"
                 variant="light"
-                color="teal"
+                color="var(--app-success)"
                 leftSection={<FontAwesomeIcon icon={faExternalLinkAlt} />}
                 onClick={() =>
                   onRevealSourceLine(firstBuilderDeclaration.range.start.line)
@@ -14081,7 +14081,7 @@ export const CurrentDocumentPackageStatus: React.FC<{
               <Button
                 size="compact-xs"
                 variant="light"
-                color="orange"
+                color="var(--app-warning)"
                 leftSection={<FontAwesomeIcon icon={faExclamationTriangle} />}
                 onClick={() =>
                   onRevealSourceLine(firstDiagnosticWithRange.range!.start.line)
@@ -14096,7 +14096,7 @@ export const CurrentDocumentPackageStatus: React.FC<{
               <Button
                 size="compact-xs"
                 variant="light"
-                color="red"
+                color="var(--app-danger)"
                 leftSection={<FontAwesomeIcon icon={faXmark} />}
                 onClick={() => onRemovePackage(removableRequirement)}
               >
@@ -14129,7 +14129,7 @@ export const CurrentDocumentPackageStatus: React.FC<{
         </Group>
 
         {error ? (
-          <Alert color="red" variant="light">
+          <Alert color="var(--app-danger)" variant="light">
             {error}
           </Alert>
         ) : !activeFilePath ? (
@@ -14195,7 +14195,7 @@ export const CurrentDocumentPackageStatus: React.FC<{
                     </Badge>
                   ))}
                   {(analysis?.packages.length || 0) > visiblePackages.length && (
-                    <Badge size="xs" variant="light" color="gray">
+                    <Badge size="xs" variant="light" color="var(--app-text-muted)">
                       +{(analysis?.packages.length || 0) - visiblePackages.length}
                     </Badge>
                   )}
@@ -14230,7 +14230,7 @@ export const CurrentDocumentPackageStatus: React.FC<{
                           style={{
                             width: 12,
                             height: 12,
-                            color: "var(--mantine-color-orange-5)",
+                            color: "var(--app-warning)",
                             flexShrink: 0,
                           }}
                         />
@@ -14247,7 +14247,7 @@ export const CurrentDocumentPackageStatus: React.FC<{
                         <Button
                           size="compact-xs"
                           variant="light"
-                          color="orange"
+                          color="var(--app-warning)"
                           onClick={() => onFixDiagnostic(diagnostic)}
                           style={{ flexShrink: 0 }}
                         >
@@ -14295,14 +14295,14 @@ export const CurrentDocumentPackageStatus: React.FC<{
                     <Button
                       size="compact-xs"
                       variant="subtle"
-                      color="gray"
+                      color="var(--app-text-muted)"
                       onClick={() => setOptionDraft(currentOptionText)}
                     >
                       {t("packageStudio.reset", { defaultValue: "Reset" })}
                     </Button>
                     <Button
                       size="compact-xs"
-                      color="blue"
+                      color="var(--app-accent-color)"
                       disabled={!optionDraftChanged}
                       onClick={() =>
                         onUpdatePackageOptions(

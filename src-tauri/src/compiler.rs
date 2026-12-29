@@ -531,8 +531,11 @@ pub(crate) fn run_compilation_process<'a>(
             inputs.push(dir);
         }
         inputs.push(separator);
-        inputs.push(env::var_os("TEXINPUTS").unwrap_or_default());
-        cmd.env("TEXINPUTS", inputs);
+        for key in ["TEXINPUTS", "BIBINPUTS", "BSTINPUTS"] {
+            let mut paths = inputs.clone();
+            paths.push(env::var_os(key).unwrap_or_default());
+            cmd.env(key, paths);
+        }
     }
 
     // Add arguments

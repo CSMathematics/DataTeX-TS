@@ -130,10 +130,10 @@ export const AIReviewTab: React.FC<AIReviewTabProps> = ({
                 { label: "Unified", value: "unified" },
               ]}
             />
-            <Button color="red" variant="subtle" onClick={handleReject}>
+            <Button color="var(--app-danger)" variant="subtle" onClick={handleReject}>
               Reject
             </Button>
-            <Button color="green" onClick={handleAccept}>
+            <Button color="var(--app-success)" onClick={handleAccept}>
               Accept Changes
             </Button>
           </Group>

@@ -19,9 +19,9 @@ export const LogPanel: React.FC<LogPanelProps> = ({ entries, onClose, onJump }) 
             style={{ cursor: 'pointer' }}
         >
             <Table.Td style={{ width: 40, textAlign: 'center' }}>
-                {entry.type === 'error' && <FontAwesomeIcon icon={faExclamationCircle} style={{ color: 'var(--mantine-color-red-6)' }} />}
-                {entry.type === 'warning' && <FontAwesomeIcon icon={faExclamationTriangle} style={{ color: 'var(--mantine-color-yellow-6)' }} />}
-                {entry.type === 'info' && <FontAwesomeIcon icon={faInfoCircle} style={{ color: 'var(--mantine-color-blue-6)' }} />}
+                {entry.type === 'error' && <FontAwesomeIcon icon={faExclamationCircle} style={{ color: 'var(--app-danger)' }} />}
+                {entry.type === 'warning' && <FontAwesomeIcon icon={faExclamationTriangle} style={{ color: 'var(--app-warning)' }} />}
+                {entry.type === 'info' && <FontAwesomeIcon icon={faInfoCircle} style={{ color: 'var(--app-info)' }} />}
             </Table.Td>
             <Table.Td style={{ width: 80 }}>
                  {entry.line > 0 ? `Line ${entry.line}` : '-'}
@@ -42,8 +42,8 @@ export const LogPanel: React.FC<LogPanelProps> = ({ entries, onClose, onJump }) 
             <Group justify="space-between" px="xs" py={4} bg="var(--mantine-color-default)" style={{ borderBottom: '1px solid var(--mantine-color-default-border)' }}>
                 <Group gap="xs">
                     <Text size="xs" fw={700} c="dimmed">LOGS</Text>
-                    <Badge size="xs" color="red" variant="light">{errorCount} Errors</Badge>
-                    <Badge size="xs" color="yellow" variant="light">{warningCount} Warnings</Badge>
+                    <Badge size="xs" color="var(--app-danger)" variant="light">{errorCount} Errors</Badge>
+                    <Badge size="xs" color="var(--app-warning)" variant="light">{warningCount} Warnings</Badge>
                 </Group>
                 <ActionIcon size="xs" variant="transparent" onClick={onClose}>
                     <FontAwesomeIcon icon={faTimes} />

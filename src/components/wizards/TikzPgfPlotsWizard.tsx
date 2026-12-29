@@ -831,7 +831,7 @@ export function TikzPgfPlotsWizard({
                     <FontAwesomeIcon
                       icon={faArrowRight}
                       size="xs"
-                      color="gray"
+                      color="var(--app-text-muted)"
                     />
                   </Group>
                   <Text size="xs" c="dimmed">
@@ -854,7 +854,7 @@ export function TikzPgfPlotsWizard({
                 p="xs"
                 bg={
                   selectedId === el.id
-                    ? "var(--mantine-color-blue-light)"
+                    ? "var(--mantine-primary-color-light)"
                     : undefined
                 }
                 onClick={() => setSelectedId(el.id)}
@@ -862,7 +862,7 @@ export function TikzPgfPlotsWizard({
                   cursor: "pointer",
                   borderColor:
                     selectedId === el.id
-                      ? "var(--mantine-color-blue-6)"
+                      ? "var(--app-accent-color)"
                       : undefined,
                 }}
               >
@@ -884,7 +884,7 @@ export function TikzPgfPlotsWizard({
                       <Text size="sm">{el.name}</Text>
                     </Group>
                     <ActionIcon
-                      color="red"
+                      color="var(--app-danger)"
                       variant="subtle"
                       size="sm"
                       onClick={(e) => {
@@ -1345,7 +1345,7 @@ export function TikzPgfPlotsWizard({
           }}
         >
           <Box pos="absolute" top={5} right={5}>
-            <Badge size="xs" variant="outline" color="gray">
+            <Badge size="xs" variant="outline" color="var(--app-text-muted)">
               Preview
             </Badge>
           </Box>
@@ -1398,7 +1398,7 @@ export function TikzPgfPlotsWizard({
                   <path
                     d="M 20 0 L 0 0 0 20"
                     fill="none"
-                    stroke="#f0f0f0"
+                    stroke="var(--app-border)"
                     strokeWidth="1"
                   />
                 </pattern>
@@ -1410,7 +1410,7 @@ export function TikzPgfPlotsWizard({
                   refY="3.5"
                   orient="auto"
                 >
-                  <polygon points="0 0, 10 3.5, 0 7" fill="#ccc" />
+                  <polygon points="0 0, 10 3.5, 0 7" fill="var(--app-text-muted)" />
                 </marker>
               </defs>
 
@@ -1427,7 +1427,7 @@ export function TikzPgfPlotsWizard({
                     y1="160"
                     x2="395"
                     y2="160"
-                    stroke="#ccc"
+                    stroke="var(--app-text-muted)"
                     strokeWidth="2"
                     markerEnd="url(#arrowhead)"
                   />
@@ -1436,7 +1436,7 @@ export function TikzPgfPlotsWizard({
                     y1="300"
                     x2="200"
                     y2="5"
-                    stroke="#ccc"
+                    stroke="var(--app-text-muted)"
                     strokeWidth="2"
                     markerEnd="url(#arrowhead)"
                   />
@@ -1445,7 +1445,7 @@ export function TikzPgfPlotsWizard({
                   <text
                     x="390"
                     y="180"
-                    fill="#999"
+                    fill="var(--app-text-muted)"
                     fontSize="12"
                     fontStyle="italic"
                   >
@@ -1454,7 +1454,7 @@ export function TikzPgfPlotsWizard({
                   <text
                     x="210"
                     y="15"
-                    fill="#999"
+                    fill="var(--app-text-muted)"
                     fontSize="12"
                     fontStyle="italic"
                   >

@@ -1,4 +1,6 @@
 {
+  "creatorDrafts": { "title": "Borradores" },
+  "creator": { "fromSelection": "Desde los archivos .tex seleccionados ({{count}})" },
   "pdfViewer": {
     "errors": {
       "missingLocalPath": "Este PDF no tiene una ruta local.",
@@ -67,6 +69,12 @@
       "splitVertical": "Mostrar PDF debajo del editor",
       "exportPageImage": "Exportar página como imagen"
     }
+  },
+  "exerciseMenu": { "actions": "Acciones del ejercicio" },
+  "documentActions": {
+    "moveSuccess": "Traslado completado",
+    "moveSuccessMessage": "El archivo se ha movido a la colección «{{collection}}».",
+    "moveFailed": "No se pudo mover el archivo"
   },
   "common": {
     "cancel": "Cancelar",
@@ -262,6 +270,10 @@
       "minimap": {
         "label": "Minimapa",
         "description": "Controla si se muestra el minimapa."
+      },
+      "spellCheck": {
+        "label": "Corrección ortográfica de LaTeX",
+        "description": "Marca errores ortográficos en texto en inglés ignorando comandos de LaTeX, matemáticas, etiquetas, citas y rutas de archivos."
       }
     },
     "editorBehavior": {
@@ -713,6 +725,12 @@
   },
   "database": {
     "title": "Colecciones",
+    "favorites": {
+      "column": "Favoritos",
+      "add": "Añadir a favoritos: {{title}}",
+      "remove": "Quitar de favoritos: {{title}}",
+      "filter": "Mostrar solo favoritos"
+    },
     "table": {
       "collectionsCount": "{{count}} bases de datos",
       "filesCount": "{{shown}} / {{total}} archivos",
@@ -948,6 +966,10 @@
       "addToDocument": "Añadir al documento",
       "target": "Añadir a: {{title}}",
       "noTarget": "Abra un documento .tex para añadir archivos.",
+      "insertionReport": "No se ha insertado nada",
+      "failedFiles": "Archivos con errores: {{n}}. Permanecerán en la cesta.",
+      "insertReady": "Insertar solo los archivos listos ({{n}})",
+      "reviewReady": "Revisar solo los archivos listos ({{n}}) en Package Studio",
       "preview": "Vista previa",
       "newDoc": {
         "menu": "Nuevo documento a partir de la selección…",
@@ -964,6 +986,13 @@
         "failed": "Error al crear"
       },
       "tab": "Cesta ({{count}})",
+      "quick": "Vista rápida",
+      "cards": "Tarjetas",
+      "reading": "Lectura",
+      "hidden": "{{count}} ocultos",
+      "organize": "Organizar",
+      "undo": "Deshacer",
+      "storageError": "No se puede leer o guardar la selección.",
       "order": "Orden de inserción",
       "empty": "La cesta está vacía.",
       "code": "Código",
@@ -990,7 +1019,15 @@
         "count": "{{count}} archivos",
         "load": "Cargar",
         "delete": "Eliminar"
-      }
+      },
+      "column": "Cesta",
+      "allToggle": "Todo",
+      "buttonAdd": "Cesta",
+      "inBasket": "En la cesta",
+      "addAtOrder": "Añadir como #{{order}}",
+      "addRow": "Añadir a la cesta: {{title}}",
+      "removeRow": "Quitar de la cesta: {{title}} (posición #{{order}})",
+      "onlyTex": "Solo .tex"
     },
     "dialogs": {
       "texDocument": "Documento TeX",
@@ -1037,13 +1074,71 @@
   "statusBar": {
     "ready": "Listo",
     "wordCount": "Recuento de Palabras",
+    "wordCountLoading": "Contando palabras…",
+    "wordCountFailed": "Error al contar palabras: {{message}}",
+    "wordCountSaveFailed": "No se pudo guardar el documento antes de contar las palabras.",
     "spellCheck": "Revisión Ortográfica",
+    "spellCheckOn": "Activado",
+    "spellCheckOff": "Desactivado",
+    "spellChecking": "Comprobando…",
+    "spellNoIssues": "Sin problemas",
+    "spellIssues_one": "{{count}} problema",
+    "spellIssues_other": "{{count}} problemas",
+    "spellMarkerMessage": "Posible error ortográfico: \"{{word}}\"",
+    "spellMarkerSuggestions": "Sugerencias: {{suggestions}}",
+    "spellMarkerNoSuggestions": "Sin sugerencias",
     "connected": "Conectado",
+    "connecting": "Conectando…",
     "disconnected": "Desconectado",
     "ln": "Ln",
     "col": "Col",
     "plainText": "Texto Plano",
-    "dbPrefix": "BD DataTex:"
+    "dbPrefix": "BD DataTex:",
+    "dbTooltip": "Base de datos DataTex",
+    "dbPath": "Base de datos: {{path}}",
+    "dbError": "Último error: {{message}}",
+    "openDatabase": "Abrir el panel de base de datos",
+    "saving": "Guardando…",
+    "saved": "Guardado",
+    "saveError": "Error al guardar",
+    "unsavedChanges": "Cambios sin guardar",
+    "compiling": "Compilando…",
+    "compileError": "Error de compilación",
+    "errorCount_one": "{{count}} error",
+    "errorCount_other": "{{count}} errores",
+    "warningCount_one": "{{count}} advertencia",
+    "warningCount_other": "{{count}} advertencias",
+    "openLog": "Abrir el registro de compilación",
+    "goToLine": "Ir a la línea",
+    "moreActions": "Más acciones de la barra de estado",
+    "gitBranch": "Rama Git: {{branch}}",
+    "gitDirty": "Cambios sin confirmar",
+    "gitClean": "Árbol de trabajo limpio",
+    "openGit": "Abrir el panel de Git",
+    "indexing": "Indexando {{current}}/{{total}}",
+    "indexingStarting": "Indexando…",
+    "indexingTitle": "Creando el índice de conocimiento de IA",
+    "activeTool": "Herramienta de Stoicheia activa",
+    "objects_one": "{{count}} objeto",
+    "objects_other": "{{count}} objetos",
+    "latexPreview": "Vista previa de LaTeX",
+    "instantPreview": "Vista previa instantánea",
+    "snapOn": "Ajuste activado",
+    "snapOff": "Ajuste desactivado",
+    "performance": {
+      "parseRoundTrip": "Ida y vuelta de análisis",
+      "rustParse": "Análisis Rust",
+      "rustGeometry": "Geometría Rust",
+      "rustViewport": "Viewport Rust",
+      "tsViewport": "Viewport TS",
+      "renderer": "Renderizador",
+      "compileRoundTrip": "Ida y vuelta de compilación",
+      "reportReady": "Finalizar y copiar el informe de rendimiento",
+      "reportMissing": "Faltan: {{metrics}}",
+      "reportCopied": "Informe de rendimiento copiado",
+      "reportFailed": "No se pudo copiar el informe de rendimiento",
+      "reportAction": "Finalizar y copiar el informe de rendimiento de Stoicheia"
+    }
   },
   "search": {
     "placeholder": "Buscar en archivos...",
@@ -1119,6 +1214,14 @@
       "mode": "Modo de filtro",
       "add": "Añadir",
       "clear": "Limpiar",
+      "addFilter": "Añadir filtro",
+      "searchTags": "Buscar etiquetas",
+      "noMatches": "No se encontraron etiquetas",
+      "rule": "Regla",
+      "mustHave": "Debe tener",
+      "atLeastOne": "Al menos una",
+      "mustNotHave": "No debe tener",
+      "remove": "Quitar",
       "hiddenByTable_one": "{{count}} recurso etiquetado está oculto por el filtro de archivo/tipo de la tabla",
       "hiddenByTable_other": "{{count}} recursos etiquetados están ocultos por el filtro de archivo/tipo de la tabla",
       "showAllTypes": "Mostrar todos los tipos"

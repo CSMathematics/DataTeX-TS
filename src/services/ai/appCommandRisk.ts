@@ -75,6 +75,13 @@ export function isReadOnlyCommand(command: string): boolean {
   return READ_ONLY_PREFIXES.some((prefix) => command.startsWith(prefix));
 }
 
+export function isNavigationAppAction(action: string): boolean {
+  return (
+    /(?:^|:)(?:get|open|select|show)-/.test(action) ||
+    action.includes("workspace-")
+  );
+}
+
 export function commandCategory(command: string): string {
   if (command.startsWith("git_")) return "git";
   if (command.startsWith("package_studio_")) return "package_studio";

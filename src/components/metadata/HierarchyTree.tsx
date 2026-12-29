@@ -365,7 +365,7 @@ const HierarchyTreeNode: React.FC<HierarchyTreeNodeProps> = ({
                   Rename
                 </Menu.Item>
                 <Menu.Item
-                  color="red"
+                  color="var(--app-danger)"
                   leftSection={<IconTrash size={14} />}
                   onClick={(e) => {
                     e.stopPropagation();

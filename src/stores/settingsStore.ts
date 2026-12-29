@@ -33,6 +33,7 @@ export interface EditorSettings {
   minimap: boolean;
   lineNumbers: "on" | "off" | "relative";
   theme: string; // Monaco theme name
+  spellCheck: boolean;
 }
 
 export interface EditorBehaviorSettings {
@@ -187,6 +188,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     minimap: true,
     lineNumbers: "on",
     theme: "data-tex-dark",
+    spellCheck: false,
   },
   editorBehavior: {
     tabSize: 4,
@@ -275,6 +277,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
     "view.toggleSidebar": "Ctrl+B",
     "view.openSettings": "Ctrl+,",
     "file.newTemplate": "Ctrl+Shift+N",
+    "start.newDatabase": "Ctrl+Alt+N",
+    "start.openFolderAsDatabase": "Ctrl+Alt+O",
     "editor.find": "Ctrl+F",
     "editor.replace": "Ctrl+H",
     "editor.toggleSolution": "Ctrl+Alt+S",

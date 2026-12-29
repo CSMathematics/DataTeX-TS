@@ -31,6 +31,7 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { UnifiedTreeItemProps } from "./types";
+import { fileIconColor } from "../../../utils/fileIconColors";
 
 // ============================================================================
 // FILE ICON HELPER
@@ -48,7 +49,7 @@ export const getFileIcon = (
     return (
       <FontAwesomeIcon
         icon={expanded ? faFolderOpen : faFolder}
-        style={{ width: 14, height: 14, color: "#fab005" }}
+        style={{ width: 14, height: 14, color: fileIconColor("folder") }}
       />
     );
   }
@@ -58,28 +59,28 @@ export const getFileIcon = (
       return (
         <FontAwesomeIcon
           icon={faFileCode}
-          style={{ width: 14, height: 14, color: "#4dabf7" }}
+          style={{ width: 14, height: 14, color: fileIconColor("code") }}
         />
       );
     case "bib":
       return (
         <FontAwesomeIcon
           icon={faBookOpen}
-          style={{ width: 14, height: 14, color: "#fab005" }}
+          style={{ width: 14, height: 14, color: fileIconColor("bib") }}
         />
       );
     case "sty":
       return (
         <FontAwesomeIcon
           icon={faCog}
-          style={{ width: 14, height: 14, color: "#be4bdb" }}
+          style={{ width: 14, height: 14, color: fileIconColor("package") }}
         />
       );
     case "pdf":
       return (
         <FontAwesomeIcon
           icon={faFilePdf}
-          style={{ width: 14, height: 14, color: "#fa5252" }}
+          style={{ width: 14, height: 14, color: fileIconColor("pdf") }}
         />
       );
     case "png":
@@ -91,14 +92,14 @@ export const getFileIcon = (
       return (
         <FontAwesomeIcon
           icon={faImage}
-          style={{ width: 14, height: 14, color: "#40c057" }}
+          style={{ width: 14, height: 14, color: fileIconColor("image") }}
         />
       );
     default:
       return (
         <FontAwesomeIcon
           icon={faFile}
-          style={{ width: 14, height: 14, color: "#868e96" }}
+          style={{ width: 14, height: 14, color: fileIconColor("default") }}
         />
       );
   }
@@ -146,7 +147,7 @@ export const InlineInput = React.memo<InlineInputProps>(
           style={{
             width: 16,
             height: 16,
-            color: type === "folder" ? "#fab005" : "#4dabf7",
+            color: fileIconColor(type === "folder" ? "folder" : "default"),
           }}
         />
         <TextInput
@@ -302,18 +303,16 @@ export const UnifiedTreeItem = React.memo<UnifiedTreeItemProps>(
     const bgColor = useMemo(() => {
       // User requested: Active/Focused -> Blue, Inactive/Unfocused -> Gray, Opacity 0.5
       // Selected Item = Active
-      if (isSelected)
-        return "color-mix(in srgb, var(--mantine-color-blue-filled), transparent 50%)";
+      if (isSelected) return "var(--app-selection)";
       // Context Folder (Target) = Inactive/Secondary
-      if (isContextFolder)
-        return "color-mix(in srgb, var(--mantine-color-gray-filled), transparent 50%)";
+      if (isContextFolder) return "var(--app-hover)";
 
       return "transparent";
     }, [isSelected, isContextFolder]);
 
     const textColor = isSelected
-      ? "var(--mantine-primary-color-text)"
-      : "var(--mantine-color-text)";
+      ? "var(--app-text)"
+      : "var(--app-text)";
 
     // Border logic
     const borderStyle = useMemo(() => {
@@ -321,12 +320,12 @@ export const UnifiedTreeItem = React.memo<UnifiedTreeItemProps>(
       // Keeping consistent with BG Logic:
       if (isSelected)
         return {
-          border: "1px solid var(--mantine-color-blue-7)",
+          border: "1px solid var(--app-accent-color)",
           borderRadius: 4,
         };
       if (isContextFolder)
         return {
-          border: "1px solid var(--mantine-color-gray-6)",
+          border: "1px solid var(--app-border-strong)",
           borderRadius: 4,
         };
 
@@ -345,8 +344,8 @@ export const UnifiedTreeItem = React.memo<UnifiedTreeItemProps>(
     // DnD drop target highlight
     const dropStyle = isOver
       ? {
-          backgroundColor: "var(--mantine-color-blue-1)",
-          border: "1px solid var(--mantine-color-blue-7)",
+          backgroundColor: "var(--app-selection)",
+          border: "1px solid var(--app-accent-color)",
         }
       : {};
 
@@ -503,7 +502,7 @@ export const UnifiedTreeItem = React.memo<UnifiedTreeItemProps>(
           {isRoot && callbacks.onRemoveFolder && (
             <>
               <Menu.Item
-                color="orange"
+                color="var(--app-warning)"
                 leftSection={
                   <FontAwesomeIcon
                     icon={faMinusSquare}
@@ -553,7 +552,7 @@ export const UnifiedTreeItem = React.memo<UnifiedTreeItemProps>(
                     style={{ width: 14, height: 14 }}
                   />
                 }
-                color="red"
+                color="var(--app-danger)"
                 onClick={() => callbacks.onDelete?.(node)}
               >
                 Delete

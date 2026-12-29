@@ -1,4 +1,6 @@
 {
+  "creatorDrafts": { "title": "Rascunhos" },
+  "creator": { "fromSelection": "A partir dos arquivos .tex selecionados ({{count}})" },
   "pdfViewer": {
     "errors": {
       "missingLocalPath": "Este PDF não tem um caminho local.",
@@ -67,6 +69,12 @@
       "splitVertical": "Mostrar PDF abaixo do editor",
       "exportPageImage": "Exportar página como imagem"
     }
+  },
+  "exerciseMenu": { "actions": "Ações do exercício" },
+  "documentActions": {
+    "moveSuccess": "Arquivo movido",
+    "moveSuccessMessage": "O arquivo foi movido para a coleção «{{collection}}».",
+    "moveFailed": "Falha ao mover o arquivo"
   },
   "common": {
     "cancel": "Cancelar",
@@ -262,6 +270,10 @@
       "minimap": {
         "label": "Minimapa",
         "description": "Controla se o minimapa é exibido."
+      },
+      "spellCheck": {
+        "label": "Verificação ortográfica LaTeX",
+        "description": "Marca erros de ortografia em texto em inglês, ignorando comandos LaTeX, matemática, rótulos, citações e caminhos de arquivo."
       }
     },
     "editorBehavior": {
@@ -587,17 +599,6 @@
       "on": "Ligado",
       "off": "Desligado"
     },
-    "statusBar": {
-      "ready": "Pronto",
-      "wordCount": "Contagem de Palavras",
-      "spellCheck": "Verificação Ortográfica",
-      "connected": "Conectado",
-      "disconnected": "Desconectado",
-      "ln": "Ln",
-      "col": "Col",
-      "plainText": "Texto Simples",
-      "dbPrefix": "BD DataTex:"
-    },
     "search": {
       "placeholder": "Pesquisar em arquivos...",
       "replacePlaceholder": "Substituir...",
@@ -611,6 +612,75 @@
       "replaceError": "Falha na substituição: {{error}}",
       "errorPrefix": "Erro: {{error}}",
       "stats": "{{matches}} correspondências em {{files}} arquivos ({{duration}}ms)"
+    }
+  },
+  "statusBar": {
+    "ready": "Pronto",
+    "wordCount": "Contagem de Palavras",
+    "wordCountLoading": "A contar palavras…",
+    "wordCountFailed": "Falha na contagem de palavras: {{message}}",
+    "wordCountSaveFailed": "Não foi possível salvar o documento antes de contar as palavras.",
+    "spellCheck": "Verificação Ortográfica",
+    "spellCheckOn": "Ativo",
+    "spellCheckOff": "Inativo",
+    "spellChecking": "Verificando…",
+    "spellNoIssues": "Sem problemas",
+    "spellIssues_one": "{{count}} problema",
+    "spellIssues_other": "{{count}} problemas",
+    "spellMarkerMessage": "Possível erro ortográfico: \"{{word}}\"",
+    "spellMarkerSuggestions": "Sugestões: {{suggestions}}",
+    "spellMarkerNoSuggestions": "Sem sugestões",
+    "connected": "Conectado",
+    "connecting": "Conectando…",
+    "disconnected": "Desconectado",
+    "ln": "Ln",
+    "col": "Col",
+    "plainText": "Texto Simples",
+    "dbPrefix": "BD DataTex:",
+    "dbTooltip": "Banco de dados DataTex",
+    "dbPath": "Banco de dados: {{path}}",
+    "dbError": "Último erro: {{message}}",
+    "openDatabase": "Abrir o painel de banco de dados",
+    "saving": "Salvando…",
+    "saved": "Salvo",
+    "saveError": "Falha ao salvar",
+    "unsavedChanges": "Alterações não salvas",
+    "compiling": "Compilando…",
+    "compileError": "Erro de compilação",
+    "errorCount_one": "{{count}} erro",
+    "errorCount_other": "{{count}} erros",
+    "warningCount_one": "{{count}} aviso",
+    "warningCount_other": "{{count}} avisos",
+    "openLog": "Abrir o registro de compilação",
+    "goToLine": "Ir para a linha",
+    "moreActions": "Mais ações da barra de status",
+    "gitBranch": "Branch Git: {{branch}}",
+    "gitDirty": "Alterações não confirmadas",
+    "gitClean": "Árvore de trabalho limpa",
+    "openGit": "Abrir o painel Git",
+    "indexing": "Indexando {{current}}/{{total}}",
+    "indexingStarting": "Indexando…",
+    "indexingTitle": "Criando o índice de conhecimento de IA",
+    "activeTool": "Ferramenta Stoicheia ativa",
+    "objects_one": "{{count}} objeto",
+    "objects_other": "{{count}} objetos",
+    "latexPreview": "Pré-visualização LaTeX",
+    "instantPreview": "Pré-visualização instantânea",
+    "snapOn": "Snap ativado",
+    "snapOff": "Snap desativado",
+    "performance": {
+      "parseRoundTrip": "Ida e volta de análise",
+      "rustParse": "Análise Rust",
+      "rustGeometry": "Geometria Rust",
+      "rustViewport": "Viewport Rust",
+      "tsViewport": "Viewport TS",
+      "renderer": "Renderizador",
+      "compileRoundTrip": "Ida e volta de compilação",
+      "reportReady": "Finalizar e copiar relatório de desempenho",
+      "reportMissing": "Faltando: {{metrics}}",
+      "reportCopied": "Relatório de desempenho copiado",
+      "reportFailed": "Não foi possível copiar o relatório de desempenho",
+      "reportAction": "Finalizar e copiar relatório de desempenho do Stoicheia"
     }
   },
   "menu": {
@@ -738,6 +808,12 @@
   },
   "database": {
     "title": "Bases de Dados",
+    "favorites": {
+      "column": "Favoritos",
+      "add": "Adicionar aos favoritos: {{title}}",
+      "remove": "Remover dos favoritos: {{title}}",
+      "filter": "Mostrar apenas favoritos"
+    },
     "table": {
       "collectionsCount": "{{count}} bancos de dados",
       "filesCount": "{{shown}} / {{total}} arquivos",
@@ -973,6 +1049,10 @@
       "addToDocument": "Adicionar ao documento",
       "target": "Adicionar a: {{title}}",
       "noTarget": "Abra um documento .tex para adicionar arquivos.",
+      "insertionReport": "Nada foi inserido",
+      "failedFiles": "Arquivos com erros: {{n}}. Permanecerão na cesta.",
+      "insertReady": "Inserir apenas os arquivos prontos ({{n}})",
+      "reviewReady": "Revisar apenas os arquivos prontos ({{n}}) no Package Studio",
       "preview": "Pré-visualizar",
       "newDoc": {
         "menu": "Novo documento a partir da seleção…",
@@ -989,6 +1069,13 @@
         "failed": "Falha na criação"
       },
       "tab": "Cesta ({{count}})",
+      "quick": "Pré-visualização rápida",
+      "cards": "Cartões",
+      "reading": "Leitura",
+      "hidden": "{{count}} ocultos",
+      "organize": "Organizar",
+      "undo": "Desfazer",
+      "storageError": "Não foi possível ler ou guardar a seleção.",
       "order": "Ordem de inserção",
       "empty": "A cesta está vazia.",
       "code": "Código",
@@ -1015,7 +1102,15 @@
         "count": "{{count}} arquivos",
         "load": "Carregar",
         "delete": "Excluir"
-      }
+      },
+      "column": "Cesta",
+      "allToggle": "Todos",
+      "buttonAdd": "Cesta",
+      "inBasket": "Na cesta",
+      "addAtOrder": "Adicionar como #{{order}}",
+      "addRow": "Adicionar à cesta: {{title}}",
+      "removeRow": "Remover da cesta: {{title}} (posição #{{order}})",
+      "onlyTex": "Só .tex"
     },
     "dialogs": {
       "texDocument": "Documento TeX",
@@ -1119,6 +1214,14 @@
       "mode": "Modo de filtro",
       "add": "Adicionar",
       "clear": "Limpar",
+      "addFilter": "Adicionar filtro",
+      "searchTags": "Pesquisar etiquetas",
+      "noMatches": "Nenhuma etiqueta encontrada",
+      "rule": "Regra",
+      "mustHave": "Deve ter",
+      "atLeastOne": "Pelo menos uma",
+      "mustNotHave": "Não deve ter",
+      "remove": "Remover",
       "hiddenByTable_one": "{{count}} recurso com etiqueta está oculto pelo filtro de ficheiro/tipo da tabela",
       "hiddenByTable_other": "{{count}} recursos com etiqueta estão ocultos pelo filtro de ficheiro/tipo da tabela",
       "showAllTypes": "Mostrar todos os tipos"

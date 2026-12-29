@@ -120,6 +120,7 @@ interface SidebarProps {
   activePackageStudioBuilderId?: string | null;
   onOpenPackageStudioBuilder?: (builderId?: string) => void;
   onOpenPreambleLibrary?: (preambleId?: string) => void;
+  onCreateDatabase?: () => void;
 
   outlineSource?: string;
   onScrollToLine?: (line: number) => void;
@@ -431,6 +432,7 @@ export const Sidebar = React.memo<SidebarProps>(
     activePackageStudioBuilderId,
     onOpenPackageStudioBuilder,
     onOpenPreambleLibrary,
+    onCreateDatabase,
     outlineSource,
     onScrollToLine,
     projectPath,
@@ -694,6 +696,7 @@ export const Sidebar = React.memo<SidebarProps>(
                     onNavigate={(view) => onNavigate(view as ViewType)}
                     onExportDtex={onExportDtex}
                     onExportToTex={onExportToTex}
+                    onCreateDatabase={onCreateDatabase}
                   />
                 </React.Suspense>
               </Box>

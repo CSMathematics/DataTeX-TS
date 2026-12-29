@@ -3,12 +3,13 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { PackageStudioWorkspace } from "./PackageStudioWorkspace";
+import { useInsertBasketStore } from "../../stores/insertBasketStore";
 import type { StudioContext, StudioHost } from "./studioDocument";
 import type { BuilderDescriptor } from "../../services/packageStudioService";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("../../stores/databaseStore", () => ({
-  useDatabaseStore: { getState: () => ({ setResourceMetadataLocal: vi.fn() }) },
+  useDatabaseStore: { getState: () => ({ setResourceMetadataLocal: vi.fn(), fetchResourcesForLoadedCollections: vi.fn() }) },
 }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ save: async () => "/copy.tex" }));
 vi.mock("react-i18next", () => ({
@@ -105,4 +106,69 @@ it("rejects a stale preamble before writing a copy or changing the body", async 
   await screen.findByText(/The source or assignment changed/);
   expect(host.apply).not.toHaveBeenCalled();
   expect(invoke).not.toHaveBeenCalledWith("studio_copy_preamble_cmd", expect.anything());
+});
+
+async function reviewBasket() {
+  const { host, open } = fixture();
+  const items = [{ id: "one", path: "one.tex" }, { id: "missing", path: "missing.tex" }];
+  useInsertBasketStore.setState({ items });
+  const request = { items: items.slice(0, 1), current: vi.fn(() => true), verify: vi.fn(async () => {}) };
+  // App opens Studio only when the basket has package requirements. A body-only
+  // plan can appear before package analysis and is invalidated when it completes.
+  const requirements = [{ packageId: "booktabs", options: [] }];
+  host.sessions.set("f.tex", { drafts: { basket: {
+    fields: new Map([["request", request]]), included: true,
+    generated: { request, output: { code: "QUESTION", requirements, warnings: [] } },
+  } } });
+  render(open("tables"));
+  await waitFor(() => expect(screen.getByTestId("source").textContent).toBe("αQUESTIONβ"));
+  const review = () => fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+  // First show the changes panel, then review the active plan.
+  review();
+  review();
+  return { request, host, review, items };
+}
+
+it("rejects a changed insertion target after verification before writing a preamble", async () => {
+  const { host, request, items } = await reviewBasket();
+  request.verify.mockImplementationOnce(async () => { request.current.mockReturnValue(false); });
+  fireEvent.click(await screen.findByText("Apply changes"));
+  await screen.findByText(/database.basket.targetChanged/);
+  expect(host.apply).not.toHaveBeenCalled();
+  expect(invoke).not.toHaveBeenCalledWith("studio_copy_preamble_cmd", expect.anything());
+  expect(useInsertBasketStore.getState().items).toBe(items);
+});
+
+it("restores the assignment and keeps all items if the target changes during preamble creation", async () => {
+  const { host, request, items } = await reviewBasket();
+  const ipc = vi.mocked(invoke).getMockImplementation()!;
+  vi.mocked(invoke).mockImplementation(async (cmd, args) => {
+    const result = await ipc(cmd, args);
+    if (cmd === "studio_copy_preamble_cmd") request.current.mockReturnValue(false);
+    return result;
+  });
+  fireEvent.click(await screen.findByText("Apply changes"));
+  await screen.findByText(/database.basket.targetChanged/);
+  expect(invoke).toHaveBeenCalledWith("assign_file_preamble_cmd", { resourceId: "f", preambleId: "auto" });
+  expect(host.apply).not.toHaveBeenCalled();
+  expect(useInsertBasketStore.getState().items).toBe(items);
+});
+
+it("preserves the basket on cancelled review and consumes only applied items", async () => {
+  const { host, request, review, items } = await reviewBasket();
+  fireEvent.keyDown(await screen.findByText("Apply changes"), { key: "Escape" });
+  await waitFor(() => expect(screen.queryByText("Apply changes")).toBeNull());
+  expect(host.apply).not.toHaveBeenCalled();
+  expect(request.verify).not.toHaveBeenCalled();
+  expect(invoke).not.toHaveBeenCalledWith("studio_copy_preamble_cmd", expect.anything());
+  expect(useInsertBasketStore.getState().items).toEqual(items);
+  vi.mocked(host.apply).mockReturnValue(true);
+  review();
+  fireEvent.click(await screen.findByText("Apply changes"));
+  await waitFor(() => expect(useInsertBasketStore.getState().items).toEqual(items.slice(1)));
+  expect(host.apply).toHaveBeenCalledOnce();
+  expect(request.verify).toHaveBeenCalledOnce();
+  expect(invoke).toHaveBeenCalledWith("studio_copy_preamble_cmd", expect.objectContaining({
+    content: expect.stringContaining("\\usepackage{booktabs}"),
+  }));
 });

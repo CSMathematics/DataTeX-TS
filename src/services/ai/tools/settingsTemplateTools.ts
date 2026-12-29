@@ -29,9 +29,12 @@ export const settingsTemplateTools: AITool[] = [
     execute: async () => {
       const list = templates.map((template) => ({
         id: template.id,
-        name: template.name,
-        description: template.description,
+        name: template.name.en,
+        nameEl: template.name.el,
+        description: template.description.en,
+        descriptionEl: template.description.el,
         category: template.category,
+        languages: ["el", "en"],
       }));
       return okResult(`${list.length} document template(s) available.`, list);
     },
@@ -52,15 +55,20 @@ export const settingsTemplateTools: AITool[] = [
       const template = templates.find(
         (candidate) =>
           candidate.id.toLowerCase() === id ||
-          candidate.name.toLowerCase() === id,
+          candidate.name.el.toLowerCase() === id ||
+          candidate.name.en.toLowerCase() === id,
       );
       if (!template) return failResult(`Template '${args?.id}' not found.`);
-      return okResult(`Template '${template.name}' loaded.`, {
+      return okResult(`Template '${template.name.en}' loaded.`, {
         id: template.id,
-        name: template.name,
-        description: template.description,
+        name: template.name.en,
+        nameEl: template.name.el,
+        description: template.description.en,
+        descriptionEl: template.description.el,
         category: template.category,
-        content: truncateText(template.content, 30000),
+        language: "en",
+        content: truncateText(template.content.en, 30000),
+        contentEl: truncateText(template.content.el, 30000),
       });
     },
   },

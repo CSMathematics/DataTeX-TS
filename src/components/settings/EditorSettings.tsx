@@ -104,6 +104,13 @@ export const EditorSettings: React.FC<EditorSettingsProps> = ({
         checked={settings.minimap}
         onChange={(e) => onUpdate("minimap", e.currentTarget.checked)}
       />
+
+      <Switch
+        label={t("settings.editor.spellCheck.label")}
+        description={t("settings.editor.spellCheck.description")}
+        checked={settings.spellCheck ?? false}
+        onChange={(e) => onUpdate("spellCheck", e.currentTarget.checked)}
+      />
     </Stack>
   );
 };

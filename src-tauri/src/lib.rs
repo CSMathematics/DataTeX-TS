@@ -1,7 +1,7 @@
 use directories::ProjectDirs;
 use sqlx::Row;
 use std::fs;
-use tauri::{Manager, State};
+use tauri::{Emitter, Manager, State};
 use tokio::sync::Mutex;
 use uuid::Uuid;
 use walkdir::WalkDir; // For typed metadata queries
@@ -11,8 +11,10 @@ mod ai;
 mod ai_assets;
 mod bibliography;
 mod compiler;
+mod creator;
 mod database;
 mod diagnostics;
+mod exercise_profile;
 mod git;
 mod history;
 mod lsp;
@@ -77,6 +79,7 @@ async fn open_project(
             let mut db_guard = state.db_manager.lock().await;
             *db_guard = Some(new_manager);
             drop(db_guard);
+            let _ = app_handle.emit("datatex:database-changed", ());
             backfill_and_watch_bibliography(
                 pool,
                 app_handle,
@@ -94,11 +97,14 @@ async fn open_project(
 }
 
 #[tauri::command]
-fn get_db_path() -> Result<String, String> {
+async fn get_db_path(state: State<'_, AppState>) -> Result<String, String> {
+    if let Some(manager) = state.db_manager.lock().await.as_ref() {
+        return Ok(manager.path.clone());
+    }
+    // The global database opens asynchronously during startup.
     let proj_dirs = ProjectDirs::from("", "", "datatex");
     if let Some(proj_dirs) = proj_dirs {
-        let db_path = proj_dirs.data_dir().join("project.db");
-        Ok(db_path.to_string_lossy().to_string())
+        Ok(format!("{}/project.db", proj_dirs.data_dir().display()))
     } else {
         Err("Could not determine project directories".to_string())
     }
@@ -1263,6 +1269,126 @@ async fn create_collection_cmd(
     Ok(())
 }
 
+fn validate_new_database_name(value: &str) -> Result<&str, String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() || trimmed.contains(['/', '\\']) {
+        return Err("INVALID_NAME".to_string());
+    }
+    Ok(trimmed)
+}
+
+fn validate_new_database_folder_name(value: &str) -> Result<&str, String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty()
+        || trimmed == "."
+        || trimmed == ".."
+        || trimmed.contains(['/', '\\'])
+        || trimmed.contains('\0')
+    {
+        return Err("INVALID_FOLDER_NAME".to_string());
+    }
+    Ok(trimmed)
+}
+
+async fn create_database_at(
+    pool: &sqlx::SqlitePool,
+    name: &str,
+    description: Option<&str>,
+    parent_path: &str,
+    folder_name: &str,
+) -> Result<String, String> {
+    let name = validate_new_database_name(name)?;
+    let folder_name = validate_new_database_folder_name(folder_name)?;
+    let parent_path = parent_path.trim();
+    if parent_path.is_empty() {
+        return Err("PARENT_NOT_FOUND".to_string());
+    }
+
+    let existing_names: Vec<(String,)> = sqlx::query_as("SELECT name FROM collections")
+        .fetch_all(pool)
+        .await
+        .map_err(|error| error.to_string())?;
+    if existing_names
+        .iter()
+        .any(|(existing,)| existing.to_lowercase() == name.to_lowercase())
+    {
+        return Err("COLLECTION_NAME_EXISTS".to_string());
+    }
+
+    let parent = std::path::Path::new(parent_path);
+    match tokio::fs::metadata(parent).await {
+        Ok(metadata) if metadata.is_dir() => {}
+        _ => return Err("PARENT_NOT_FOUND".to_string()),
+    }
+
+    let target = parent.join(folder_name);
+    let target_path = target
+        .to_str()
+        .ok_or_else(|| "INVALID_PATH".to_string())?
+        .to_string();
+    match tokio::fs::create_dir(&target).await {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            return Err("FOLDER_EXISTS".to_string());
+        }
+        Err(error) => return Err(format!("CREATE_FOLDER_FAILED: {}", error)),
+    }
+
+    let description = description.map(str::trim).filter(|value| !value.is_empty());
+    let insert_result = sqlx::query(
+        "INSERT INTO collections (name, description, icon, type, path)
+         VALUES (?, ?, 'database', 'files', ?)",
+    )
+    .bind(name)
+    .bind(description)
+    .bind(&target_path)
+    .execute(pool)
+    .await;
+
+    if let Err(error) = insert_result {
+        if let Err(cleanup_error) = tokio::fs::remove_dir(&target).await {
+            eprintln!(
+                "Failed to remove new database folder after insert error: {}",
+                cleanup_error
+            );
+        }
+        let message = error.to_string();
+        return Err(if message.to_lowercase().contains("unique") {
+            "COLLECTION_NAME_EXISTS".to_string()
+        } else {
+            message
+        });
+    }
+
+    Ok(target_path)
+}
+
+#[tauri::command]
+async fn create_database_cmd(
+    name: String,
+    description: Option<String>,
+    parent_path: String,
+    folder_name: String,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    let pool = {
+        let db_guard = state.db_manager.lock().await;
+        db_guard
+            .as_ref()
+            .ok_or("Database not initialized")?
+            .pool
+            .clone()
+    };
+    create_database_at(
+        &pool,
+        &name,
+        description.as_deref(),
+        &parent_path,
+        &folder_name,
+    )
+    .await
+}
+
 #[tauri::command]
 async fn get_resources_by_collection_cmd(
     collection: String,
@@ -1869,6 +1995,284 @@ mod folder_import_tests {
     }
 }
 
+#[cfg(test)]
+mod import_file_tests {
+    use super::*;
+    use sqlx::sqlite::SqlitePoolOptions;
+
+    async fn test_manager() -> DatabaseManager {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .expect("in-memory database");
+        sqlx::query(
+            "CREATE TABLE collections (
+                name TEXT PRIMARY KEY NOT NULL,
+                description TEXT,
+                icon TEXT,
+                type TEXT NOT NULL,
+                path TEXT,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            )",
+        )
+        .execute(&pool)
+        .await
+        .expect("collections schema");
+        sqlx::query(
+            "CREATE TABLE resources (
+                id TEXT PRIMARY KEY NOT NULL,
+                path TEXT NOT NULL UNIQUE,
+                type TEXT NOT NULL,
+                collection TEXT NOT NULL,
+                title TEXT,
+                content_hash TEXT,
+                metadata JSON DEFAULT '{}',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            )",
+        )
+        .execute(&pool)
+        .await
+        .expect("resources schema");
+        DatabaseManager {
+            pool,
+            path: ":memory:".to_string(),
+        }
+    }
+
+    async fn add_collection(manager: &DatabaseManager, name: &str, path: &str) {
+        sqlx::query("INSERT INTO collections (name, type, path) VALUES (?, 'files', ?)")
+            .bind(name)
+            .bind(path)
+            .execute(&manager.pool)
+            .await
+            .expect("collection row");
+    }
+
+    #[tokio::test]
+    async fn registers_an_unregistered_file_that_already_lives_in_the_collection() {
+        let dir = tempfile::tempdir().unwrap();
+        let collection_path = dir.path().to_str().unwrap();
+        let file_path = dir.path().join("lesson.tex");
+        fs::write(&file_path, "content").unwrap();
+        let manager = test_manager().await;
+        add_collection(&manager, "course", collection_path).await;
+
+        import_file_into_collection(&manager, file_path.to_str().unwrap(), "course")
+            .await
+            .expect("existing unregistered file should be registered");
+
+        let row: (String, String, String, String) = sqlx::query_as(
+            "SELECT path, type, collection, title FROM resources",
+        )
+        .fetch_one(&manager.pool)
+        .await
+        .expect("resource row");
+        assert_eq!(row.0, file_path.to_str().unwrap());
+        assert_eq!(row.1, "file");
+        assert_eq!(row.2, "course");
+        assert_eq!(row.3, "lesson.tex");
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[tokio::test]
+    async fn rejects_a_file_already_registered_in_the_collection() {
+        let dir = tempfile::tempdir().unwrap();
+        let collection_path = dir.path().to_str().unwrap();
+        let file_path = dir.path().join("lesson.tex");
+        fs::write(&file_path, "content").unwrap();
+        let manager = test_manager().await;
+        add_collection(&manager, "course", collection_path).await;
+        sqlx::query(
+            "INSERT INTO resources (id, path, type, collection, title)
+             VALUES ('resource-1', ?, 'file', 'course', 'lesson.tex')",
+        )
+        .bind(file_path.to_str().unwrap())
+        .execute(&manager.pool)
+        .await
+        .expect("registered resource");
+
+        let error = import_file_into_collection(&manager, file_path.to_str().unwrap(), "course")
+            .await
+            .expect_err("registered file must be refused");
+        assert_eq!(error, "ALREADY_IN_COLLECTION:course");
+    }
+}
+
+#[cfg(test)]
+mod create_database_tests {
+    use super::*;
+    use sqlx::sqlite::SqlitePoolOptions;
+
+    struct TempRoot(std::path::PathBuf);
+
+    impl TempRoot {
+        fn new() -> Self {
+            let path = std::env::temp_dir().join(format!(
+                "datatex-new-database-{}",
+                Uuid::new_v4()
+            ));
+            fs::create_dir_all(&path).expect("temporary root");
+            Self(path)
+        }
+
+        fn as_str(&self) -> &str {
+            self.0.to_str().expect("utf-8 temporary root")
+        }
+    }
+
+    impl Drop for TempRoot {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    async fn test_pool() -> sqlx::SqlitePool {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .expect("in-memory database");
+        sqlx::query(
+            "CREATE TABLE collections (
+                name TEXT PRIMARY KEY NOT NULL,
+                description TEXT,
+                icon TEXT,
+                type TEXT NOT NULL,
+                path TEXT
+            )",
+        )
+        .execute(&pool)
+        .await
+        .expect("collections schema");
+        pool
+    }
+
+    #[tokio::test]
+    async fn creates_new_root_folder_and_collection() {
+        let temp = TempRoot::new();
+        let pool = test_pool().await;
+
+        let path = create_database_at(
+            &pool,
+            "  Analysis  ",
+            Some("  Notes for the course  "),
+            temp.as_str(),
+            "analysis-root",
+        )
+        .await
+        .expect("create database");
+
+        let expected_root = temp.0.join("analysis-root");
+        assert_eq!(path, expected_root.to_str().unwrap());
+        assert!(expected_root.is_dir());
+        let row: (String, Option<String>, Option<String>, String, String) = sqlx::query_as(
+            "SELECT name, description, icon, type, path FROM collections WHERE name = 'Analysis'",
+        )
+        .fetch_one(&pool)
+        .await
+        .expect("collection row");
+        assert_eq!(row.0, "Analysis");
+        assert_eq!(row.1.as_deref(), Some("Notes for the course"));
+        assert_eq!(row.2.as_deref(), Some("database"));
+        assert_eq!(row.3, "files");
+        assert_eq!(row.4, expected_root.to_str().unwrap());
+    }
+
+    #[tokio::test]
+    async fn rejects_an_existing_folder_without_creating_a_row() {
+        let temp = TempRoot::new();
+        let pool = test_pool().await;
+        fs::create_dir(temp.0.join("existing")).expect("existing folder");
+
+        let error = create_database_at(&pool, "Math", None, temp.as_str(), "existing")
+            .await
+            .expect_err("existing folder must fail");
+        assert_eq!(error, "FOLDER_EXISTS");
+        let count: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM collections")
+            .fetch_one(&pool)
+            .await
+            .expect("count");
+        assert_eq!(count.0, 0);
+    }
+
+    #[tokio::test]
+    async fn rejects_duplicate_collection_name_before_creating_the_folder() {
+        let temp = TempRoot::new();
+        let pool = test_pool().await;
+        sqlx::query("INSERT INTO collections (name, type) VALUES ('Math', 'files')")
+            .execute(&pool)
+            .await
+            .expect("existing collection");
+
+        let error = create_database_at(&pool, "math", None, temp.as_str(), "math")
+            .await
+            .expect_err("duplicate name must fail");
+        assert_eq!(error, "COLLECTION_NAME_EXISTS");
+        assert!(!temp.0.join("math").exists());
+        let count: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM collections")
+            .fetch_one(&pool)
+            .await
+            .expect("count");
+        assert_eq!(count.0, 1);
+    }
+
+    #[tokio::test]
+    async fn rejects_parent_traversal_folder_names() {
+        let temp = TempRoot::new();
+        let pool = test_pool().await;
+
+        for invalid in ["../escape", "nested/folder", "nested\\folder", ".", "..", " "] {
+            let error = create_database_at(&pool, "Math", None, temp.as_str(), invalid)
+                .await
+                .expect_err("invalid folder name must fail");
+            assert_eq!(error, "INVALID_FOLDER_NAME", "input: {invalid:?}");
+        }
+        let count: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM collections")
+            .fetch_one(&pool)
+            .await
+            .expect("count");
+        assert_eq!(count.0, 0);
+    }
+
+    #[tokio::test]
+    async fn rejects_a_missing_parent_directory() {
+        let temp = TempRoot::new();
+        let pool = test_pool().await;
+        let missing = temp.0.join("missing").join("parent");
+        let error = create_database_at(
+            &pool,
+            "Math",
+            None,
+            missing.to_str().unwrap(),
+            "math",
+        )
+        .await
+        .expect_err("missing parent must fail");
+        assert_eq!(error, "PARENT_NOT_FOUND");
+    }
+
+    #[tokio::test]
+    async fn removes_the_new_folder_when_the_insert_fails() {
+        let temp = TempRoot::new();
+        let pool = test_pool().await;
+        sqlx::query(
+            "CREATE TRIGGER fail_collection_insert BEFORE INSERT ON collections
+             BEGIN SELECT RAISE(ABORT, 'insert failed'); END;",
+        )
+        .execute(&pool)
+        .await
+        .expect("failure trigger");
+
+        let error = create_database_at(&pool, "Math", None, temp.as_str(), "math")
+            .await
+            .expect_err("insert must fail");
+        assert!(error.contains("insert failed"));
+        assert!(!temp.0.join("math").exists());
+    }
+}
+
 #[tauri::command]
 async fn delete_collection_cmd(
     collection_name: String,
@@ -1888,19 +2292,52 @@ async fn delete_resource_cmd(id: String, state: State<'_, AppState>) -> Result<(
     db.delete_resource(&id).await
 }
 
+fn write_new_resource(path: &std::path::Path, content: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    let parent = path.parent().ok_or(std::io::ErrorKind::InvalidInput)?;
+    let mut file = tempfile::NamedTempFile::new_in(parent)?;
+    file.write_all(content.as_bytes())?;
+    file.as_file().sync_all()?;
+    file.persist_noclobber(path).map_err(|error| error.error)?;
+    Ok(())
+}
+
+#[test]
+fn new_resource_preserves_existing_files_even_through_an_alias() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Άσκηση.tex");
+    write_new_resource(&path, "original").unwrap();
+    let alias = dir.path().join("sheet.tex");
+    fs::hard_link(&path, &alias).unwrap();
+    assert_eq!(
+        write_new_resource(&alias, "replacement").unwrap_err().kind(),
+        std::io::ErrorKind::AlreadyExists
+    );
+    assert_eq!(fs::read_to_string(path).unwrap(), "original");
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
+}
+
 #[tauri::command]
 async fn create_resource_cmd(
     path: String,
     collection_name: String,
     content: String,
     metadata: Option<serde_json::Value>,
+    create_new: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let db_guard = state.db_manager.lock().await;
     let db = db_guard.as_ref().ok_or("Database not initialized")?;
 
     // 1. Write file to disk
-    fs::write(&path, &content).map_err(|e| e.to_string())?;
+    if create_new == Some(true) {
+        write_new_resource(path.as_ref(), &content).map_err(|error| match error.kind() {
+            std::io::ErrorKind::AlreadyExists => "RESOURCE_EXISTS".to_owned(),
+            _ => error.to_string(),
+        })?;
+    } else {
+        fs::write(&path, &content).map_err(|e| e.to_string())?;
+    }
 
     // 2. Add to database
     let file_name = std::path::Path::new(&path)
@@ -2202,19 +2639,11 @@ async fn create_folder_cmd(
     db.add_resource(&resource).await
 }
 
-#[tauri::command]
-async fn import_file_cmd(
-    path: String,
-    collection_name: String,
-    state: State<'_, AppState>,
+async fn import_file_into_collection(
+    db: &DatabaseManager,
+    path: &str,
+    collection_name: &str,
 ) -> Result<(), String> {
-    println!(
-        "import_file_cmd called with path: '{}', collection: '{}'",
-        path, collection_name
-    );
-    let db_guard = state.db_manager.lock().await;
-    let db = db_guard.as_ref().ok_or("Database not initialized")?;
-
     // 1. Get Collection Path
     // Since we don't have get_collection_by_name exposed yet, fetch all and find.
     let collections = db.get_collections().await?;
@@ -2227,22 +2656,39 @@ async fn import_file_cmd(
     let col_path = std::path::Path::new(&col_path_str);
 
     // 2. Prepare Destination Path
-    let src_path = std::path::Path::new(&path);
+    let src_path = std::path::Path::new(path);
     let file_name = src_path.file_name().ok_or("Invalid source file name")?;
 
     let mut dest_path = col_path.join(file_name);
 
-    // A resource already stored at this exact destination must not be treated
-    // as a filename collision and copied under an auto-renamed name. Canonical
-    // paths also cover relative/absolute spellings and symlinks.
-    if let (Ok(source), Ok(destination)) = (src_path.canonicalize(), dest_path.canonicalize()) {
-        if source == destination {
+    // A file already stored at this exact destination must not be treated as a
+    // filename collision and copied under an auto-renamed name. Canonical paths
+    // also cover relative/absolute spellings and symlinks.
+    let same_file = match (src_path.canonicalize(), dest_path.canonicalize()) {
+        (Ok(source), Ok(destination)) => source == destination,
+        _ => false,
+    };
+
+    if same_file {
+        // The file already lives in the collection folder. If it is registered
+        // it is genuinely already in the collection; if it is not (for example
+        // a file created from a template and saved straight into the folder),
+        // register the existing file in place instead of refusing the import.
+        let dest_path_str = dest_path.to_string_lossy().to_string();
+        let registered: Option<(String,)> =
+            sqlx::query_as("SELECT id FROM resources WHERE path = ? OR path = ?")
+                .bind(&dest_path_str)
+                .bind(path)
+                .fetch_optional(&db.pool)
+                .await
+                .map_err(|e| e.to_string())?;
+        if registered.is_some() {
             return Err(format!("ALREADY_IN_COLLECTION:{}", collection_name));
         }
     }
 
     // 3. Handle Duplicates (Auto-rename)
-    if dest_path.exists() {
+    if !same_file && dest_path.exists() {
         let file_stem = src_path
             .file_stem()
             .unwrap_or_default()
@@ -2267,7 +2713,9 @@ async fn import_file_cmd(
     }
 
     // 4. Perform Copy
-    fs::copy(src_path, &dest_path).map_err(|e| format!("Failed to copy file: {}", e))?;
+    if !same_file {
+        fs::copy(src_path, &dest_path).map_err(|e| format!("Failed to copy file: {}", e))?;
+    }
 
     // 5. Register NEW path in Database
     let final_path_str = dest_path.to_string_lossy().to_string();
@@ -2303,7 +2751,7 @@ async fn import_file_cmd(
         id: Uuid::new_v4().to_string(),
         path: final_path_str,
         kind: kind.to_string(),
-        collection: collection_name,
+        collection: collection_name.to_string(),
         title: Some(final_file_name),
         content_hash: None,
         metadata: Some(serde_json::json!({})),
@@ -2313,6 +2761,21 @@ async fn import_file_cmd(
     };
 
     db.add_resource(&resource).await
+}
+
+#[tauri::command]
+async fn import_file_cmd(
+    path: String,
+    collection_name: String,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    println!(
+        "import_file_cmd called with path: '{}', collection: '{}'",
+        path, collection_name
+    );
+    let db_guard = state.db_manager.lock().await;
+    let db = db_guard.as_ref().ok_or("Database not initialized")?;
+    import_file_into_collection(db, &path, &collection_name).await
 }
 
 #[tauri::command]
@@ -3977,15 +4440,20 @@ async fn save_typed_metadata_cmd(
     resource_id: String,
     resource_type: String,
     metadata: serde_json::Value,
+    expected_profile: Option<serde_json::Value>,
+    scope: Option<String>,
 ) -> Result<serde_json::Value, String> {
     let pool = {
         let db_guard = state.db_manager.lock().await;
-        db_guard
-            .as_ref()
-            .ok_or("Database not initialized")?
-            .pool
-            .clone()
+        let db = db_guard.as_ref().ok_or("Database not initialized")?;
+        if scope.as_ref().is_some_and(|path| path != &db.path) {
+            return Err("exercise_profile_conflict".into());
+        }
+        db.pool.clone()
     };
+    if let ("file", Some(expected)) = (resource_type.as_str(), expected_profile) {
+        return exercise_profile::save_checked(&pool, resource_id, metadata, expected).await;
+    }
     save_typed_metadata_in_pool(&pool, resource_id, resource_type, metadata).await
 }
 
@@ -4006,6 +4474,16 @@ async fn save_typed_metadata_on(
     resource_id: String,
     resource_type: String,
     metadata: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    save_metadata_snapshot(conn, resource_id, resource_type, metadata, None).await
+}
+
+async fn save_metadata_snapshot(
+    conn: &mut sqlx::SqliteConnection,
+    resource_id: String,
+    resource_type: String,
+    metadata: serde_json::Value,
+    expected_profile: Option<serde_json::Value>,
 ) -> Result<serde_json::Value, String> {
     use sqlx::Connection;
     // The editor sends a complete metadata snapshot. Normalize every
@@ -4485,6 +4963,17 @@ async fn save_typed_metadata_on(
         .flatten()
         .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok());
 
+    // Compare inside the write transaction. Independent tag or preamble edits
+    // do not make a teaching profile stale.
+    if let Some(expected) = expected_profile {
+        let current = existing_metadata
+            .as_ref()
+            .unwrap_or(&serde_json::Value::Null);
+        if exercise_profile::profile(current) != exercise_profile::profile(&expected) {
+            return Err("exercise_profile_conflict".into());
+        }
+    }
+
     validate_metadata_foreign_keys(
         &mut transaction,
         &resource_id,
@@ -4497,20 +4986,27 @@ async fn save_typed_metadata_on(
         .as_object()
         .expect("metadata was validated as an object")
         .clone();
-    if let Some(serde_json::Value::Object(existing_object)) = existing_metadata {
+    if let Some(serde_json::Value::Object(existing_object)) = &existing_metadata {
         for (key, value) in existing_object {
             // Preamble keys are filtered from snapshots, but a save that does
             // not mention them must not silently drop the current selection.
             if matches!(key.as_str(), "preamble" | "preambleId") {
-                if !preamble_supplied && !persisted_object.contains_key(&key) {
-                    persisted_object.insert(key, value);
+                if !preamble_supplied && !persisted_object.contains_key(key) {
+                    persisted_object.insert(key.clone(), value.clone());
                 }
                 continue;
             }
-            if !snapshot_keys.contains(&key.as_str()) && !persisted_object.contains_key(&key) {
-                persisted_object.insert(key, value);
+            if !snapshot_keys.contains(&key.as_str()) && !persisted_object.contains_key(key) {
+                persisted_object.insert(key.clone(), value.clone());
             }
         }
+    }
+    if resource_type == "file" {
+        exercise_profile::normalize(
+            metadata.as_object().ok_or("Invalid file metadata")?,
+            &mut persisted_object,
+            existing_metadata.as_ref(),
+        )?;
     }
     let persisted_metadata = serde_json::Value::Object(persisted_object);
 
@@ -5985,6 +6481,7 @@ async fn load_typed_metadata_with_manager(
             // Load main record
             let main_row = sqlx::query(
                 "SELECT file_type_id, field_id, difficulty, solved_prooved, build_command, file_description, preamble_id,
+                    (SELECT metadata FROM resources WHERE id=resource_files.resource_id) AS file_metadata,
                     EXISTS(SELECT 1 FROM solution_files s JOIN resources r ON r.path=s.source_path
                            WHERE r.id=resource_files.resource_id) AS solution_managed
                  FROM resource_files WHERE resource_id = ?"
@@ -5997,7 +6494,8 @@ async fn load_typed_metadata_with_manager(
             if let Some(row) = main_row {
                 let file_type_id: Option<String> = row.try_get("file_type_id").ok();
                 let field_id: Option<String> = row.try_get("field_id").ok();
-                let difficulty: Option<i32> = row.try_get("difficulty").ok();
+                let difficulty: Option<i32> =
+                    row.try_get("difficulty").map_err(|e| e.to_string())?;
                 let solved_prooved: Option<bool> = row.try_get("solved_prooved").ok();
                 let build_command: Option<String> = row.try_get("build_command").ok();
                 let file_description: Option<String> = row.try_get("file_description").ok();
@@ -6069,7 +6567,15 @@ async fn load_typed_metadata_with_manager(
                     crate::tags::service::load_resource_tag_names(&manager.pool, &resource_id)
                         .await?;
 
-                return Ok(Some(serde_json::json!({
+                let file_metadata: Option<serde_json::Value> =
+                    row.try_get("file_metadata").map_err(|e| e.to_string())?;
+                // A solution link can create a typed row containing only the
+                // completion flag before the legacy profile is edited.
+                let difficulty = difficulty.or_else(|| {
+                    let level = file_metadata.as_ref()?["difficulty"].as_i64()?;
+                    (1..=5).contains(&level).then_some(level as i32)
+                });
+                let mut result = serde_json::json!({
                     "fileTypeId": file_type_id,
                     "fieldId": field_id,
                     "difficulty": difficulty,
@@ -6083,7 +6589,11 @@ async fn load_typed_metadata_with_manager(
                     "subsections": subsections,
                     "exerciseTypes": exercise_types,
                     "customTags": custom_tags
-                })));
+                });
+                if let (Some(object), Some(metadata)) = (result.as_object_mut(), file_metadata) {
+                    object.extend(exercise_profile::fields(&metadata));
+                }
+                return Ok(Some(result));
             }
         }
         "document" => {
@@ -6897,6 +7407,116 @@ mod typed_metadata_round_trip_tests {
                 "round-trip mismatch for {field}"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn exercise_profile_survives_reopen_and_preserves_imported_values() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path().to_str().unwrap();
+        let db = DatabaseManager::new(dir).await.unwrap();
+        sqlx::query("INSERT INTO collections (name, type) VALUES ('metadata-tests', 'files')")
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        let old = json!({"goals":["Όρια"], "questionType":"oral", "cognitiveLevel":"custom", "difficulty":1});
+        add_resource(&db, "q", "file", old.clone()).await;
+        sqlx::query("INSERT INTO resource_files(resource_id, solved_prooved) VALUES ('q', 1)")
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        assert_eq!(load(&db, "q", "file").await["difficulty"], 1);
+        let mut input = old.clone();
+        input["estimatedMinutes"] = json!(0);
+        input["suggestedPoints"] = json!(2.25);
+        input["difficulty"] = json!(5);
+        let saved = exercise_profile::save_checked(&db.pool, "q".into(), input, old)
+            .await
+            .unwrap();
+        db.pool.close().await;
+        let reopened = DatabaseManager::new(dir).await.unwrap();
+        let mut loaded = load(&reopened, "q", "file").await;
+        assert_eq!(loaded["estimatedMinutes"], 0);
+        assert_eq!(loaded["suggestedPoints"], 2.25);
+        assert_eq!(loaded["difficulty"], 5);
+        assert_eq!(loaded["learningObjectives"], json!(["Όρια"]));
+        assert_eq!(loaded["questionType"], "oral");
+        assert_eq!(loaded["cognitiveLevel"], "custom");
+        loaded["learningObjectives"] = json!([]);
+        loaded["difficulty"] = json!(null);
+        let cleared = exercise_profile::save_checked(&reopened.pool, "q".into(), loaded, saved)
+            .await
+            .unwrap();
+        assert!(cleared.get("goals").is_none());
+        assert!(cleared.get("learningObjectives").is_none());
+        assert!(load(&reopened, "q", "file").await["difficulty"].is_null());
+    }
+
+    #[tokio::test]
+    async fn exercise_profile_preserves_taxonomy_and_rejects_stale_or_invalid_updates() {
+        let manager = test_manager().await;
+        add_hierarchy(&manager).await;
+        let old = json!({"goals":"Παράγωγοι", "privateNote":"preserve"});
+        add_resource(&manager, "q", "file", old.clone()).await;
+        let input = json!({
+            "estimatedMinutes": 12, "suggestedPoints": 0, "difficulty": 3,
+            "cognitiveLevel": "apply", "assessmentSuitable": false,
+            "questionType": "short", "learningObjectives": [" Όριο ", "Όριο", "Συνέχεια"],
+            "requiredConcepts": ["Πραγματικοί αριθμοί"], "chapters":["metadata-chapter"],
+            "sections":["metadata-section"], "exerciseTypes":["proof"], "customTags":["Άλγεβρα"]
+        });
+        let saved = exercise_profile::save_checked(&manager.pool, "q".into(), input, old.clone())
+            .await
+            .unwrap();
+        assert_eq!(saved["learningObjectives"], json!(["Όριο", "Συνέχεια"]));
+        assert!(saved.get("goals").is_none());
+        assert_eq!(saved["privateNote"], "preserve");
+        let loaded = load(&manager, "q", "file").await;
+        assert_eq!(
+            exercise_profile::profile(&saved),
+            exercise_profile::profile(&loaded)
+        );
+        assert_fields(
+            &saved,
+            &loaded,
+            &["chapters", "sections", "exerciseTypes", "customTags"],
+        );
+        assert_eq!(loaded["assessmentSuitable"], false);
+        assert_eq!(loaded["suggestedPoints"], 0);
+        assert_eq!(
+            exercise_profile::save_checked(&manager.pool, "q".into(), json!({}), old)
+                .await
+                .unwrap_err(),
+            "exercise_profile_conflict"
+        );
+        for invalid in [
+            json!({"estimatedMinutes": -1}),
+            json!({"estimatedMinutes": 1.5}),
+            json!({"suggestedPoints": -0.5}),
+            json!({"suggestedPoints": "2,5"}),
+            json!({"assessmentSuitable":"false"}),
+            json!({"questionType":"unknown"}),
+            json!({"learningObjectives":[42]}),
+            json!({"requiredConcepts": ["α".repeat(501)]}),
+            json!({"cognitiveLevel": 3}),
+            json!({"difficulty":6}),
+        ] {
+            assert!(save(&manager, "q", "file", invalid).await.is_err());
+        }
+        assert_eq!(load(&manager, "q", "file").await, loaded);
+        let partial = save(&manager, "q", "file", json!({"suggestedPoints": 2.5}))
+            .await
+            .unwrap();
+        assert_eq!(partial["estimatedMinutes"], 12);
+        assert_eq!(partial["suggestedPoints"], 2.5);
+        let cleared = exercise_profile::save_checked(&manager.pool, "q".into(), json!({
+            "estimatedMinutes":null, "suggestedPoints":null, "assessmentSuitable":null,
+            "questionType":null, "cognitiveLevel":null, "learningObjectives":[], "requiredConcepts":[]
+        }), partial).await.unwrap();
+        assert_eq!(exercise_profile::profile(&cleared), json!({}));
+        assert_eq!(
+            exercise_profile::profile(&load(&manager, "q", "file").await),
+            json!({})
+        );
     }
 
     #[tokio::test]
@@ -7911,6 +8531,28 @@ pub fn run() {
             git_write_gitignore_cmd,
             open_project,
             get_db_path,
+            creator::save_draft_cmd,
+            creator::list_drafts_cmd,
+            creator::load_draft_cmd,
+            creator::draft_sources_cmd,
+            creator::draft_snapshot_cmd,
+            creator::composition::compose_draft_cmd,
+            creator::composition::check_exercise_cmd,
+            creator::composition::question_source_cmd,
+            creator::composition::hints::hint_source_cmd,
+            creator::composition::hints::save_exercise_hints_cmd,
+            creator::composition::hints::creator_hint_reviews_cmd,
+            creator::composition::mistakes::mistake_source_cmd,
+            creator::composition::mistakes::creator_mistake_reviews_cmd,
+            creator::composition::mistakes::save_exercise_mistakes_cmd,
+            creator::answers::creator_answers_cmd,
+            creator::answers::creator_answer_reviews_cmd,
+            creator::composition::output::draft_output_cmd,
+            creator::composition::output::preview::draft_preview_cmd,
+            creator::composition::output::preview::release_draft_preview_cmd,
+            creator::composition::output::basket_input_cmd,
+            creator::composition::output::basket_body_cmd,
+            creator::composition::output::basket_sources_cmd,
             compile_tex,
             solution_preview::compile_solution_cmd,
             solutions::list_solutions_cmd,
@@ -7995,6 +8637,7 @@ pub fn run() {
             // New Commands
             get_collections_cmd,
             create_collection_cmd,
+            create_database_cmd,
             get_resources_by_collection_cmd,
             get_resources_by_collections_cmd, // Batch version for performance
             get_preamble_resources_cmd,

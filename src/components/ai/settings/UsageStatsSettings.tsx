@@ -441,7 +441,7 @@ export const UsageStatsSettings: React.FC = () => {
         <Button
           size="xs"
           variant="light"
-          color="red"
+          color="var(--app-danger)"
           leftSection={<IconTrash size={13} />}
           disabled={Object.keys(usageDaily).length === 0}
           onClick={() => setClearOpen(true)}
@@ -470,7 +470,7 @@ export const UsageStatsSettings: React.FC = () => {
           </Button>
           <Button
             size="xs"
-            color="red"
+            color="var(--app-danger)"
             onClick={() => {
               clearUsageHistory();
               setClearOpen(false);

@@ -80,7 +80,7 @@ export function LayoutSelector({ layout }: { layout: LayoutController }) {
               onClick={() => apply(entry.layout)}>
               <LayoutThumbnail layout={entry.layout} /><span>{entry.name}</span>
             </button>
-            <ActionIcon size={26} variant="subtle" color="gray"
+            <ActionIcon size={26} variant="subtle" color="var(--app-text-muted)"
               aria-label={`${t("workspace.delete")}: ${entry.name}`} onClick={() => layout.remove(entry.name)}>
               <IconTrash size={15} />
             </ActionIcon>

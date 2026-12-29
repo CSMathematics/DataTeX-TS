@@ -204,7 +204,7 @@ export const ListsTab: React.FC<ListsTabProps> = ({
         <Group justify="space-between" mb="xs">
           <Group gap="xs">
             <Text fw={700}>Enumitem Package</Text>
-            <Badge variant="outline" color="yellow">
+            <Badge variant="outline" color="var(--app-warning)">
               Recommended
             </Badge>
           </Group>
@@ -276,7 +276,7 @@ export const ListsTab: React.FC<ListsTabProps> = ({
                   }
                   rightSection={
                     newListName ? (
-                      <FontAwesomeIcon icon={faCheck} color="green" />
+                      <FontAwesomeIcon icon={faCheck} color="var(--app-success)" />
                     ) : null
                   }
                 />
@@ -474,7 +474,7 @@ export const ListsTab: React.FC<ListsTabProps> = ({
                 mt="xs"
                 onClick={handleAdd}
                 leftSection={<FontAwesomeIcon icon={faPlus} />}
-                color="teal"
+                color="var(--app-success)"
               >
                 Create Custom List
               </Button>
@@ -494,11 +494,11 @@ export const ListsTab: React.FC<ListsTabProps> = ({
                 p="xs"
                 style={{
                   borderRadius: 4,
-                  borderLeft: "3px solid var(--mantine-color-blue-6)",
+                  borderLeft: "3px solid var(--app-accent-color)",
                 }}
               >
                 <Group gap="sm">
-                  <ThemeIcon variant="light" color="gray">
+                  <ThemeIcon variant="light" color="var(--app-text-muted)">
                     <FontAwesomeIcon
                       icon={l.baseType === "enumerate" ? faListOl : faListUl}
                     />
@@ -516,7 +516,7 @@ export const ListsTab: React.FC<ListsTabProps> = ({
                   </Stack>
                 </Group>
                 <ActionIcon
-                  color="red"
+                  color="var(--app-danger)"
                   variant="subtle"
                   onClick={() => onRemoveList(l.id)}
                 >

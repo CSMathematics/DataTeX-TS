@@ -22,6 +22,26 @@ import { useDatabaseStore } from "../../stores/databaseStore";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { useProjectStore } from "../../stores/projectStore";
 import { registerAppCommands } from "../appCommandRegistry";
+import type { PermissionMode } from "./permissionPolicy";
+
+function setConversationPermissionMode(
+  id: string,
+  mode: PermissionMode,
+): void {
+  useAIStore.setState({
+    conversations: [
+      {
+        id,
+        title: "Test",
+        messages: [],
+        permissionMode: mode,
+        createdAt: 0,
+        updatedAt: 0,
+      },
+    ],
+    activeConversationId: id,
+  });
+}
 
 beforeEach(() => {
   invokeMock.mockImplementation((command: string) => {
@@ -33,7 +53,9 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.clearAllMocks();
-  useAIApprovalStore.setState({ pending: null });
+  useAIApprovalStore.getState().cancelAll();
+  useAIApprovalStore.getState().clearResolved();
+  useAIStore.setState({ conversations: [], activeConversationId: null });
   useDatabaseStore.setState({
     collections: [],
     resources: [],
@@ -417,6 +439,134 @@ describe("AI tool registry", () => {
     } finally {
       unregister();
     }
+  });
+
+  it("blocks state-changing tools in Plan mode and allows read-only calls", async () => {
+    setConversationPermissionMode("conv-plan", "plan");
+    useProjectStore.setState({ projectRoots: ["/workspace/project"] });
+    const context = { conversationId: "conv-plan" };
+
+    const blockedWrite = await executeAgentTool(
+      "propose_file_change",
+      { path: "/workspace/project/plan.tex", content: "nope" },
+      context,
+    );
+    expect(blockedWrite.ok).toBe(false);
+    expect(blockedWrite.message).toContain("Blocked by Plan mode");
+    expect(fsMock.writeTextFile).not.toHaveBeenCalled();
+    expect(useAIApprovalStore.getState().pending).toBeNull();
+
+    const read = await executeAgentTool(
+      "list_app_commands",
+      { query: "git_status_cmd" },
+      context,
+    );
+    expect(read.ok).toBe(true);
+
+    const readOnlyCommand = await executeAgentTool(
+      "invoke_app_command",
+      { command: "get_collections_cmd", args: {} },
+      context,
+    );
+    expect(readOnlyCommand.ok).toBe(true);
+
+    const blockedCommand = await executeAgentTool(
+      "invoke_app_command",
+      { command: "git_commit_cmd", args: { message: "blocked" } },
+      context,
+    );
+    expect(blockedCommand.ok).toBe(false);
+    expect(blockedCommand.message).toContain("Blocked by Plan mode");
+    expect(useAIApprovalStore.getState().pending).toBeNull();
+
+    const blockedStoicheia = await executeAgentTool(
+      "stoicheia_control",
+      { action: "set_source", source: "x" },
+      context,
+    );
+    expect(blockedStoicheia.ok).toBe(false);
+    expect(blockedStoicheia.message).toContain("Blocked by Plan mode");
+  });
+
+  it("auto-approves workspace edits in Auto edits mode but still asks for other changes", async () => {
+    setConversationPermissionMode("conv-auto", "auto-edit");
+    useProjectStore.setState({ projectRoots: ["/workspace/project"] });
+    fsMock.exists.mockResolvedValue(false);
+    fsMock.mkdir.mockResolvedValue(undefined);
+    fsMock.writeTextFile.mockResolvedValue(undefined);
+    const context = { conversationId: "conv-auto" };
+
+    const edit = await executeAgentTool(
+      "propose_file_change",
+      {
+        path: "/workspace/project/auto.tex",
+        content: "\\documentclass{article}",
+      },
+      context,
+    );
+    expect(edit.ok).toBe(true);
+    expect(fsMock.writeTextFile).toHaveBeenCalledWith(
+      "/workspace/project/auto.tex",
+      "\\documentclass{article}",
+    );
+    expect(useAIApprovalStore.getState().pending).toBeNull();
+
+    const commandPromise = executeAgentTool(
+      "invoke_app_command",
+      { command: "git_commit_cmd", args: { message: "auto edits still asks" } },
+      context,
+    );
+    await vi.waitFor(() =>
+      expect(
+        useAIApprovalStore.getState().pendingByConversation["conv-auto"],
+      ).toHaveLength(1),
+    );
+    const pending = useAIApprovalStore.getState().pending!;
+    expect(pending.tool).toBe("invoke_app_command");
+    expect(pending.conversationId).toBe("conv-auto");
+    useAIApprovalStore.getState().reject(pending.id);
+    const rejected = await commandPromise;
+    expect(rejected.rejected).toBe(true);
+  });
+
+  it("runs all tools without approval in Full access mode", async () => {
+    setConversationPermissionMode("conv-full", "full");
+    useProjectStore.setState({ projectRoots: ["/workspace/project"] });
+    fsMock.exists.mockResolvedValue(false);
+    fsMock.mkdir.mockResolvedValue(undefined);
+    fsMock.writeTextFile.mockResolvedValue(undefined);
+    const context = { conversationId: "conv-full" };
+
+    const edit = await executeAgentTool(
+      "propose_file_change",
+      {
+        path: "/workspace/project/full.tex",
+        content: "\\documentclass{article}",
+      },
+      context,
+    );
+    expect(edit.ok).toBe(true);
+    expect(fsMock.writeTextFile).toHaveBeenCalled();
+    expect(useAIApprovalStore.getState().pending).toBeNull();
+
+    const command = await executeAgentTool(
+      "invoke_app_command",
+      { command: "git_commit_cmd", args: { message: "full access" } },
+      context,
+    );
+    expect(command.ok).toBe(true);
+    expect(useAIApprovalStore.getState().pending).toBeNull();
+  });
+
+  it("includes the active permission mode in the system prompt", async () => {
+    const planPrompt = await buildAgentSystemPrompt({
+      permissionMode: "plan",
+    });
+    expect(planPrompt).toContain("Plan (read-only)");
+    const fullPrompt = await buildAgentSystemPrompt({
+      permissionMode: "full",
+    });
+    expect(fullPrompt).toContain("Full access");
   });
 
   it("opens wizards with prefill data and returns insert guidance", async () => {

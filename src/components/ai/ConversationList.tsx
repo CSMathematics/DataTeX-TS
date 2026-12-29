@@ -182,7 +182,7 @@ const ConversationRow: React.FC<ConversationRowProps> = React.memo(
               <Tooltip label={t("ai.renameConversation")}>
                 <ActionIcon
                   variant="subtle"
-                  color="gray"
+                  color="var(--app-text-muted)"
                   size="sm"
                   aria-label={t("ai.renameConversation")}
                   onClick={() => onStartRename(conversation)}
@@ -193,7 +193,7 @@ const ConversationRow: React.FC<ConversationRowProps> = React.memo(
               <Tooltip label={t("ai.deleteConversation")}>
                 <ActionIcon
                   variant="subtle"
-                  color="red"
+                  color="var(--app-danger)"
                   size="sm"
                   aria-label={t("ai.deleteConversation")}
                   onClick={() => onRequestDelete(conversation)}
@@ -471,7 +471,7 @@ export const ConversationList: React.FC<ConversationListProps> = ({
           >
             {t("ai.cancel")}
           </Button>
-          <Button size="xs" color="red" onClick={confirmDelete}>
+          <Button size="xs" color="var(--app-danger)" onClick={confirmDelete}>
             {t("ai.deleteAction")}
           </Button>
         </Group>
@@ -500,7 +500,7 @@ export const ConversationList: React.FC<ConversationListProps> = ({
             query ? (
               <ActionIcon
                 variant="subtle"
-                color="gray"
+                color="var(--app-text-muted)"
                 size="xs"
                 aria-label={t("ai.clearSearch")}
                 onClick={() => setQuery("")}

@@ -10,8 +10,13 @@ import { useAIApprovalStore } from "../stores/aiApprovalStore";
 import {
   executeAgentTool,
   getAgentToolDefinitions,
+  resolveConversationPermissionMode,
   serializeToolResultForModel,
 } from "./ai/toolRegistry";
+
+export interface AIChatRunOptions {
+  conversationId?: string;
+}
 
 export interface AIProvider {
   id: string;
@@ -103,8 +108,11 @@ export const aiProxy = {
   async chat(
     history: Message[],
     onStream: (chunk: string) => void,
+    options?: AIChatRunOptions,
   ): Promise<string> {
     const store = useAIStore.getState();
+    const conversationId = options?.conversationId;
+    const permissionMode = resolveConversationPermissionMode(conversationId);
     const config = buildRuntimeProviderConfig(store.provider);
     // Tear down any previous run before starting a new one.
     if (activeRunStop) {
@@ -132,7 +140,10 @@ export const aiProxy = {
     const tools = toolsEnabled ? getAgentToolDefinitions() : [];
     let systemPrompt: string;
     try {
-      systemPrompt = await buildAgentSystemPrompt({ toolsEnabled });
+      systemPrompt = await buildAgentSystemPrompt({
+        toolsEnabled,
+        permissionMode,
+      });
     } catch (error) {
       if (currentRunId === runId) currentRunId = null;
       throw error;
@@ -222,7 +233,9 @@ export const aiProxy = {
           void (async () => {
             let result;
             try {
-              result = await executeAgentTool(name, rawArgs);
+              result = await executeAgentTool(name, rawArgs, {
+                conversationId,
+              });
             } catch (error: any) {
               result = {
                 ok: false,
@@ -304,7 +317,10 @@ export const currentProvider = {
       return getProviderDefinition(providerId)?.suggestedModels ?? [];
     }
   },
-  chat: async (messages: Message[]): Promise<string> => {
-    return await aiProxy.chat(messages, (_chunk) => {});
+  chat: async (
+    messages: Message[],
+    options?: AIChatRunOptions,
+  ): Promise<string> => {
+    return await aiProxy.chat(messages, (_chunk) => {}, options);
   },
 };

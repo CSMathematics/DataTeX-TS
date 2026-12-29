@@ -1,0 +1,196 @@
+.workspace {
+  position: fixed;
+  inset: 35px 0 0;
+  z-index: 110;
+  display: flex;
+  flex-direction: column;
+  background: var(--mantine-color-body);
+  color: var(--mantine-color-text);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.home {
+  width: min(100%, 680px);
+  padding: clamp(16px, 4vw, 48px);
+  margin-inline: auto;
+  overflow: auto;
+}
+.toolbar, .tabs, .bottom {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+.toolbar { padding-block: 10px; max-height: 34%; overflow: auto; }
+.title { flex: 1 1 160px; min-width: 0; margin-inline: 8px; }
+.title > :last-child { color: light-dark(var(--mantine-color-gray-7), var(--mantine-color-dark-1)); }
+.alert { flex-shrink: 0; max-height: 28%; overflow: auto; }
+.panels, .left, .right, .center, .preview {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+.panels, .center, .preview, .list { flex: 1; }
+.panels [hidden] { display: none; }
+.left, .right, .center, .preview { flex-direction: column; }
+.left {
+  width: clamp(240px, 21vw, 300px);
+  border-inline-end: 1px solid var(--mantine-color-default-border);
+}
+.right {
+  width: clamp(280px, 23vw, 340px);
+  border-inline-start: 1px solid var(--mantine-color-default-border);
+}
+.preview { overflow: hidden; }
+.previewBar {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+  overflow: auto;
+  flex-shrink: 0;
+  max-height: 100%;
+}
+.previewBar:has(+ .pdf) { max-height: 50%; }
+.previewLog summary { cursor: pointer; font-size: var(--mantine-font-size-xs); }
+.previewLog pre { white-space: pre-wrap; font-size: 12px; }
+.pdf { flex: 1; position: relative; min-height: 0; overflow: hidden; }
+.document, .list, .details { overflow: auto; }
+.document { width: min(100%, 840px); margin-inline: auto; padding: 20px; }
+.details { padding: 16px; }
+.personal { border-top: 1px solid var(--mantine-color-default-border); padding-top: 10px; }
+.personal summary { cursor: pointer; font-size: var(--mantine-font-size-sm); font-weight: 500; }
+.settingsActions {
+  position: sticky;
+  bottom: 0;
+  padding-block: 10px;
+  background: var(--mantine-color-body);
+  border-top: 1px solid var(--mantine-color-default-border);
+  z-index: 1;
+}
+.answer {
+  --row-height: 8mm;
+  --line: var(--mantine-color-dimmed);
+  --rules: linear-gradient(to top, var(--line) 1px, transparent 1px);
+  background: var(--rules) 0 0 / 100% var(--row-height);
+}
+.answer[data-pattern="blank"] { background: none; border: 1px dashed var(--line); }
+.answer[data-pattern="grid"] {
+  --row-height: 5mm;
+  background: var(--rules), linear-gradient(to right, var(--line) 1px, transparent 1px);
+  background-size: 5mm 5mm;
+  border-top: 1px solid var(--line);
+  border-inline-end: 1px solid var(--line);
+}
+.tabs { padding: 4px 8px; min-height: 44px; }
+.tabs > button:not(:global(.mantine-ActionIcon-root)), .list button[aria-current] {
+  background: transparent;
+  border: none;
+  border-radius: var(--mantine-radius-sm);
+  font: inherit;
+  font-size: var(--mantine-font-size-sm);
+  text-align: start;
+  padding: 7px 10px;
+  cursor: pointer;
+  color: inherit;
+}
+.list { padding: 8px; }
+.entry { display: flex; align-items: center; gap: 2px; }
+.entry > button[aria-current] { display: flex; min-width: 0; flex: 1; gap: 8px; padding-block: 10px; }
+.number { font-variant-numeric: tabular-nums; min-width: 2ch; text-align: end; opacity: .8; }
+.tabs > button[aria-pressed]:hover, .list button:hover { background: var(--mantine-color-default-hover); }
+.tabs > button[aria-pressed="true"]:not(:global(.mantine-ActionIcon-root)), .list button[aria-current="true"] {
+  background: var(--mantine-primary-color-light);
+  box-shadow: inset 0 -2px var(--mantine-primary-color-filled);
+  font-weight: 600;
+}
+.list button[aria-current="true"] { box-shadow: inset 3px 0 var(--mantine-primary-color-filled); }
+.workspace :focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: -2px; }
+.questions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--mantine-spacing-lg);
+}
+.questions :focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: -2px; }
+.questionList { max-height: 52vh; overflow: auto; }
+.mistakeRow {
+  display: grid;
+  width: 100%;
+  padding: 10px;
+  gap: 3px;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: var(--mantine-radius-sm);
+  text-align: start;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.mistakeRow:hover { background: var(--mantine-color-default-hover); }
+.mistakeRow[aria-pressed="true"] {
+  background: var(--mantine-primary-color-light);
+  box-shadow: inset 3px 0 var(--mantine-primary-color-filled);
+}
+.questionRow {
+  border-block: 1px solid var(--mantine-color-default-border);
+  padding-block: 8px;
+}
+.questionRow + .questionRow { border-top: 0; }
+.requires { margin-inline-start: 32px; }
+.requires button {
+  font: inherit;
+  font-size: var(--mantine-font-size-sm);
+  background: transparent;
+  color: inherit;
+  text-align: start;
+  border: none;
+  padding: 4px 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.excerpt {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  padding: 4px 8px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--mantine-font-size-sm);
+  text-align: start;
+  cursor: pointer;
+}
+.excerpt:hover { background: var(--mantine-color-default-hover); }
+.excerpt span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+@media (max-width: 809px) {
+  .questions { grid-template-columns: minmax(0, 1fr); }
+}
+.bottom {
+  justify-content: center;
+  border-bottom: none;
+  border-top: 1px solid var(--mantine-color-default-border);
+  flex-wrap: nowrap;
+}
+.bottom > * { min-width: 0; }
+.bottom button { flex-shrink: 0; max-width: 100%; }
+@media (max-width: 809px) {
+  .left, .right { width: 100%; border: none; }
+  .tabs, .toolbar { padding-inline: 6px; gap: 2px; }
+  .tabs > button:not(:global(.mantine-ActionIcon-root)) { padding-inline: 6px; }
+  .document { padding: 12px; }
+}
+@media (max-width: 555px) {
+  .title { flex-basis: calc(100% - 60px); }
+  .toolbar > button:last-child { margin-inline-start: auto; }
+}

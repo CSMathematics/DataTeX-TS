@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useCallback, useState } from "react";
+import { fileIconColor, fileIconColorKind } from "../../utils/fileIconColors";
 import {
   Stack,
   Text,
@@ -20,7 +21,6 @@ import {
   Alert,
 } from "@mantine/core";
 import { invoke } from "@tauri-apps/api/core";
-import { useTypedMetadataStore } from "../../stores/typedMetadataStore";
 import { useTabsStore } from "../../stores/useTabsStore";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
@@ -83,6 +83,7 @@ interface DatabaseSidebarProps {
   onNavigate?: (view: string) => void;
   onExportDtex?: (resourceId?: string) => void;
   onExportToTex?: (resourceId?: string) => void;
+  onCreateDatabase?: () => void;
 }
 
 /** One figure of the collection statistics block. */
@@ -109,6 +110,7 @@ export const DatabaseSidebar = ({
   onOpenFileNode,
   onExportDtex,
   onExportToTex,
+  onCreateDatabase,
 }: DatabaseSidebarProps) => {
   markPerf("db:sidebar:render");
   const { t } = useTranslation();
@@ -147,8 +149,6 @@ export const DatabaseSidebar = ({
   );
   const selectResource = useDatabaseStore((state) => state.selectResource);
   const activeResourceId = useDatabaseStore((state) => state.activeResourceId);
-  const createCollection = useDatabaseStore((state) => state.createCollection);
-
   const addFolderToCollection = useDatabaseStore(
     (state) => state.addFolderToCollection,
   );
@@ -333,42 +333,6 @@ export const DatabaseSidebar = ({
     },
     [t],
   );
-
-  // Handler for creating new collection
-  const handleCreateCollection = useCallback(async () => {
-    // Open native directory selection dialog
-    // Use dynamic import for Tauri generic compatibility if needed, or assume standard
-    try {
-      const { open } = await import("@tauri-apps/plugin-dialog");
-      const selected = await open({
-        directory: true,
-        multiple: false,
-        title: "Select Database Folder",
-      });
-      if (selected && typeof selected === "string") {
-        const name = selected.split(/[/\\]/).pop() || "New Database";
-        // We could ask for a name override, but simplest is folder name.
-        const ok = await runMutation(
-          () => createCollection(name, selected),
-          "database.createCollectionFailed",
-          "Could not create the collection: {{message}}",
-        );
-        if (ok) {
-          // Refresh lookup data for the new collection (or clear it)
-          useTypedMetadataStore.getState().clearAllLookupData();
-          useTypedMetadataStore.getState().loadAllLookupData();
-        }
-      }
-    } catch (err) {
-      console.error("Failed to pick folder:", err);
-      setTreeError(
-        t("database.createCollectionFailed", {
-          defaultValue: "Could not create the collection: {{message}}",
-          message: err instanceof Error ? err.message : String(err),
-        }),
-      );
-    }
-  }, [createCollection, runMutation, t]);
 
   // --- Build file tree from resources (FETCH FROM RUST) ---
 
@@ -1034,7 +998,7 @@ export const DatabaseSidebar = ({
       {
         icon: faPlus,
         tooltip: t("database.createCollection"),
-        onClick: () => handleCreateCollection(),
+        onClick: () => onCreateDatabase?.(),
       },
       {
         icon: faSearch,
@@ -1077,11 +1041,11 @@ export const DatabaseSidebar = ({
   }, [
     activeView,
     fetchCollections,
-    handleCreateCollection,
     handleImport,
     t,
     isToggleExpanded,
     handleToggleExpand,
+    onCreateDatabase,
   ]);
 
   // The Mantine tree data: roots limited to loaded collections, then filtered
@@ -1175,31 +1139,31 @@ export const DatabaseSidebar = ({
 
       const getFileIcon = (name: string) => {
         const ext = name.split(".").pop()?.toLowerCase();
+        const color = fileIconColor(fileIconColorKind(name));
         switch (ext) {
           case "tex":
-            return { icon: faFileCode, color: "#4dabf7" };
+            return { icon: faFileCode, color };
           case "bib":
-            return { icon: faBook, color: "#ffa94d" };
+            return { icon: faBook, color };
           case "pdf":
-            return { icon: faFilePdf, color: "#e03131" };
+            return { icon: faFilePdf, color };
           case "png":
           case "jpg":
           case "jpeg":
-            return { icon: faFileImage, color: "#be4bdb" };
+            return { icon: faFileImage, color };
           case "sty":
-            return { icon: faFileCode, color: "#fcc419" };
           case "cls":
-            return { icon: faFileCode, color: "#40c057" };
+            return { icon: faFileCode, color };
           case "dtx":
           case "ins":
-            return { icon: faFile, color: "#adb5bd" };
+            return { icon: faFile, color };
           default:
-            return { icon: faFile, color: "#4dabf7" };
+            return { icon: faFile, color };
         }
       };
 
       const { icon: fileIcon, color: fileColor } = isFolder
-        ? { icon: expanded ? faFolderOpen : faFolder, color: "#dcb67a" }
+        ? { icon: expanded ? faFolderOpen : faFolder, color: fileIconColor("folder") }
         : getFileIcon(node.label as string);
 
       const nodeContent = (
@@ -1236,11 +1200,11 @@ export const DatabaseSidebar = ({
               cursor: "pointer",
               backgroundColor:
                 focusedPath === path
-                  ? "var(--mantine-color-blue-light-hover)"
+                  ? "var(--mantine-primary-color-light-hover)"
                   : "transparent",
               border:
                 focusedPath === path
-                  ? "1px solid var(--mantine-color-blue-light-color)"
+                  ? "1px solid var(--mantine-primary-color-light-color)"
                   : "1px solid transparent",
               borderRadius: 4,
               alignItems: "center",
@@ -1264,7 +1228,7 @@ export const DatabaseSidebar = ({
                     height: 10,
                     transition: "transform 0.2s",
                     transform: expanded ? "rotate(90deg)" : "rotate(0deg)",
-                    color: "#868e96",
+                    color: "var(--app-icon-muted)",
                   }}
                 />
               )}
@@ -1289,7 +1253,7 @@ export const DatabaseSidebar = ({
                   <ActionIcon
                     size="xs"
                     variant="subtle"
-                    color="gray.4"
+                    color="var(--app-text-muted)"
                     onClick={(e) => {
                       e.stopPropagation();
                       handleStartCreation(
@@ -1313,7 +1277,7 @@ export const DatabaseSidebar = ({
                   <ActionIcon
                     size="xs"
                     variant="subtle"
-                    color="gray.4"
+                    color="var(--app-text-muted)"
                     onClick={(e) => {
                       e.stopPropagation();
                       handleStartCreation(
@@ -1338,7 +1302,7 @@ export const DatabaseSidebar = ({
                   <ActionIcon
                     size="xs"
                     variant="subtle"
-                    color="gray.4"
+                    color="var(--app-text-muted)"
                     onClick={(e) => {
                       e.stopPropagation();
                       handleImportFileToCollection(node.label as string);
@@ -1358,7 +1322,7 @@ export const DatabaseSidebar = ({
                   <ActionIcon
                     size="xs"
                     variant="subtle"
-                    color="gray.4"
+                    color="var(--app-text-muted)"
                     onClick={(e) => {
                       e.stopPropagation();
                       handleAddFolderToCollection(node.label as string);
@@ -1375,7 +1339,7 @@ export const DatabaseSidebar = ({
                   <ActionIcon
                     size="xs"
                     variant="subtle"
-                    color="red"
+                    color="var(--app-danger)"
                     disabled={
                       !focusedPath ||
                       !normalizePath(focusedPath).startsWith(
@@ -1400,7 +1364,7 @@ export const DatabaseSidebar = ({
                   <ActionIcon
                     size="xs"
                     variant="subtle"
-                    color="gray"
+                    color="var(--app-text-muted)"
                     onClick={(e) => e.stopPropagation()}
                     style={{ opacity: 0.5 }}
                   >
@@ -1472,7 +1436,7 @@ export const DatabaseSidebar = ({
                       </Menu.Item>
                       <Menu.Divider />
                       <Menu.Item
-                        color="red"
+                        color="var(--app-danger)"
                         leftSection={
                           <FontAwesomeIcon
                             icon={faTrash}
@@ -1563,7 +1527,7 @@ export const DatabaseSidebar = ({
                       </Menu.Item>
                       <Menu.Divider />
                       <Menu.Item
-                        color="red"
+                        color="var(--app-danger)"
                         leftSection={
                           <FontAwesomeIcon
                             icon={faTrash}
@@ -1680,7 +1644,7 @@ export const DatabaseSidebar = ({
                 style={{
                   width: 14,
                   height: 14,
-                  color: checked ? "#4bc719ff" : "var(--app-color-text)",
+                  color: checked ? "var(--app-success)" : "var(--app-text)",
                 }}
               />
               <Text size="sm">{option.label}</Text>
@@ -1697,7 +1661,7 @@ export const DatabaseSidebar = ({
       {/* Failure feedback: create / import / delete errors are not silent. */}
       {treeError && (
         <Alert
-          color="red"
+          color="var(--app-danger)"
           variant="light"
           py={6}
           px="xs"
@@ -1750,7 +1714,7 @@ export const DatabaseSidebar = ({
                     </Text>
                     <FontAwesomeIcon
                       icon={faDatabase}
-                      style={{ color: "#4bc719" }}
+                      style={{ color: "var(--app-success)" }}
                     />
                   </Group>
                   <Group gap="xl" mb="xs">
@@ -1901,7 +1865,7 @@ export const DatabaseSidebar = ({
             <Button variant="default" onClick={cancelDelete}>
               {t("common.cancel")}
             </Button>
-            <Button color="red" onClick={confirmDelete}>
+            <Button color="var(--app-danger)" onClick={confirmDelete}>
               {t("common.delete")}
             </Button>
           </Group>

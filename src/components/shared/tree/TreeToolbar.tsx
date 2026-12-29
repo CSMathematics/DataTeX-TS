@@ -45,7 +45,7 @@ export const TreeToolbar = React.memo<TreeToolbarProps>(({
                         <ActionIcon
                             size="xs"
                             variant="subtle"
-                            color="gray"
+                            color="var(--app-text-muted)"
                             onClick={onToggleExpand}
                         >
                             <FontAwesomeIcon 

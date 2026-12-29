@@ -733,7 +733,7 @@ export const SyntaxHighlightingSettings: React.FC<
           <Group gap="xs">
             <Button
               variant="subtle"
-              color="gray"
+              color="var(--app-text-muted)"
               size="xs"
               leftSection={<IconRestore size={15} />}
               disabled={customizedCount === 0}
@@ -743,7 +743,7 @@ export const SyntaxHighlightingSettings: React.FC<
             </Button>
             <Button
               variant="light"
-              color="red"
+              color="var(--app-danger)"
               size="xs"
               leftSection={<IconRestore size={15} />}
               disabled={totalCustomizedCount === 0}
@@ -885,7 +885,7 @@ export const SyntaxHighlightingSettings: React.FC<
             })}
           </Text>
           {selectedTheme === activeEditorTheme && (
-            <Badge size="xs" variant="dot" color="green">
+            <Badge size="xs" variant="dot" color="var(--app-success)">
               {t("settings.syntaxColors.activeTheme")}
             </Badge>
           )}
@@ -955,7 +955,7 @@ export const SyntaxHighlightingSettings: React.FC<
                         </Text>
                         <Button
                           variant="subtle"
-                          color="gray"
+                          color="var(--app-text-muted)"
                           size="compact-xs"
                           leftSection={<IconRestore size={13} />}
                           disabled={groupCustomizedCount === 0}
@@ -1044,7 +1044,7 @@ export const SyntaxHighlightingSettings: React.FC<
                                         size={20}
                                         radius="xl"
                                         variant="light"
-                                        color="orange"
+                                        color="var(--app-warning)"
                                         aria-label={t(
                                           "settings.syntaxColors.contrastWarning",
                                           { ratio: contrast.toFixed(2) },
@@ -1181,7 +1181,7 @@ export const SyntaxHighlightingSettings: React.FC<
                                       <ActionIcon
                                         size="sm"
                                         variant="subtle"
-                                        color="gray"
+                                        color="var(--app-text-muted)"
                                         disabled={!typographyCustomized}
                                         aria-label={t(
                                           "settings.syntaxColors.resetFormatting",
@@ -1208,7 +1208,7 @@ export const SyntaxHighlightingSettings: React.FC<
                               <Tooltip label={t("settings.syntaxColors.resetColor")}>
                                 <ActionIcon
                                   variant="subtle"
-                                  color="gray"
+                                  color="var(--app-text-muted)"
                                   size="sm"
                                   aria-label={t("settings.syntaxColors.resetColor")}
                                   disabled={!colorCustomized}
@@ -1312,7 +1312,7 @@ export const SyntaxHighlightingSettings: React.FC<
       >
         <Stack gap="lg">
           <Group align="flex-start" wrap="nowrap">
-            <ThemeIcon variant="light" color="red" size="lg" radius="xl">
+            <ThemeIcon variant="light" color="var(--app-danger)" size="lg" radius="xl">
               <IconAlertTriangle size={20} />
             </ThemeIcon>
             <Text size="sm">
@@ -1327,7 +1327,7 @@ export const SyntaxHighlightingSettings: React.FC<
             <Button variant="default" onClick={() => setPendingReset(null)}>
               {t("settings.syntaxColors.confirm.cancel")}
             </Button>
-            <Button color="red" onClick={confirmReset}>
+            <Button color="var(--app-danger)" onClick={confirmReset}>
               {pendingReset === "all"
                 ? t("settings.syntaxColors.confirm.confirmAll")
                 : t("settings.syntaxColors.confirm.confirmTheme")}

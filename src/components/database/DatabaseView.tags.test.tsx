@@ -4,10 +4,12 @@ import { MantineProvider } from "@mantine/core";
 import i18n from "../../i18n";
 import { DatabaseView } from "./DatabaseView";
 import { useTagStore } from "../../stores/tagStore";
+import { useFavoriteResourceStore } from "../../stores/favoriteResourceStore";
 import type { Tag } from "../../types/tags";
 import type { Resource } from "../../stores/databaseStore";
 import type { SolutionLink } from "./solutionLinks";
 
+vi.mock("../../features/creator/availability", () => ({ creatorEnabled: true, readerEnabled: true }));
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn().mockResolvedValue(null),
 }));
@@ -116,8 +118,10 @@ vi.mock("../../stores/settingsStore", () => ({
 }));
 
 const basketState = {
-  items: [],
+  scope: "db",
+  items: [] as Array<{ id: string; path: string; title?: string; kind: string; collection: string }>,
   addMany: vi.fn(),
+  replace: vi.fn(),
   remove: vi.fn(),
   toggle: vi.fn(),
   clear: vi.fn(),
@@ -183,7 +187,122 @@ beforeEach(async () => {
 afterEach(() => {
   cleanup();
   dbState.allLoadedResources = resources;
+  basketState.items = [];
   localStorage.clear();
+});
+
+it("keeps Enter on a nested control native and toggles only the focused TeX row", () => {
+  const onOpenFile = vi.fn();
+  render(<MantineProvider><DatabaseView onOpenFile={onOpenFile}/></MantineProvider>);
+  const row = rowFor("Alpha");
+  fireEvent.keyDown(within(row).getByRole("button", { name: "Add to basket: alpha.tex" }), { key: "Enter" });
+  expect(basketState.toggle).not.toHaveBeenCalled();
+  fireEvent.keyDown(row, { key: "Enter" });
+  expect(basketState.toggle).toHaveBeenCalledWith(expect.objectContaining({ id: resources[0].id }));
+  expect(onOpenFile).not.toHaveBeenCalled();
+  expect(dbState.selectResource).not.toHaveBeenCalled();
+});
+
+it("offers available actions on an unprofiled row by keyboard and right click without selecting it", async () => {
+  const creator = vi.fn(), solution = vi.fn();
+  render(<MantineProvider env="test"><DatabaseView onOpenCreator={creator} onOpenSolution={solution}/></MantineProvider>);
+  const row = rowFor("Alpha");
+  fireEvent.keyDown(row, { key: "F10", shiftKey: true });
+  const menu = within(await screen.findByRole("menu"));
+  expect(menu.getByText("Similar exercises")).toBeVisible();
+  expect(menu.queryByText("Replace in basket")).toBeNull();
+  expect(menu.queryByText("Grading rubric")).toBeNull();
+  expect(menu.queryByText("Variants")).toBeNull();
+  fireEvent.click(menu.getByText("Add to basket"));
+  expect(basketState.addMany).toHaveBeenCalledWith([expect.objectContaining({ id: "r1" })]);
+  fireEvent.contextMenu(row);
+  fireEvent.click(within(await screen.findByRole("menu")).getByText("Solutions and answers"));
+  expect(solution).toHaveBeenCalledWith("/col/alpha.tex", undefined);
+  fireEvent.click(screen.getByLabelText("Exercise actions · Alpha"));
+  fireEvent.click(within(await screen.findByRole("menu")).getByText("Document Creator"));
+  expect(creator).toHaveBeenCalledWith("workspace", [expect.objectContaining({ id: "r1" })]);
+  expect(dbState.selectResource).not.toHaveBeenCalled();
+});
+
+it("opens the creator from selected table rows without changing the basket, and retains quick drafts", async () => {
+  const open = vi.fn();
+  basketState.items = [resources[2]];
+  render(<MantineProvider env="test"><DatabaseView onOpenCreator={open}/></MantineProvider>);
+  fireEvent.click(rowFor("Beta"));
+  fireEvent.click(rowFor("Alpha"), { ctrlKey: true });
+  fireEvent.click(screen.getByRole("button", { name: "Document Creator · From selected .tex files (2)" }));
+  expect(open).toHaveBeenCalledWith("workspace", expect.arrayContaining([
+    expect.objectContaining({ id: "r1" }), expect.objectContaining({ id: "r2" }),
+  ]));
+  expect(basketState.items).toEqual([resources[2]]);
+  fireEvent.click(screen.getByRole("button", { name: "Document Creator" }));
+  expect(open).toHaveBeenLastCalledWith("workspace");
+  fireEvent.click(screen.getByLabelText("Drafts"));
+  expect(open).toHaveBeenLastCalledWith("quick");
+});
+
+it("reports each failure before offering partial insertion and lets the user cancel", async () => {
+  basketState.items = ["one", "two"].map(id => ({ id, path: `${id}.tex`, kind: "file", collection: "col" }));
+  const proceed = vi.fn(async () => {});
+  const report = { target: "/math/sheet.tex", failed: [{ path: "one.tex", reason: "File missing" }],
+    ready: 1, review: false, proceed };
+  const insert = vi.fn(async () => report);
+  render(<MantineProvider env="test"><DatabaseView canInsert onAddToDocument={insert}/></MantineProvider>);
+  const start = () => fireEvent.click(screen.getByRole("button", { name: "Add to document" }));
+  start();
+  const modal = within(await screen.findByRole("dialog"));
+  expect(modal.getByText("one.tex")).toBeVisible();
+  expect(modal.getByText("File missing")).toBeVisible();
+  expect(modal.getByText("Add to: /math/sheet.tex")).toBeVisible();
+  fireEvent.click(modal.getByText("Cancel"));
+  expect(proceed).not.toHaveBeenCalled();
+  start();
+  fireEvent.click(await screen.findByText("Insert only ready files (1)"));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(proceed).toHaveBeenCalledOnce();
+  expect(insert).toHaveBeenCalledTimes(2);
+});
+
+it("renders Hybrid B+C basket buttons, insertion order, header toggle, and .tex only label", () => {
+  const bib: Resource = {
+    id: "r4",
+    path: "/col/refs.bib",
+    title: "Refs",
+    kind: "bibliography",
+    collection: "col",
+    metadata: {},
+  };
+  dbState.allLoadedResources = [...resources, bib];
+  basketState.items = [
+    { id: "r2", path: "/col/beta.tex", title: "Beta", kind: "file", collection: "col" },
+    { id: "r1", path: "/col/alpha.tex", title: "Alpha", kind: "file", collection: "col" },
+  ];
+  const onOpenFile = vi.fn();
+  render(<MantineProvider><DatabaseView onOpenFile={onOpenFile} /></MantineProvider>);
+
+  const headerBtn = screen.getByRole("button", { name: "Select all visible .tex files" });
+  expect(headerBtn).toHaveAttribute("aria-pressed", "mixed");
+
+  const alphaBtn = within(rowFor("Alpha")).getByRole("button", {
+    name: "Remove from basket: alpha.tex (position #2)",
+  });
+  expect(alphaBtn).toHaveAttribute("aria-pressed", "true");
+  expect(alphaBtn).toHaveTextContent("#2");
+
+  const gammaBtn = within(rowFor("Gamma")).getByRole("button", {
+    name: "Add to basket: gamma.tex",
+  });
+  expect(gammaBtn).toHaveAttribute("aria-pressed", "false");
+  expect(gammaBtn).toHaveTextContent("");
+
+  fireEvent.click(gammaBtn);
+  expect(basketState.toggle).toHaveBeenCalledWith(expect.objectContaining({ id: "r3" }));
+  expect(onOpenFile).not.toHaveBeenCalled();
+  expect(dbState.selectResource).not.toHaveBeenCalled();
+
+  const bibRow = rowFor("Refs");
+  expect(within(bibRow).getByText(".tex only")).toBeInTheDocument();
+  expect(within(bibRow).queryByRole("button", { name: /basket/i })).toBeNull();
 });
 
 it("opens the preferred answer from the count and an exact answer from its own row", async () => {
@@ -262,5 +381,85 @@ describe("Database table tags", () => {
     expect(
       await screen.findByRole("combobox", { name: "Search tags" }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("Database table favorites", () => {
+  beforeEach(() => {
+    useFavoriteResourceStore.setState(useFavoriteResourceStore.getInitialState());
+    useFavoriteResourceStore.getState().restore("test-db");
+  });
+
+  it("marks a favorite without opening the row and filters to favorites only", async () => {
+    const onOpenFile = vi.fn();
+    render(
+      <MantineProvider>
+        <DatabaseView onOpenFile={onOpenFile} />
+      </MantineProvider>,
+    );
+    await screen.findByText("Alpha");
+
+    const add = within(rowFor("Alpha")).getByRole("button", {
+      name: "Add to favorites: alpha.tex",
+    });
+    expect(add).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(add);
+    expect(onOpenFile).not.toHaveBeenCalled();
+    expect(dbState.selectResource).not.toHaveBeenCalled();
+    expect(
+      within(rowFor("Alpha")).getByRole("button", {
+        name: "Remove from favorites: alpha.tex",
+      }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(
+      JSON.parse(localStorage.getItem("datatex.favorites.v1:test-db")!),
+    ).toEqual(["r1"]);
+
+    const filter = screen.getByRole("button", { name: "Show favorites only" });
+    fireEvent.click(filter);
+    expect(filter).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("Alpha")).toBeInTheDocument();
+    expect(screen.queryByText("Beta")).toBeNull();
+    expect(screen.queryByText("Gamma")).toBeNull();
+
+    fireEvent.click(
+      within(rowFor("Alpha")).getByRole("button", {
+        name: "Remove from favorites: alpha.tex",
+      }),
+    );
+    expect(screen.queryByText("Alpha")).toBeNull();
+
+    fireEvent.click(filter);
+    expect(screen.getByText("Alpha")).toBeInTheDocument();
+    expect(screen.getByText("Beta")).toBeInTheDocument();
+    expect(screen.getByText("Gamma")).toBeInTheDocument();
+  });
+
+  it("favorites non-TeX rows too", async () => {
+    const bib: Resource = {
+      id: "r4",
+      path: "/col/refs.bib",
+      title: "Refs",
+      kind: "bibliography",
+      collection: "col",
+      metadata: {},
+    };
+    dbState.allLoadedResources = [...resources, bib];
+    const onOpenFile = vi.fn();
+    render(
+      <MantineProvider>
+        <DatabaseView onOpenFile={onOpenFile} />
+      </MantineProvider>,
+    );
+    await screen.findByText("Refs");
+
+    fireEvent.click(
+      within(rowFor("Refs")).getByRole("button", {
+        name: "Add to favorites: refs.bib",
+      }),
+    );
+    expect(useFavoriteResourceStore.getState().ids).toEqual(["r4"]);
+    expect(onOpenFile).not.toHaveBeenCalled();
   });
 });

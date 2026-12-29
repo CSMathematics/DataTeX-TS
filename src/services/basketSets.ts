@@ -1,4 +1,4 @@
-import type { InsertBasketItem } from "../stores/insertBasketStore";
+import { validBasketItems, useInsertBasketStore, type InsertBasketItem } from "../stores/insertBasketStore";
 
 const STORAGE_KEY = "datatex.insertBasket.sets.v1";
 
@@ -8,32 +8,30 @@ export interface BasketSet {
   savedAt: number;
 }
 
+const storageKey = () => {
+  const { scope } = useInsertBasketStore.getState();
+  if (!scope) throw Error("No database");
+  return `${STORAGE_KEY}:${scope}`;
+};
+
 const readAll = (): BasketSet[] => {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (entry): entry is BasketSet =>
-        Boolean(
-          entry &&
-            typeof entry === "object" &&
-            typeof (entry as BasketSet).name === "string" &&
-            Array.isArray((entry as BasketSet).items),
-        ),
-    );
-  } catch {
-    return [];
-  }
+  const key = storageKey();
+  const scoped = window.localStorage.getItem(key);
+  // Legacy sets have no project ID. Only the first project to open them inherits them.
+  const ownerKey = `${STORAGE_KEY}.owner`;
+  const owner = window.localStorage.getItem(ownerKey);
+  const raw = scoped ?? (!owner || owner === key ? window.localStorage.getItem(STORAGE_KEY) : null);
+  if (!raw) return [];
+  const parsed: unknown = JSON.parse(raw);
+  if (!Array.isArray(parsed) || !parsed.every(entry =>
+    entry && typeof entry.name === "string" && validBasketItems(entry.items)
+  )) throw Error("Invalid selection data");
+  if (!scoped && !owner) window.localStorage.setItem(ownerKey, key);
+  return parsed;
 };
 
 const writeAll = (sets: BasketSet[]) => {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(sets));
-  } catch {
-    // A full or blocked storage must not break the basket.
-  }
+  window.localStorage.setItem(storageKey(), JSON.stringify(sets));
 };
 
 export const loadBasketSets = (): BasketSet[] =>

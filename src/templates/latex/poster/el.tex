@@ -1,0 +1,86 @@
+\documentclass[a4paper,landscape,10pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[table]{xcolor}
+\usepackage[english,greek]{babel}
+\usepackage{alphabeta}
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{pxfonts}
+\usepackage{nimbusserif}
+\usepackage[margin=1.2cm]{geometry}
+\usepackage{titlesec}
+\usepackage{tcolorbox}
+\usepackage{booktabs,tabularx}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+\usepackage{multicol}
+\definecolor{accent}{HTML}{1F4E79}
+\definecolor{accent2}{HTML}{E76F51}
+\definecolor{soft}{HTML}{F4F7FB}
+\definecolor{ink}{HTML}{1E293B}
+\definecolor{muted}{HTML}{64748B}
+\color{ink}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.55em}
+\renewcommand{\arraystretch}{1.25}
+\setlist[itemize]{leftmargin=*, itemsep=2pt}
+\setlist[enumerate]{leftmargin=*, itemsep=2pt}
+\titleformat{\section}{\large\bfseries\color{accent}}{\thesection}{0.6em}{}
+\titlespacing*{\section}{0pt}{1.1em}{0.45em}
+\titleformat{\subsection}{\normalsize\bfseries\color{accent2}}{\thesubsection}{0.5em}{}
+
+\newtcolorbox{titlebox}[1][]{colback=accent, colframe=accent, coltext=white, arc=2mm, boxrule=0pt, left=6mm, right=6mm, top=4mm, bottom=4mm, #1}
+\newtcolorbox{infobox}[2][]{colback=soft, colframe=accent2, coltitle=accent, colbacktitle=soft, arc=1.5mm, boxrule=0.7pt, left=4mm, right=4mm, top=3mm, bottom=3mm, fonttitle=\bfseries, title={#2}, #1}
+
+\setlength{\columnsep}{0.8cm}
+\tcbset{colback=soft, colframe=accent, coltitle=white, colbacktitle=accent, arc=2mm, boxrule=0.8pt, fonttitle=\bfseries\large, left=3mm, right=3mm, top=2mm, bottom=2mm}
+\pagestyle{empty}
+\begin{document}
+\begin{titlebox}
+\centering
+{\Huge\bfseries <<TITLE>>}\\[5pt]
+{\large <<AUTHORS>>}\\[3pt]
+{\small <<AFFILIATION>>}
+\end{titlebox}
+
+\vspace{0.2cm}
+
+\begin{multicols}{3}
+
+\begin{tcolorbox}[title=Εισαγωγή]
+Σύντομη παρουσίαση του προβλήματος και του στόχου της έρευνας. Η αφίσα συνοψίζει τα βασικά ευρήματα με τρόπο κατανοητό στο ευρύ κοινό.
+\end{tcolorbox}
+
+\begin{tcolorbox}[title=Μεθοδολογία]
+\begin{itemize}
+    \item Συλλογή δεδομένων
+    \item Μαθηματική μοντελοποίηση
+    \item Αριθμητική επίλυση
+\end{itemize}
+\end{tcolorbox}
+
+\begin{tcolorbox}[title=Αποτελέσματα]
+Παρουσίαση των κυριότερων αποτελεσμάτων με σχήματα, πίνακες ή εξισώσεις, όπως
+\[
+    f(x)=\int_0^x g(t)\,dt.
+\]
+\end{tcolorbox}
+
+\begin{tcolorbox}[title=Συμπεράσματα]
+Τα αποτελέσματα δείχνουν ότι η προτεινόμενη μέθοδος είναι αποδοτική και μπορεί να εφαρμοστεί σε ευρύτερη κλίμακα.
+\end{tcolorbox}
+
+\begin{tcolorbox}[title=Πρακτικές Εφαρμογές]
+\begin{itemize}
+    \item Εκπαίδευση
+    \item Ανάλυση δεδομένων
+    \item Τεχνολογία
+\end{itemize}
+\end{tcolorbox}
+
+\begin{tcolorbox}[title=Επικοινωνία]
+<<CONTACT>>
+\end{tcolorbox}
+
+\end{multicols}
+\end{document}

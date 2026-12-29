@@ -1,5 +1,25 @@
 import React, { useMemo, useState } from "react";
-import { Button, Group, Select } from "@mantine/core";
+import {
+  ActionIcon,
+  Group,
+  Menu,
+  Popover,
+  ScrollArea,
+  Stack,
+  Text,
+  TextInput,
+  Tooltip,
+  UnstyledButton,
+} from "@mantine/core";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import {
+  faBan,
+  faCheck,
+  faLayerGroup,
+  faMagnifyingGlass,
+  faTags,
+  faXmark,
+} from "@fortawesome/free-solid-svg-icons";
 import { useTranslation } from "react-i18next";
 import type { Tag, TagFilter } from "../../types/tags";
 import { TagChip } from "./TagChip";
@@ -10,7 +30,15 @@ interface TagFilterBarProps {
   onChange: (filter: TagFilter) => void;
 }
 
-type ToggleMode = "AND" | "OR" | "NOT";
+type RuleKind = keyof TagFilter;
+
+const RULE_ORDER: RuleKind[] = ["allOf", "anyOf", "noneOf"];
+
+const RULE_ICONS: Record<RuleKind, typeof faCheck> = {
+  allOf: faCheck,
+  anyOf: faLayerGroup,
+  noneOf: faBan,
+};
 
 export const TagFilterBar: React.FC<TagFilterBarProps> = ({
   tags,
@@ -18,8 +46,8 @@ export const TagFilterBar: React.FC<TagFilterBarProps> = ({
   onChange,
 }) => {
   const { t } = useTranslation();
-  const [mode, setMode] = useState<ToggleMode>("AND");
-  const [tagValue, setTagValue] = useState<string | null>(null);
+  const [opened, setOpened] = useState(false);
+  const [query, setQuery] = useState("");
 
   const { byId, byNameKey } = useMemo(() => {
     const ids = new Map<string, Tag>();
@@ -31,26 +59,36 @@ export const TagFilterBar: React.FC<TagFilterBarProps> = ({
     return { byId: ids, byNameKey: keys };
   }, [tags]);
 
-  const tagOptions = useMemo(
-    () =>
-      tags
-        .filter((tag) => !tag.archived && !tag.isGroup)
-        .map((tag) => ({ value: tag.id, label: `${tag.name} (${tag.total})` })),
-    [tags],
+  const activeValues = useMemo(
+    () => new Set([...filter.allOf, ...filter.anyOf, ...filter.noneOf]),
+    [filter],
   );
 
-  const addFilter = () => {
-    if (!tagValue) return;
-    const value = tagValue;
-    if (!filter.allOf.includes(value) && !filter.anyOf.includes(value) && !filter.noneOf.includes(value)) {
-      if (mode === "AND") onChange({ ...filter, allOf: [...filter.allOf, value] });
-      if (mode === "OR") onChange({ ...filter, anyOf: [...filter.anyOf, value] });
-      if (mode === "NOT") onChange({ ...filter, noneOf: [...filter.noneOf, value] });
+  const addableTags = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return tags
+      .filter((tag) => !tag.archived && !tag.isGroup && !activeValues.has(tag.id))
+      .filter((tag) => !needle || tag.name.toLowerCase().includes(needle));
+  }, [tags, activeValues, query]);
+
+  const addTag = (value: string) => {
+    if (!activeValues.has(value)) {
+      onChange({ ...filter, allOf: [...filter.allOf, value] });
     }
-    setTagValue(null);
+    setQuery("");
+    setOpened(false);
   };
 
-  const remove = (kind: keyof TagFilter, value: string) => {
+  const setRule = (from: RuleKind, value: string, to: RuleKind) => {
+    if (from === to) return;
+    onChange({
+      ...filter,
+      [from]: filter[from].filter((v) => v !== value),
+      [to]: [...filter[to], value],
+    });
+  };
+
+  const remove = (kind: RuleKind, value: string) => {
     onChange({ ...filter, [kind]: filter[kind].filter((v) => v !== value) });
   };
 
@@ -62,60 +100,175 @@ export const TagFilterBar: React.FC<TagFilterBarProps> = ({
   const displayOf = (value: string) => resolveTag(value)?.name ?? value;
   const colorOf = (value: string) => resolveTag(value)?.color;
 
+  const ruleLabel = (kind: RuleKind) => {
+    if (kind === "allOf") return t("tags.filter.mustHave", { defaultValue: "Must have" });
+    if (kind === "anyOf") return t("tags.filter.atLeastOne", { defaultValue: "At least one" });
+    return t("tags.filter.mustNotHave", { defaultValue: "Must not have" });
+  };
+
+  const addFilterLabel = t("tags.filter.addFilter", { defaultValue: "Add filter" });
+  const searchLabel = t("tags.filter.searchTags", { defaultValue: "Search tags" });
+  const ruleHeader = t("tags.filter.rule", { defaultValue: "Rule" });
+  const removeLabel = t("tags.filter.remove", { defaultValue: "Remove" });
+  const clearLabel = t("tags.filter.clear", { defaultValue: "Clear" });
+  const noMatchesLabel = t("tags.filter.noMatches", { defaultValue: "No tags found" });
+  const noTagsLabel = t("tags.empty", { defaultValue: "No tags yet" });
+
+  const entries = RULE_ORDER.flatMap((kind) =>
+    filter[kind].map((value) => ({ kind, value })),
+  );
+
   return (
     <Group gap={6} wrap="wrap" align="center">
-      <Select
-        size="xs"
-        w={170}
-        placeholder={t("tags.filter.addTag", { defaultValue: "Filter by tag" })}
-        data={tagOptions}
-        value={tagValue}
-        onChange={setTagValue}
-        searchable
-        clearable
-        onKeyDown={(event) => {
-          if (event.key === "Enter") addFilter();
-        }}
-      />
-      <Select
-        size="xs"
-        w={84}
-        data={["AND", "OR", "NOT"]}
-        value={mode}
-        onChange={(value) => setMode((value as ToggleMode) || "AND")}
-        allowDeselect={false}
-        aria-label={t("tags.filter.mode", { defaultValue: "Filter mode" })}
-      />
-      <Button size="compact-xs" variant="light" onClick={addFilter} disabled={!tagValue}>
-        {t("tags.filter.add", { defaultValue: "Add" })}
-      </Button>
-      {filter.allOf.map((value) => (
-        <Group key={`and-${value}`} gap={2} wrap="nowrap">
-          <span style={{ fontSize: 10, fontWeight: 700, opacity: 0.65 }}>AND</span>
-          <TagChip name={displayOf(value)} color={colorOf(value)} onRemove={() => remove("allOf", value)} />
+      <Popover
+        opened={opened}
+        onChange={setOpened}
+        position="bottom-start"
+        shadow="md"
+        width={240}
+        trapFocus
+      >
+        <Popover.Target>
+          <Tooltip label={addFilterLabel}>
+            <ActionIcon
+              size="md"
+              variant="default"
+              aria-label={addFilterLabel}
+              aria-expanded={opened}
+              onClick={() => setOpened((o) => !o)}
+            >
+              <FontAwesomeIcon icon={faTags} style={{ width: 12 }} />
+            </ActionIcon>
+          </Tooltip>
+        </Popover.Target>
+        <Popover.Dropdown>
+          <TextInput
+            size="xs"
+            placeholder={searchLabel}
+            aria-label={searchLabel}
+            leftSection={
+              <FontAwesomeIcon icon={faMagnifyingGlass} style={{ width: 11 }} />
+            }
+            value={query}
+            onChange={(event) => setQuery(event.currentTarget.value)}
+            data-autofocus
+          />
+          <ScrollArea.Autosize mah={220} mt={6}>
+            <Stack gap={2}>
+              {addableTags.length === 0 ? (
+                <Text size="xs" c="dimmed" p={4}>
+                  {tags.length === 0 ? noTagsLabel : noMatchesLabel}
+                </Text>
+              ) : (
+                addableTags.map((tag) => (
+                  <UnstyledButton
+                    key={tag.id}
+                    onClick={() => addTag(tag.id)}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 6,
+                      padding: "4px 6px",
+                      borderRadius: 4,
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: 8,
+                        height: 8,
+                        borderRadius: "50%",
+                        flexShrink: 0,
+                        backgroundColor: tag.color || "var(--app-icon-muted)",
+                      }}
+                    />
+                    <Text size="xs" style={{ flex: 1, textAlign: "left" }}>
+                      {tag.name}
+                    </Text>
+                    <Text size="xs" c="dimmed">
+                      {tag.total}
+                    </Text>
+                  </UnstyledButton>
+                ))
+              )}
+            </Stack>
+          </ScrollArea.Autosize>
+        </Popover.Dropdown>
+      </Popover>
+
+      {entries.map(({ kind, value }) => (
+        <Group key={`${kind}-${value}`} gap={2} wrap="nowrap">
+          <Tooltip label={ruleLabel(kind)}>
+            <span
+              aria-hidden="true"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                width: 18,
+                height: 18,
+                borderRadius: 4,
+                fontSize: 9,
+                color: "var(--mantine-color-dimmed)",
+                backgroundColor: "var(--mantine-color-default-hover)",
+              }}
+            >
+              <FontAwesomeIcon icon={RULE_ICONS[kind]} style={{ width: 9 }} />
+            </span>
+          </Tooltip>
+          <Menu shadow="md" width={190} position="bottom-start">
+            <Menu.Target>
+              <Group gap={0} wrap="nowrap" style={{ cursor: "pointer" }}>
+                <TagChip
+                  name={displayOf(value)}
+                  color={colorOf(value)}
+                  onRemove={() => remove(kind, value)}
+                />
+              </Group>
+            </Menu.Target>
+            <Menu.Dropdown>
+              <Menu.Label>{ruleHeader}</Menu.Label>
+              {RULE_ORDER.map((target) => (
+                <Menu.Item
+                  key={target}
+                  leftSection={
+                    <FontAwesomeIcon
+                      icon={RULE_ICONS[target]}
+                      style={{ width: 10 }}
+                    />
+                  }
+                  disabled={target === kind}
+                  onClick={() => setRule(kind, value, target)}
+                >
+                  {ruleLabel(target)}
+                </Menu.Item>
+              ))}
+              <Menu.Divider />
+              <Menu.Item
+                color="var(--app-danger)"
+                leftSection={
+                  <FontAwesomeIcon icon={faXmark} style={{ width: 10 }} />
+                }
+                onClick={() => remove(kind, value)}
+              >
+                {removeLabel}
+              </Menu.Item>
+            </Menu.Dropdown>
+          </Menu>
         </Group>
       ))}
-      {filter.anyOf.map((value) => (
-        <Group key={`or-${value}`} gap={2} wrap="nowrap">
-          <span style={{ fontSize: 10, fontWeight: 700, opacity: 0.65 }}>OR</span>
-          <TagChip name={displayOf(value)} color={colorOf(value)} onRemove={() => remove("anyOf", value)} />
-        </Group>
-      ))}
-      {filter.noneOf.map((value) => (
-        <Group key={`not-${value}`} gap={2} wrap="nowrap">
-          <span style={{ fontSize: 10, fontWeight: 700, opacity: 0.65 }}>NOT</span>
-          <TagChip name={displayOf(value)} color={colorOf(value)} onRemove={() => remove("noneOf", value)} />
-        </Group>
-      ))}
+
       {hasFilters && (
-        <Button
-          size="compact-xs"
-          variant="subtle"
-          color="gray"
-          onClick={() => onChange({ allOf: [], anyOf: [], noneOf: [] })}
-        >
-          {t("tags.filter.clear", { defaultValue: "Clear" })}
-        </Button>
+        <Tooltip label={clearLabel}>
+          <ActionIcon
+            size="md"
+            variant="subtle"
+            color="var(--app-text-muted)"
+            aria-label={clearLabel}
+            onClick={() => onChange({ allOf: [], anyOf: [], noneOf: [] })}
+          >
+            <FontAwesomeIcon icon={faXmark} style={{ width: 12 }} />
+          </ActionIcon>
+        </Tooltip>
       )}
     </Group>
   );

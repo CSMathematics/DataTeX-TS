@@ -49,6 +49,7 @@ import {
 import { writeText, readText } from "@tauri-apps/plugin-clipboard-manager";
 import { AppTab } from "./Sidebar";
 import { StartPage } from "./StartPage";
+import type { StartPageTool } from "./StartPage";
 import { EditorToolbar } from "./EditorToolbar";
 import { WorkspacePane } from "../workspace/WorkspacePane";
 import { SolutionEditor, SOLUTION_SCHEME, type SolutionSession } from "../workspace/SolutionEditor";
@@ -64,6 +65,7 @@ import { TexlabLspClient } from "../../services/lspClient";
 import { useDatabaseStore } from "../../stores/databaseStore";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { getMonacoKeyBinding } from "../../utils/ShortcutUtils";
+import { fileIconColor, fileIconColorKind } from "../../utils/fileIconColors";
 import { loadLocalMonaco } from "../../services/monacoLoader";
 import {
   markPerf,
@@ -73,6 +75,15 @@ import {
 } from "../../services/perfMarks";
 import { configureLatexMonaco } from "../../services/latexMonaco";
 import { attachCitationDiagnostics } from "../../services/citationDiagnostics";
+import {
+  checkLatexSpelling,
+  isSpellcheckableDocument,
+  LATEX_SPELLCHECK_MARKER_OWNER,
+} from "../../services/latexSpellcheck";
+import {
+  publishSpellcheckStatus,
+  resetSpellcheckStatus,
+} from "../../stores/spellcheckStatus";
 
 /**
  * Model used while no editor tab is active. The editor is created once, before
@@ -160,12 +171,13 @@ interface EditorAreaProps {
   // Start Page Props
   onCreateEmpty: () => void;
   onOpenPreambleLibrary?: () => void;
-  onCreateFromTemplate: (code: string) => void;
 
   recentProjects?: string[];
   onOpenRecent?: (path: string) => void;
   onOpenDatabase?: () => void;
-  onOpenExamGenerator?: () => void;
+  onCreateDatabase?: () => void;
+  onOpenFolderAsDatabase?: () => void;
+  onOpenTool?: (tool: StartPageTool) => void;
   editorSettings?: EditorSettings;
 
   // Log Panel Props
@@ -186,7 +198,7 @@ interface EditorAreaProps {
   onSyncTexForward?: (line: number, column: number) => void;
   spellCheckEnabled?: boolean;
   onOpenFileFromTable?: (path: string) => void;
-  onOpenTemplateModal?: () => void;
+  onOpenTemplateModal?: (templateId?: string) => void;
   onOpenFile?: (path: string) => void;
   onOpenFileDialog?: () => void;
   lspClient?: TexlabLspClient | null;
@@ -201,59 +213,41 @@ const getFileIcon = (name: string, type: string) => {
         style={{ width: 14, height: 14, color: "var(--app-accent-color)" }}
       />
     );
+  const kind = fileIconColorKind(name);
   const ext = name.split(".").pop()?.toLowerCase();
+  let icon = faFile;
+  let size = 14;
   switch (ext) {
     case "tex":
-      return (
-        <FontAwesomeIcon
-          icon={faFileCode}
-          style={{ width: 14, height: 14, color: "#4dabf7" }}
-        />
-      );
+      icon = faFileCode;
+      break;
     case "dtex":
-      return (
-        <FontAwesomeIcon
-          icon={faDatabase}
-          style={{ width: 14, height: 14, color: "#7950f2" }}
-        />
-      );
+      icon = faDatabase;
+      break;
     case "bib":
-      return (
-        <FontAwesomeIcon
-          icon={faBookOpen}
-          style={{ width: 14, height: 14, color: "#fab005" }}
-        />
-      );
+      icon = faBookOpen;
+      break;
     case "sty":
-      return (
-        <FontAwesomeIcon
-          icon={faCog}
-          style={{ width: 14, height: 14, color: "#be4bdb" }}
-        />
-      );
+      icon = faCog;
+      break;
     case "pdf":
-      return (
-        <FontAwesomeIcon
-          icon={faFilePdf}
-          style={{ width: 22, height: 22, color: "#fa5252" }}
-        />
-      );
+      icon = faFilePdf;
+      size = 22;
+      break;
     case "png":
     case "jpg":
-      return (
-        <FontAwesomeIcon
-          icon={faImage}
-          style={{ width: 14, height: 14, color: "#40c057" }}
-        />
-      );
+      icon = faImage;
+      break;
     default:
-      return (
-        <FontAwesomeIcon
-          icon={faFile}
-          style={{ width: 14, height: 14, color: "#868e96" }}
-        />
-      );
+      if (kind === "package") icon = faCog;
+      break;
   }
+  return (
+    <FontAwesomeIcon
+      icon={icon}
+      style={{ width: size, height: size, color: fileIconColor(kind) }}
+    />
+  );
 };
 
 const TabItem = React.memo(
@@ -350,7 +344,7 @@ const TabItem = React.memo(
                 {file.isDirty ? (
                   " ●"
                 ) : file.metadataDirty && file.savingStatus !== "saving" ? (
-                  <span style={{ color: "#7950f2" }}> ●</span>
+                  <span style={{ color: "var(--app-warning)" }}> ●</span>
                 ) : (
                   ""
                 )}
@@ -443,11 +437,12 @@ export const EditorArea = React.memo<EditorAreaProps>(
     onSave,
     onCreateEmpty,
     onOpenPreambleLibrary,
-    onCreateFromTemplate,
     recentProjects = [],
     onOpenRecent,
     onOpenDatabase,
-    onOpenExamGenerator,
+    onCreateDatabase,
+    onOpenFolderAsDatabase,
+    onOpenTool,
     onOpenTemplateModal,
     editorSettings,
     logEntries,
@@ -456,7 +451,7 @@ export const EditorArea = React.memo<EditorAreaProps>(
     onJumpToLine,
     onCursorChange,
     onSyncTexForward,
-    spellCheckEnabled,
+    spellCheckEnabled = false,
     onOpenFileFromTable,
     onOpenFile,
     onOpenFileDialog,
@@ -721,6 +716,117 @@ export const EditorArea = React.memo<EditorAreaProps>(
       return () => disposable.dispose();
     }, [sourceEditor, monacoInstance]);
 
+    // LaTeX-aware spelling diagnostics. Markers are owned per model so parked
+    // editor tabs keep their results, and disabled spellcheck clears all of
+    // them instead of leaving stale squiggles behind.
+    React.useEffect(() => {
+      if (!sourceEditor || !monacoInstance) return undefined;
+      const owner = LATEX_SPELLCHECK_MARKER_OWNER;
+      const clearModelMarkers = (model: Monaco.editor.ITextModel | null) => {
+        if (model) monacoInstance.editor.setModelMarkers(model, owner, []);
+      };
+      const clearAllMarkers = () => {
+        for (const model of monacoInstance.editor.getModels()) {
+          monacoInstance.editor.setModelMarkers(model, owner, []);
+        }
+      };
+      if (!spellCheckEnabled) {
+        clearAllMarkers();
+        resetSpellcheckStatus();
+        return undefined;
+      }
+
+      let disposed = false;
+      let timer: number | undefined;
+      let runId = 0;
+
+      const runSpellcheck = async () => {
+        const model = sourceEditor.getModel();
+        if (!model || disposed) return;
+        const languageId = model.getLanguageId?.();
+        if (languageId && languageId !== "my-latex" && languageId !== "latex") {
+          clearModelMarkers(model);
+          publishSpellcheckStatus({ isChecking: false, issueCount: 0 });
+          return;
+        }
+        const source = model.getValue();
+        if (!isSpellcheckableDocument(source)) {
+          clearModelMarkers(model);
+          publishSpellcheckStatus({ isChecking: false, issueCount: 0 });
+          return;
+        }
+        const currentRunId = ++runId;
+        const versionId = model.getVersionId();
+        publishSpellcheckStatus({ isChecking: true });
+        try {
+          const issues = await checkLatexSpelling(source);
+          if (disposed || currentRunId !== runId) return;
+          const currentModel = sourceEditor.getModel();
+          if (currentModel !== model) return;
+          if (model.getVersionId() !== versionId) {
+            schedule(0);
+            return;
+          }
+          const markers = issues.map((issue) => {
+            const start = model.getPositionAt(issue.start);
+            const end = model.getPositionAt(issue.end);
+            const suggestionText =
+              issue.suggestions.length > 0
+                ? t("statusBar.spellMarkerSuggestions", {
+                    suggestions: issue.suggestions.join(", "),
+                  })
+                : t("statusBar.spellMarkerNoSuggestions");
+            return {
+              severity: monacoInstance.MarkerSeverity.Warning,
+              message: `${t("statusBar.spellMarkerMessage", { word: issue.word })}\n${suggestionText}`,
+              source: "DataTeX spell check",
+              startLineNumber: start.lineNumber,
+              startColumn: start.column,
+              endLineNumber: end.lineNumber,
+              endColumn: end.column,
+            };
+          });
+          monacoInstance.editor.setModelMarkers(model, owner, markers);
+          publishSpellcheckStatus({
+            isChecking: false,
+            issueCount: issues.length,
+          });
+        } catch (error) {
+          if (disposed) return;
+          console.warn("[DataTeX] Spell check failed:", error);
+          clearModelMarkers(model);
+          publishSpellcheckStatus({ isChecking: false, issueCount: 0 });
+        }
+      };
+
+      const schedule = (delay = 350) => {
+        window.clearTimeout(timer);
+        timer = window.setTimeout(() => {
+          void runSpellcheck();
+        }, delay);
+      };
+
+      const modelDisposable = sourceEditor.onDidChangeModel?.(() => {
+        const model = sourceEditor.getModel();
+        clearModelMarkers(model);
+        publishSpellcheckStatus({ isChecking: false, issueCount: 0 });
+        schedule(0);
+      });
+      const contentDisposable = sourceEditor.onDidChangeModelContent?.(() =>
+        schedule(),
+      );
+      schedule(250);
+
+      return () => {
+        disposed = true;
+        window.clearTimeout(timer);
+        modelDisposable?.dispose?.();
+        contentDisposable?.dispose?.();
+        clearAllMarkers();
+        resetSpellcheckStatus();
+      };
+    }, [sourceEditor, monacoInstance, spellCheckEnabled, t]);
+
     const handleEditorHostBeforeMount: typeof handleMonacoBeforeMount = (
       monaco,
     ) => {
@@ -944,23 +1050,10 @@ export const EditorArea = React.memo<EditorAreaProps>(
       }
     }, [sourceEditor, editorSettings, editorBehavior, accessibility]);
 
-    // Enable spellcheck on Monaco's hidden textarea.
-    React.useEffect(() => {
-      if (editorInstance) {
-        const domNode = editorInstance.getDomNode();
-        if (domNode) {
-          // Try to find the input area
-          const textArea = domNode.querySelector("textarea.inputarea");
-          if (textArea) {
-            textArea.setAttribute(
-              "spellcheck",
-              spellCheckEnabled ? "true" : "false",
-            );
-          }
-          // Attempt to enable spellcheck on the container as well.
-        }
-      }
-    }, [editorInstance, spellCheckEnabled]);
+    // Monaco renders text on a canvas and its hidden textarea is not a
+    // reliable browser spellcheck target. The previous spellcheck toggle only
+    // set an attribute on that textarea without visible results, so it was
+    // removed until a real LaTeX-aware checker is available.
 
     const handleCloseOthers = useCallback(
       (currentId: string) => {
@@ -1082,22 +1175,77 @@ export const EditorArea = React.memo<EditorAreaProps>(
 
     // Importing a file that already lives in the target collection is a refused
     // action, not a crash: say so instead of closing the menu silently.
-    const handleImportToCollection = useCallback(
+    const showCollectionActionError = useCallback(
+      (titleKey: string, error: unknown) => {
+        notifications.show({
+          title: t(titleKey),
+          message: t("database.importFailed", {
+            message:
+              error instanceof Error ? error.message : String(error),
+          }),
+          color: "orange",
+        });
+      },
+      [t],
+    );
+
+    const handleAddToCollection = useCallback(
       async (collectionName: string) => {
         try {
           await importFile(activeFileId, collectionName);
+          notifications.show({
+            title: t("documentActions.importSuccess"),
+            message: t("documentActions.importSuccessMessage", {
+              collection: collectionName,
+            }),
+            color: "green",
+          });
+        } catch (error) {
+          showCollectionActionError("documentActions.importBlocked", error);
+        }
+      },
+      [importFile, activeFileId, showCollectionActionError, t],
+    );
+
+    const handleCopyToCollection = useCallback(
+      async (collectionName: string) => {
+        try {
+          await importFile(activeFileId, collectionName);
+          notifications.show({
+            title: t("documentActions.copySuccess"),
+            message: t("documentActions.copySuccessMessage", {
+              collection: collectionName,
+            }),
+            color: "green",
+          });
+        } catch (error) {
+          showCollectionActionError("documentActions.importBlocked", error);
+        }
+      },
+      [importFile, activeFileId, showCollectionActionError, t],
+    );
+
+    const handleMoveToCollection = useCallback(
+      async (collectionName: string) => {
+        if (!currentResource) return;
+        try {
+          await moveResource(currentResource.id, collectionName);
+          notifications.show({
+            title: t("documentActions.moveSuccess"),
+            message: t("documentActions.moveSuccessMessage", {
+              collection: collectionName,
+            }),
+            color: "green",
+          });
         } catch (error) {
           notifications.show({
-            title: t("documentActions.importBlocked"),
-            message:
-              error instanceof Error
-                ? error.message
-                : t("documentActions.importFailed"),
+            title: t("documentActions.moveFailed"),
+            message: error instanceof Error ? error.message : String(error),
             color: "orange",
           });
         }
       },
-      [importFile, activeFileId, t],
+      [moveResource, currentResource, t],
     );
 
     const handleCopy = async () => {
@@ -1298,7 +1446,7 @@ export const EditorArea = React.memo<EditorAreaProps>(
           {/* Previous Tab */}
           <ActionIcon
             variant="subtle"
-            color="gray"
+            color="var(--app-text-muted)"
             size="sm"
             radius={0}
             style={{
@@ -1346,7 +1494,7 @@ export const EditorArea = React.memo<EditorAreaProps>(
           {/* Next Tab */}
           <ActionIcon
             variant="subtle"
-            color="gray"
+            color="var(--app-text-muted)"
             size="sm"
             radius={0}
             style={{
@@ -1368,7 +1516,7 @@ export const EditorArea = React.memo<EditorAreaProps>(
             <Menu.Target>
               <ActionIcon
                 variant="subtle"
-                color="gray"
+                color="var(--app-text-muted)"
                 size="sm"
                 radius={0}
                 style={{
@@ -1445,7 +1593,7 @@ export const EditorArea = React.memo<EditorAreaProps>(
                     </>
                   )}
                   {activeFile && (
-                    <Text size="xs" c="white" truncate>
+                    <Text size="xs" c="var(--app-text)" truncate>
                       {activeFile.title}
                     </Text>
                   )}
@@ -1463,14 +1611,12 @@ export const EditorArea = React.memo<EditorAreaProps>(
                     onSelectEngine={handleSelectEngine}
                     collection={currentResource?.collection}
                     collections={collections}
-                    onAddToCollection={handleImportToCollection}
+                    onAddToCollection={handleAddToCollection}
                     onRemoveFromCollection={() =>
                       deleteResource(currentResource!.id)
                     }
-                    onMoveToCollection={(name) =>
-                      moveResource(currentResource!.id, name)
-                    }
-                    onCopyToCollection={handleImportToCollection}
+                    onMoveToCollection={handleMoveToCollection}
+                    onCopyToCollection={handleCopyToCollection}
                     showPdf={showPdf}
                     onTogglePdf={onTogglePdf}
                   />
@@ -1503,7 +1649,7 @@ export const EditorArea = React.memo<EditorAreaProps>(
                       <ActionIcon
                         size="sm"
                         variant="subtle"
-                        color="gray.5"
+                        color="var(--app-text-muted)"
                         aria-label={t("menu.file.newFile")}
                         aria-haspopup="menu"
                       >
@@ -1518,7 +1664,7 @@ export const EditorArea = React.memo<EditorAreaProps>(
                     <Menu.Item onClick={onCreateEmpty}>
                       {t("database.actions.emptyFile")}
                     </Menu.Item>
-                    <Menu.Item onClick={onOpenTemplateModal}>
+                    <Menu.Item onClick={() => onOpenTemplateModal?.()}>
                       {t("database.actions.fromTemplate")}
                     </Menu.Item>
                   </Menu.Dropdown>
@@ -1529,7 +1675,7 @@ export const EditorArea = React.memo<EditorAreaProps>(
                   <ActionIcon
                     size="sm"
                     variant="subtle"
-                    color="gray.5"
+                    color="var(--app-text-muted)"
                     onClick={handleOpenFile}
                     aria-label={t("menu.file.openFile")}
                   >
@@ -1549,7 +1695,7 @@ export const EditorArea = React.memo<EditorAreaProps>(
                       <ActionIcon
                         size="sm"
                         variant="subtle"
-                        color="gray.5"
+                        color="var(--app-text-muted)"
                         onClick={handleSaveClick}
                         aria-label={t("editorActionBar.saveAria")}
                       >
@@ -1568,7 +1714,7 @@ export const EditorArea = React.memo<EditorAreaProps>(
                       <ActionIcon
                         size="sm"
                         variant="subtle"
-                        color="gray.5"
+                        color="var(--app-text-muted)"
                         onClick={handleCopy}
                         aria-label={t("editorActionBar.copyAria")}
                       >
@@ -1582,7 +1728,7 @@ export const EditorArea = React.memo<EditorAreaProps>(
                       <ActionIcon
                         size="sm"
                         variant="subtle"
-                        color="gray.5"
+                        color="var(--app-text-muted)"
                         onClick={handleCut}
                         aria-label={t("editorActionBar.cutAria")}
                       >
@@ -1596,7 +1742,7 @@ export const EditorArea = React.memo<EditorAreaProps>(
                       <ActionIcon
                         size="sm"
                         variant="subtle"
-                        color="gray.5"
+                        color="var(--app-text-muted)"
                         onClick={handlePaste}
                         aria-label={t("editorActionBar.pasteAria")}
                       >
@@ -1610,7 +1756,7 @@ export const EditorArea = React.memo<EditorAreaProps>(
                       <ActionIcon
                         size="sm"
                         variant="subtle"
-                        color="gray.5"
+                        color="var(--app-text-muted)"
                         onClick={handleUndo}
                         aria-label={t("editorActionBar.undoAria")}
                       >
@@ -1624,7 +1770,7 @@ export const EditorArea = React.memo<EditorAreaProps>(
                       <ActionIcon
                         size="sm"
                         variant="subtle"
-                        color="gray.5"
+                        color="var(--app-text-muted)"
                         onClick={handleRedo}
                         aria-label={t("editorActionBar.redoAria")}
                       >
@@ -1638,7 +1784,7 @@ export const EditorArea = React.memo<EditorAreaProps>(
                       <ActionIcon
                         size="sm"
                         variant="subtle"
-                        color="gray.5"
+                        color="var(--app-text-muted)"
                         onClick={handleFind}
                         aria-label={t("editorActionBar.findAria")}
                       >
@@ -1654,7 +1800,7 @@ export const EditorArea = React.memo<EditorAreaProps>(
                       <ActionIcon
                         size="sm"
                         variant="subtle"
-                        color="gray.5"
+                        color="var(--app-text-muted)"
                         onClick={handleInsertImage}
                         aria-label={t("editorActionBar.insertImage")}
                       >
@@ -1675,7 +1821,7 @@ export const EditorArea = React.memo<EditorAreaProps>(
                       <ActionIcon
                         size="sm"
                         variant="subtle"
-                        color="gray.5"
+                        color="var(--app-text-muted)"
                         onClick={handleToggleTopToolbar}
                         aria-label={
                           showTopEditorToolbar
@@ -1698,7 +1844,7 @@ export const EditorArea = React.memo<EditorAreaProps>(
                       <ActionIcon
                         size="sm"
                         variant="subtle"
-                        color="gray.5"
+                        color="var(--app-text-muted)"
                         onClick={handleToggleMathToolbar}
                         aria-label={
                           showLeftMathToolbar
@@ -1842,12 +1988,13 @@ export const EditorArea = React.memo<EditorAreaProps>(
             <StartPage
               onCreateEmpty={onCreateEmpty}
               onOpenPreambleLibrary={onOpenPreambleLibrary ?? (() => {})}
-              onCreateFromTemplate={onCreateFromTemplate}
               onOpenFile={onOpenFileDialog}
               recentProjects={recentProjects}
               onOpenRecent={onOpenRecent!}
               onOpenDatabase={onOpenDatabase!}
-              onOpenExamGenerator={onOpenExamGenerator!}
+              onCreateDatabase={onCreateDatabase}
+              onOpenFolderAsDatabase={onOpenFolderAsDatabase}
+              onOpenTool={onOpenTool}
               onOpenTemplateModal={onOpenTemplateModal!}
             />
           ) : activeFile?.type === "git-view" && activeFile.gitData ? (
@@ -1871,7 +2018,7 @@ export const EditorArea = React.memo<EditorAreaProps>(
             >
               <FontAwesomeIcon
                 icon={faCode}
-                style={{ width: 48, height: 48, color: "#373A40" }}
+                style={{ width: 48, height: 48, color: "var(--mantine-color-dimmed)" }}
               />
               <Text c="dimmed" mt="md">
                 Select a file

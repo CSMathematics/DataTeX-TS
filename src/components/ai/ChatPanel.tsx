@@ -24,8 +24,16 @@ import {
 } from "../../stores/aiStore";
 import { useShallow } from "zustand/react/shallow";
 import { useAIAssetsStore } from "../../stores/aiAssetsStore";
+import {
+  collectConversationApprovals,
+  useAIApprovalStore,
+} from "../../stores/aiApprovalStore";
 import type { SkillDefinition } from "../../services/ai/aiAssets";
 import type { BuiltInCommandId } from "../../services/ai/builtInCommands";
+import {
+  normalizePermissionMode,
+  type PermissionMode,
+} from "../../services/ai/permissionPolicy";
 import { resolveSlashInput } from "../../services/ai/composerTriggers";
 import {
   buildModelContent,
@@ -58,6 +66,10 @@ import { MessageItem } from "./MessageItem";
 import { ConversationSummary } from "./ConversationSummary";
 import { WorkLog, WorkLogEntry } from "./WorkLog";
 import { ChatComposer, ModelOptionGroup } from "./ChatComposer";
+import {
+  ToolApprovalCard,
+  ToolApprovalResolvedRow,
+} from "./ToolApprovalCard";
 import styles from "./ChatPanel.module.css";
 
 interface ChatPanelProps {
@@ -158,6 +170,7 @@ const ChatPanelComponent: React.FC<ChatPanelProps> = ({
     activeSummary,
     activeSummaryCovered,
     activeSummaryUpdatedAt,
+    activePermissionMode,
     hasConversations,
     addMessageToConversation,
     deleteMessage,
@@ -183,6 +196,7 @@ const ChatPanelComponent: React.FC<ChatPanelProps> = ({
         activeSummary: active?.summary,
         activeSummaryCovered: active?.summaryCoveredMessages,
         activeSummaryUpdatedAt: active?.summaryUpdatedAt,
+        activePermissionMode: normalizePermissionMode(active?.permissionMode),
         hasConversations: state.conversations.length > 0,
         addMessageToConversation: state.addMessageToConversation,
         deleteMessage: state.deleteMessage,
@@ -202,6 +216,28 @@ const ChatPanelComponent: React.FC<ChatPanelProps> = ({
   );
   const currentModel = providerConfigs[provider]?.model ?? "";
   const currentModelValue = `${provider}:${currentModel}`;
+
+  const pendingByConversation = useAIApprovalStore(
+    (state) => state.pendingByConversation,
+  );
+  const resolvedByConversation = useAIApprovalStore(
+    (state) => state.resolvedByConversation,
+  );
+  const clearResolvedApprovals = useAIApprovalStore(
+    (state) => state.clearResolved,
+  );
+  const approvalEntries = useMemo(
+    () =>
+      collectConversationApprovals(
+        pendingByConversation,
+        resolvedByConversation,
+        activeConversationId,
+      ),
+    [pendingByConversation, resolvedByConversation, activeConversationId],
+  );
+  const approvalEntriesKey = approvalEntries
+    .map((entry) => `${entry.kind}:${entry.approval.id}`)
+    .join("|");
 
   const modelInfo = useMemo(
     () =>
@@ -268,6 +304,16 @@ const ChatPanelComponent: React.FC<ChatPanelProps> = ({
       useAIStore.getState().addRecentModel(newProvider, newModel);
     },
     [setProvider, updateProviderConfig],
+  );
+
+  const handlePermissionModeChange = useCallback(
+    (mode: PermissionMode) => {
+      if (!activeConversationId) return;
+      useAIStore
+        .getState()
+        .setConversationPermissionMode(activeConversationId, mode);
+    },
+    [activeConversationId],
   );
 
   // Initialize ONLY if absolutely no conversations exist
@@ -598,7 +644,11 @@ const ChatPanelComponent: React.FC<ChatPanelProps> = ({
     } else if (activeMessages.length > 0) {
       setShowJump(true);
     }
-  }, [activeMessages, loading, thoughts, scrollToBottom]);
+  }, [activeMessages, loading, thoughts, scrollToBottom, approvalEntriesKey]);
+
+  useEffect(() => {
+    if (!loading) clearResolvedApprovals();
+  }, [loading, clearResolvedApprovals]);
 
   const addResponseFor = async (
     conversationId: string,
@@ -613,7 +663,9 @@ const ChatPanelComponent: React.FC<ChatPanelProps> = ({
       useAIStore.getState().providerConfigs[requestProvider]?.model ?? "";
     inFlightRef.current = true;
     try {
-      const response = await currentProvider.chat(history);
+      const response = await currentProvider.chat(history, {
+        conversationId,
+      });
       const usageEvents = pendingUsageRef.current;
       pendingUsageRef.current = [];
       const combined = combineUsage(usageEvents);
@@ -1120,7 +1172,11 @@ const ChatPanelComponent: React.FC<ChatPanelProps> = ({
     inputRef.current?.focus();
   };
 
-  const showEmpty = activeMessages.length === 0 && !loading && !compacting;
+  const showEmpty =
+    activeMessages.length === 0 &&
+    !loading &&
+    !compacting &&
+    approvalEntries.length === 0;
 
   return (
     <div className={styles.panel}>
@@ -1203,6 +1259,24 @@ const ChatPanelComponent: React.FC<ChatPanelProps> = ({
                 <WorkLog entries={thoughts} />
               )}
 
+            {approvalEntries.length > 0 && (
+              <div className={styles.approvalList} aria-live="polite">
+                {approvalEntries.map((entry) =>
+                  entry.kind === "pending" ? (
+                    <ToolApprovalCard
+                      key={entry.approval.id}
+                      approval={entry.approval}
+                    />
+                  ) : (
+                    <ToolApprovalResolvedRow
+                      key={entry.approval.id}
+                      approval={entry.approval}
+                    />
+                  ),
+                )}
+              </div>
+            )}
+
             {loading && (
               <div className={styles.loadingRow} aria-busy="true">
                 <span
@@ -1260,6 +1334,8 @@ const ChatPanelComponent: React.FC<ChatPanelProps> = ({
         onAttachSkill={handleAttachSkill}
         onRunBuiltInCommand={handleRunBuiltInCommand}
         modelPickerSignal={modelPickerSignal}
+        permissionMode={activePermissionMode}
+        onPermissionModeChange={handlePermissionModeChange}
       />
     </div>
   );

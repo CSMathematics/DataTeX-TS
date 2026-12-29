@@ -39,6 +39,7 @@ body,
   position: absolute;
   background: var(--mantine-color-default-border);
   pointer-events: none;
+  transition: background-color 120ms ease;
 }
 
 .resize-handle:hover::before {
@@ -117,16 +118,48 @@ body[data-resizing="grabbing"]::after {
   position: relative;
   flex: 0 0 auto;
   width: var(--right-panel-width);
+  height: 100%;
   min-width: 0;
   contain: layout paint;
+  transition:
+    width 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.right-panel[data-open="false"] {
+  width: 0;
+  opacity: 0;
+}
+
+.right-panel[data-open="false"] .right-panel__content {
+  visibility: hidden;
+}
+
+.right-panel[data-resizing],
+body[data-resizing] .right-panel {
+  transition: none;
 }
 
 .right-panel__content {
-  width: 100%;
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: var(--right-panel-width);
+  min-width: var(--right-panel-width);
+  max-width: var(--right-panel-width);
   height: 100%;
-  min-width: 0;
   overflow: hidden;
-  contain: layout paint;
+  contain: strict;
+}
+
+.app-split-area[data-split="vertical"] .right-panel__content {
+  inset: 0 0 auto 0;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  height: var(--right-panel-height);
+  min-height: var(--right-panel-height);
+  max-height: var(--right-panel-height);
 }
 
 /* Fitted PDF pages preview the new size with a CSS transform and defer
@@ -138,6 +171,16 @@ body[data-resizing="grabbing"]::after {
   min-width: var(--right-panel-frozen-width);
   max-width: var(--right-panel-frozen-width);
   contain: strict;
+}
+
+.right-panel[data-resizing] .right-panel__content:has(.pdf-viewer-scroll[data-pdf-fit]) {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  height: 100%;
+  contain: layout paint;
 }
 
 /* Left database splitter mirrors the optimized right/bottom splitters. The
@@ -167,6 +210,25 @@ body[data-resizing="grabbing"]::after {
   min-width: 250px;
   max-width: 800px;
   border-right: 1px solid var(--mantine-color-default-border);
+  transition:
+    width 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.database-left-layout[data-open="false"] .database-left-panel {
+  width: 0;
+  min-width: 0;
+  border-right-color: transparent;
+  opacity: 0;
+}
+
+.database-left-layout[data-open="false"] .database-left-panel__content {
+  visibility: hidden;
+}
+
+.database-left-layout[data-resizing] .database-left-panel,
+body[data-resizing] .database-left-panel {
+  transition: none;
 }
 
 .database-left-editor {
@@ -181,6 +243,18 @@ body[data-resizing="grabbing"]::after {
   overflow: hidden;
   overflow-anchor: none;
   contain: layout paint;
+}
+
+.database-left-panel__content {
+  position: absolute;
+  top: 0;
+  right: auto;
+  bottom: 0;
+  left: 0;
+  width: var(--database-panel-width);
+  min-width: var(--database-panel-width);
+  max-width: var(--database-panel-width);
+  contain: strict;
 }
 
 .database-left-layout[data-resizing] .database-left-panel__content {
@@ -241,6 +315,18 @@ body[data-resizing="grabbing"]::after {
   contain: layout paint;
 }
 
+.database-bottom-panel__content {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: auto;
+  left: 0;
+  height: var(--database-panel-height);
+  min-height: var(--database-panel-height);
+  max-height: var(--database-panel-height);
+  contain: strict;
+}
+
 .database-bottom-panel {
   box-sizing: border-box;
   flex: 0 0 auto;
@@ -248,6 +334,25 @@ body[data-resizing="grabbing"]::after {
   min-height: 100px;
   max-height: 80%;
   border-top: 1px solid var(--mantine-color-default-border);
+  transition:
+    height 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.database-bottom-layout[data-open="false"] .database-bottom-panel {
+  height: 0;
+  min-height: 0;
+  border-top-color: transparent;
+  opacity: 0;
+}
+
+.database-bottom-layout[data-open="false"] .database-bottom-panel__content {
+  visibility: hidden;
+}
+
+.database-bottom-layout[data-resizing] .database-bottom-panel,
+body[data-resizing] .database-bottom-panel {
+  transition: none;
 }
 
 .database-bottom-layout[data-resizing]
@@ -369,7 +474,10 @@ body[data-resizing="grabbing"]::after {
   .sidebar-outline-item,
   .symbol-category-button,
   .symbol-panel-cell,
-  .resize-handle::before {
+  .resize-handle::before,
+  .right-panel,
+  .database-left-panel,
+  .database-bottom-panel {
     transition: none;
   }
 }
@@ -441,6 +549,26 @@ body[data-resizing="grabbing"]::after {
   max-height: 80%;
 }
 
+.app-split-area[data-split="vertical"] .right-panel[data-open="false"] {
+  width: 100%;
+  height: 0;
+  min-height: 0;
+  max-height: none;
+}
+
+.app-split-area[data-right-vertical-resizing] .right-panel {
+  transition: none;
+}
+
+.app-split-area[data-right-resizing] .app-center-panel__content {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--app-center-frozen-width);
+  min-width: var(--app-center-frozen-width);
+  max-width: var(--app-center-frozen-width);
+  contain: strict;
+}
+
 .app-split-area[data-right-vertical-resizing] .app-center-panel__content {
   position: absolute;
   inset: 0 auto auto 0;
@@ -457,6 +585,16 @@ body[data-resizing="grabbing"]::after {
   min-height: var(--right-panel-frozen-height);
   max-height: var(--right-panel-frozen-height);
   contain: strict;
+}
+
+.app-split-area[data-right-vertical-resizing] .right-panel__content:has(.pdf-viewer-scroll[data-pdf-fit="fit-page"]) {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+  contain: layout paint;
 }
 
 .app-center-panel {
@@ -565,24 +703,24 @@ a:not(.mantine-NavLink-root):hover {
 
 /* --- SyncTeX Visual Feedback --- */
 .synctex-highlight-line {
-  background-color: rgba(51, 154, 240, 0.3) !important;
-  border-left: 3px solid rgba(51, 154, 240, 0.8) !important;
+  background-color: color-mix(in srgb, var(--app-accent-color) 30%, transparent) !important;
+  border-left: 3px solid color-mix(in srgb, var(--app-accent-color) 80%, transparent) !important;
   animation: syncTexLineFade 0.8s ease-out forwards;
 }
 
 .synctex-glyph {
-  background-color: rgba(51, 154, 240, 0.8);
+  background-color: color-mix(in srgb, var(--app-accent-color) 80%, transparent);
   width: 4px !important;
 }
 
 @keyframes syncTexLineFade {
   0% {
-    background-color: rgba(51, 154, 240, 0.5);
-    border-left-color: rgba(51, 154, 240, 1);
+    background-color: color-mix(in srgb, var(--app-accent-color) 50%, transparent);
+    border-left-color: var(--app-accent-color);
   }
   100% {
-    background-color: rgba(51, 154, 240, 0);
-    border-left-color: rgba(51, 154, 240, 0);
+    background-color: color-mix(in srgb, var(--app-accent-color) 0%, transparent);
+    border-left-color: color-mix(in srgb, var(--app-accent-color) 0%, transparent);
   }
 }
 

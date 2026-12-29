@@ -8,6 +8,7 @@ import React, {
 } from "react";
 import { preloadLocalMonaco } from "../../services/monacoLoader";
 import { useTranslation } from "react-i18next";
+import { notifications } from "@mantine/notifications";
 import {
   Table,
   ScrollArea,
@@ -20,6 +21,8 @@ import {
   ActionIcon,
   Box,
   Menu,
+  Modal,
+  Stack,
   Select,
   Checkbox,
   Button,
@@ -30,6 +33,7 @@ import {
   faSort,
   faSortUp,
   faSortDown,
+  faStar,
   faTrash,
   faExternalLinkAlt,
   faFolderOpen,
@@ -44,9 +48,24 @@ import {
   faFileCirclePlus,
   faFilter,
   faDatabase,
-  faChevronDown,
+  faBookOpen,
+  faThLarge,
+  faCartPlus,
+  faCheck,
+  faEraser,
+  faEye,
+  faLayerGroup,
+  faMinus,
+  faPenToSquare,
+  faBasketShopping,
+  faUndo,
+  faXmark,
 } from "@fortawesome/free-solid-svg-icons";
 import { EmptyState } from "../ui";
+import { creatorEnabled, readerEnabled } from "../../features/creator/availability";
+import { ExerciseMenu, rowMenu } from "../../features/creator/ExerciseMenu";
+import type { OpenCreator } from "../../features/creator/DraftHost";
+import type { BasketReport } from "../../services/quickInsert";
 import { useDatabaseStore, type Resource } from "../../stores/databaseStore";
 import { solutionColumns, solutionInfo, type OpenSolution } from "./solutionLinks";
 import { useSettingsStore } from "../../stores/settingsStore";
@@ -54,7 +73,10 @@ import {
   useInsertBasketStore,
   type InsertBasketItem,
 } from "../../stores/insertBasketStore";
+import { useFavoriteResourceStore } from "../../stores/favoriteResourceStore";
 import { NewDocumentFromBasketModal } from "./NewDocumentFromBasketModal";
+import { BasketSetsModal } from "./BasketSetsModal";
+import styles from "./Basket.module.css";
 import { markPerf } from "../../services/perfMarks";
 import { useTypedMetadataStore } from "../../stores/typedMetadataStore";
 import { useTagStore } from "../../stores/tagStore";
@@ -71,6 +93,8 @@ import {
   ColumnDef,
 } from "../../config/columnConfig";
 
+const ExerciseFeed = React.lazy(() => import("./ExerciseFeed"));
+const BasketWorkspace = React.lazy(() => import("./InsertBasketPanel").then(module => ({ default: module.BasketWorkspace })));
 const VisualGraphView = React.lazy(() =>
   import("./VisualGraphView").then((module) => ({
     default: module.VisualGraphView,
@@ -85,7 +109,8 @@ interface DatabaseViewProps {
   /** Title of the document that receives the basket. Shown in the bottom bar. */
   insertTargetTitle?: string;
   /** Reads and inserts every basket item with a single editor undo step. */
-  onAddToDocument?: (items: InsertBasketItem[]) => void | Promise<void>;
+  onAddToDocument?: (items: InsertBasketItem[]) => Promise<BasketReport | void>;
+  onOpenCreator?: OpenCreator;
   /** Opens the right panel on the basket list and preview. */
   onPreviewBasket?: () => void;
   /** Opens the Bibliography workspace filtered by the given tag name. */
@@ -107,6 +132,7 @@ export const DatabaseView = React.memo(
     canInsert,
     insertTargetTitle,
     onAddToDocument,
+    onOpenCreator,
     onPreviewBasket,
     onOpenBibliography,
   }: DatabaseViewProps) => {
@@ -135,15 +161,38 @@ export const DatabaseView = React.memo(
     );
     const deleteResource = useDatabaseStore((state) => state.deleteResource);
     const moveResource = useDatabaseStore((state) => state.moveResource);
+    const favoriteIds = useFavoriteResourceStore((state) => state.ids);
+    const toggleFavorite = useFavoriteResourceStore((state) => state.toggle);
+    const favoriteSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
+    const [favoritesOnly, setFavoritesOnly] = useState(false);
     const fullCollections = useDatabaseStore((state) => state.collections); // Get all collections for move list
 
     // Files picked for insertion, in the order the user added them.
     const basketItems = useInsertBasketStore((state) => state.items);
     const addBasketItems = useInsertBasketStore((state) => state.addMany);
-    const removeBasketItem = useInsertBasketStore((state) => state.remove);
+    const replaceBasket = useInsertBasketStore((state) => state.replace);
+    const canUndo = useInsertBasketStore((state) => !!state.previous);
+    const undo = useInsertBasketStore((state) => state.undo);
+    const storageError = useInsertBasketStore((state) => state.storageError);
+    const [setsOpen, setSetsOpen] = useState(false);
+    const scope = useInsertBasketStore(state => state.scope);
+    const [workspace, setWorkspace] = useState<{ id?: string }>();
+    const returnFocus = useRef<HTMLElement | null>(null);
+    const openWorkspace = (id?: string) => {
+      returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      setWorkspace({ id });
+    };
+    useEffect(() => {
+      if (!workspace && returnFocus.current) {
+        returnFocus.current.focus({ preventScroll: true });
+        returnFocus.current = null;
+      }
+    }, [workspace]);
     const toggleBasketItem = useInsertBasketStore((state) => state.toggle);
     const clearBasket = useInsertBasketStore((state) => state.clear);
     const [isAddingToDocument, setIsAddingToDocument] = useState(false);
+    const [report, setReport] = useState<BasketReport>();
+    const [insertError, setInsertError] = useState("");
     const [newDocumentOpen, setNewDocumentOpen] = useState(false);
 
     // Lookup data for ID-to-name conversion in hierarchy columns
@@ -231,7 +280,7 @@ export const DatabaseView = React.memo(
       column: null,
       direction: null,
     });
-    const [viewMode, setViewMode] = useState<"table" | "graph">(() =>
+    const [viewMode, setViewMode] = useState<"table" | "graph" | "cards" | "reading">(() =>
       useSettingsStore.getState().settings.database.defaultView === "graph"
         ? "graph"
         : "table",
@@ -292,11 +341,11 @@ export const DatabaseView = React.memo(
     useEffect(() => {
       // Scroll to active resource when switching to table view or changing selection
       if (
-        viewMode === "table" &&
+        viewMode === "table" && !workspace &&
         activeResourceId &&
         rowRefs.current[activeResourceId]
       ) {
-        rowRefs.current[activeResourceId]?.scrollIntoView({
+        rowRefs.current[activeResourceId]?.scrollIntoView?.({
           behavior: "smooth",
           block: "center",
         });
@@ -459,6 +508,10 @@ export const DatabaseView = React.memo(
       // 0. Tag filter (AND / OR / NOT) runs before column filters.
       result = filterResourcesByTags(result, resourceTags, tagFilter);
 
+      if (favoritesOnly) {
+        result = result.filter((resource) => favoriteSet.has(resource.id));
+      }
+
       // 1. Global Search
       if (deferredGlobalSearch) {
         result = result.filter((resource) =>
@@ -505,6 +558,8 @@ export const DatabaseView = React.memo(
       getDisplayValue,
       tagFilter,
       resourceTags,
+      favoritesOnly,
+      favoriteSet,
     ]);
 
     // Runs after the rows are in the DOM, before the browser paints them.
@@ -519,6 +574,10 @@ export const DatabaseView = React.memo(
       () => new Set(basketItems.map((item) => item.id)),
       [basketItems],
     );
+    const basketOrder = useMemo(
+      () => new Map(basketItems.map((item, index) => [item.id, index + 1])),
+      [basketItems],
+    );
     const toBasketItem = useCallback(
       (row: (typeof filteredData)[number]): InsertBasketItem => ({
         id: row.id,
@@ -529,6 +588,9 @@ export const DatabaseView = React.memo(
       }),
       [],
     );
+    const selectedTex = useMemo(() => creatorEnabled && selectedIds.size && viewMode === "table"
+      ? filteredData.filter(row => selectedIds.has(row.id) && /\.tex$/i.test(row.path)).map(toBasketItem)
+      : [], [filteredData, selectedIds, toBasketItem, viewMode]);
     // Only .tex files can be inserted. The rest stay visible but unselectable.
     const selectableVisibleIds = useMemo(
       () =>
@@ -543,12 +605,16 @@ export const DatabaseView = React.memo(
     const someVisibleSelected = selectableVisibleIds.some((id) =>
       basketIds.has(id),
     );
+    const hidden = basketItems.length - selectableVisibleIds.filter(id => basketIds.has(id)).length;
+    const quickPreview = (id: string) => {
+      selectResource(id);
+      openWorkspace(id);
+    };
     const handleToggleSelectAll = useCallback(() => {
       if (selectableVisibleIds.length === 0) return;
       if (allVisibleSelected) {
-        selectableVisibleIds.forEach((id) => {
-          if (basketIds.has(id)) removeBasketItem(id);
-        });
+        const visible = new Set(selectableVisibleIds);
+        replaceBasket(basketItems.filter(item => !visible.has(item.id)));
         return;
       }
       addBasketItems(
@@ -559,8 +625,8 @@ export const DatabaseView = React.memo(
     }, [
       selectableVisibleIds,
       allVisibleSelected,
-      basketIds,
-      removeBasketItem,
+      basketItems,
+      replaceBasket,
       addBasketItems,
       filteredData,
       toBasketItem,
@@ -571,15 +637,31 @@ export const DatabaseView = React.memo(
       },
       [toggleBasketItem, toBasketItem],
     );
-    const handleAddBasketToDocument = useCallback(async () => {
-      if (!onAddToDocument || basketItems.length === 0) return;
+    const showActions = readerEnabled || creatorEnabled;
+    const exerciseMenu = (row: Resource, openHints?: () => void) => showActions && /\.tex$/i.test(row.path) &&
+      <ExerciseMenu key={`${scope}:${row.id}:${row.path}`} title={row.title || row.path.split(/[/\\]/).pop() || row.id}
+        scope={scope} resource={row} resources={allLoadedResources} basket={basketItems} replaceBasket={replaceBasket}
+        tabIndex={viewMode === "table" && tabStopRowId !== row.id ? -1 : 0}
+        disabled={isAddingToDocument} add={item => addBasketItems([toBasketItem(item)])} openSolution={onOpenSolution} openHints={openHints}
+        openCreator={creatorEnabled && onOpenCreator ? () => onOpenCreator("workspace", [toBasketItem(row)]) : undefined}/>;
+    const runInsertion = async (action: () => Promise<BasketReport | void>) => {
+      if (isAddingToDocument) return;
       setIsAddingToDocument(true);
       try {
-        await onAddToDocument(basketItems);
+        const result = await action();
+        setReport(result || undefined);
+      } catch (error) {
+        setReport(undefined);
+        setInsertError((error instanceof Error ? error.message : String(error)) || t("database.basket.insertionReport"));
       } finally {
         setIsAddingToDocument(false);
       }
-    }, [onAddToDocument, basketItems]);
+    };
+    const dismissReport = () => {
+      if (isAddingToDocument) return;
+      setReport(undefined);
+      setInsertError("");
+    };
 
     const openRow = useCallback(
       (row: Resource) => {
@@ -697,6 +779,29 @@ export const DatabaseView = React.memo(
       }
     }, [activeResourceId, deleteResource, t]);
 
+    const handleMoveToCollection = useCallback(
+      async (collectionName: string) => {
+        if (!activeResource) return;
+        try {
+          await moveResource(activeResource.id, collectionName);
+          notifications.show({
+            title: t("documentActions.moveSuccess"),
+            message: t("documentActions.moveSuccessMessage", {
+              collection: collectionName,
+            }),
+            color: "green",
+          });
+        } catch (error) {
+          notifications.show({
+            title: t("documentActions.moveFailed"),
+            message: error instanceof Error ? error.message : String(error),
+            color: "orange",
+          });
+        }
+      },
+      [activeResource, moveResource, t],
+    );
+
     const handleOpenInEditor = useCallback(() => {
       if (activeResource) openRow(activeResource);
     }, [activeResource, openRow]);
@@ -786,15 +891,6 @@ export const DatabaseView = React.memo(
       }
     };
 
-    if (loadedCollections.length === 0) {
-      return (
-        <EmptyState
-          icon={faDatabase}
-          message={t("database.selectCollectionToView")}
-        />
-      );
-    }
-
     // Attribution for the table body (plan section 6): where does the time
     // between the collection click and "rows painted" go? Inert outside probe
     // builds, because `markPerf` has no sink then.
@@ -816,9 +912,12 @@ export const DatabaseView = React.memo(
           height: "100%",
           display: "flex",
           flexDirection: "column",
-          borderRight: "0px solid var(--mantine-color-gray-8)",
+          borderRight: "0px solid var(--app-border)",
         }}
       >
+        {loadedCollections.length === 0 ? <Box style={{ flex: 1 }}>
+          <EmptyState icon={faDatabase} message={t("database.selectCollectionToView")} />
+        </Box> : <>
         {/* Toolbar */}
         <Paper
           p="xs"
@@ -854,7 +953,7 @@ export const DatabaseView = React.memo(
             <Group gap="xs" wrap="wrap">
               {/* Search and kind filter. They only change the table, so they
                   are hidden in graph view. */}
-              {viewMode === "table" && (
+              {viewMode !== "graph" && (
                 <>
                   <TextInput
                     size="xs"
@@ -886,16 +985,42 @@ export const DatabaseView = React.memo(
                       size="md"
                       aria-label={t("database.table.toggleFilters")}
                       aria-pressed={showColumnFilters}
-                      onClick={() => setShowColumnFilters((prev) => !prev)}
+                      onClick={() => {
+                        if (viewMode !== "table") { setViewMode("table"); setShowColumnFilters(true); }
+                        else setShowColumnFilters(prev => !prev);
+                      }}
                     >
                       <FontAwesomeIcon icon={faFilter} style={{ width: 14 }} />
+                    </ActionIcon>
+                  </Tooltip>
+                  <Tooltip label={t("database.favorites.filter")}>
+                    <ActionIcon
+                      variant={favoritesOnly ? "filled" : "default"}
+                      size="md"
+                      aria-label={t("database.favorites.filter")}
+                      aria-pressed={favoritesOnly}
+                      onClick={() => setFavoritesOnly((prev) => !prev)}
+                    >
+                      <FontAwesomeIcon icon={faStar} style={{ width: 13, height: 13 }} />
                     </ActionIcon>
                   </Tooltip>
                 </>
               )}
 
+              <TagFilterBar
+                tags={tagCatalog.filter((tag) => !tag.isGroup)}
+                filter={tagFilter}
+                onChange={setTagFilter}
+              />
+
               {viewMode === "table" && selectedIds.size > 0 && (
                 <BulkTagMenu selectedIds={Array.from(selectedIds)} />
+              )}
+              {onOpenCreator && selectedTex.length > 0 && (
+                <Button size="compact-xs" variant="light" disabled={!scope}
+                  onClick={() => onOpenCreator("workspace", selectedTex)}>
+                  Document Creator · {t("creator.fromSelection", { count: selectedTex.length })}
+                </Button>
               )}
 
               {/* Column Visibility */}
@@ -942,6 +1067,13 @@ export const DatabaseView = React.memo(
                 >
                   <FontAwesomeIcon icon={faTable} />
                 </ActionIcon>
+                {readerEnabled && (["cards", "reading"] as const).map(mode => (
+                  <ActionIcon key={mode} variant={viewMode === mode ? "filled" : "default"}
+                    onClick={() => setViewMode(mode)} title={t(`database.basket.${mode}`)}
+                    aria-label={t(`database.basket.${mode}`)} aria-pressed={viewMode === mode}>
+                    <FontAwesomeIcon icon={mode === "cards" ? faThLarge : faBookOpen} />
+                  </ActionIcon>
+                ))}
                 <ActionIcon
                   variant={viewMode === "graph" ? "filled" : "default"}
                   onClick={() => setViewMode("graph")}
@@ -952,24 +1084,36 @@ export const DatabaseView = React.memo(
                   <FontAwesomeIcon icon={faProjectDiagram} />
                 </ActionIcon>
               </ActionIcon.Group>
+              {readerEnabled && viewMode !== "graph" && (
+                <Tooltip label={t("database.basket.quick")}>
+                  <ActionIcon
+                    variant="default"
+                    size="md"
+                    disabled={!tabStopRowId}
+                    aria-label={t("database.basket.quick")}
+                    onClick={() => tabStopRowId && quickPreview(
+                      filteredData.find(row => row.id === activeResourceId)?.id ?? tabStopRowId)}
+                  >
+                    <FontAwesomeIcon icon={faEye} style={{ width: 14 }} />
+                  </ActionIcon>
+                </Tooltip>
+              )}
 
               {/* Action Toolbar - Only visible when a resource is selected */}
-              {activeResourceId && (
+              {(
                 <Group
                   gap="2px"
                   style={{
-                    backgroundColor: "var(--mantine-color-default)",
                     padding: "4px 8px",
                     borderRadius: "4px",
                   }}
                 >
-                  <Menu shadow="md" width={200}>
+                  <Menu shadow="sm" width={200}>
                     <Tooltip label={t("common.create")}>
                       <Menu.Target>
                         <ActionIcon
                           size={26}
-                          color="gray.5"
-                          variant="subtle"
+                          variant="default"
                           aria-label={t("common.create")}
                         >
                           <FontAwesomeIcon
@@ -1009,8 +1153,7 @@ export const DatabaseView = React.memo(
                   <Tooltip label={t("database.actions.addExistingFile")}>
                     <ActionIcon
                       size={26}
-                      variant="subtle"
-                      color="gray.5"
+                      variant="default"
                       onClick={handleAddExistingFile}
                       aria-label={t("database.actions.addExistingFile")}
                     >
@@ -1022,10 +1165,10 @@ export const DatabaseView = React.memo(
                   </Tooltip>
                   <Tooltip label={t("database.actions.openInEditor")}>
                                           <ActionIcon
-                        variant="subtle"
+                        variant="default"
                         size={26}
                         onClick={handleOpenInEditor}
-                        color="gray.5"
+                        color="var(--app-border-strong)"
                         aria-label={t("database.actions.openInEditor")}
                       >
                         <FontAwesomeIcon
@@ -1036,10 +1179,10 @@ export const DatabaseView = React.memo(
                   </Tooltip>
                   <Tooltip label={t("database.actions.revealInExplorer")}>
                     <ActionIcon
-                      variant="subtle"
+                      variant="default"
                       size={26}
                       onClick={handleRevealInFileExplorer}
-                      color="gray.5"
+                      color="var(--app-border-strong)"
                       aria-label={t("database.actions.revealInExplorer")}
                     >
                       <FontAwesomeIcon
@@ -1049,13 +1192,13 @@ export const DatabaseView = React.memo(
                     </ActionIcon>
                   </Tooltip>
 
-                  <Menu shadow="md" width={200}>
+                  <Menu shadow="sm" width={200}>
                     <Tooltip label={t("database.actions.moveToCollection")}>
                       <Menu.Target>
                         <ActionIcon
-                          variant="subtle"
+                          variant="default"
                           size={26}
-                          color="gray.5"
+                          color="var(--app-border-strong)"
                           aria-label={t("database.actions.moveToCollection")}
                         >
                           <FontAwesomeIcon
@@ -1074,7 +1217,7 @@ export const DatabaseView = React.memo(
                             <Menu.Item
                               key={c.name}
                               onClick={() =>
-                                moveResource(activeResource.id, c.name)
+                                handleMoveToCollection(c.name)
                               }
                             >
                               {c.name}
@@ -1082,19 +1225,19 @@ export const DatabaseView = React.memo(
                           ))}
                     </Menu.Dropdown>
                   </Menu>
+                </Group>
+              )}
                   <Tooltip label={t("database.actions.removeFromDatabase")}>
                                           <ActionIcon
                         variant="subtle"
                         size={26}
                         onClick={handleDelete}
-                        color="red"
+                        color="var(--app-danger)"
                         aria-label={t("database.actions.removeFromDatabase")}
                       >
                         <FontAwesomeIcon icon={faTrash} style={{ height: 14 }} />
                       </ActionIcon>
                   </Tooltip>
-                </Group>
-              )}
 
             </Group>
           </Group>
@@ -1109,21 +1252,16 @@ export const DatabaseView = React.memo(
             minHeight: 0,
           }}
         >
-          <Box
-            p="xs"
-            style={{
-              borderBottom: "1px solid var(--mantine-color-default-border)",
-            }}
-          >
-            <TagFilterBar
-              tags={tagCatalog.filter((tag) => !tag.isGroup)}
-              filter={tagFilter}
-              onChange={setTagFilter}
-            />
-            {((viewMode === "table" && hiddenTaggedCount > 0) ||
-              Boolean(activeSingleFilterTag && activeSingleFilterTag.bibEntries > 0)) && (
-              <Group gap="sm" mt={6} wrap="wrap">
-                {viewMode === "table" && hiddenTaggedCount > 0 && (
+          {((viewMode !== "graph" && hiddenTaggedCount > 0) ||
+            Boolean(activeSingleFilterTag && activeSingleFilterTag.bibEntries > 0)) && (
+            <Box
+              p="xs"
+              style={{
+                borderBottom: "1px solid var(--mantine-color-default-border)",
+              }}
+            >
+              <Group gap="sm" wrap="wrap">
+                {viewMode !== "graph" && hiddenTaggedCount > 0 && (
                     <Group gap={6} wrap="wrap">
                       <Text size="xs" c="dimmed">
                         {t("tags.filter.hiddenByTable", {
@@ -1171,8 +1309,8 @@ export const DatabaseView = React.memo(
                       </Group>
                     )}
                 </Group>
-              )}
-          </Box>
+            </Box>
+          )}
           {viewMode === "graph" ? (
             <React.Suspense
               fallback={
@@ -1193,9 +1331,15 @@ export const DatabaseView = React.memo(
                   icon={faSearch}
                   message={t("database.table.noResults")}
                 />
+              ) : viewMode !== "table" ? (
+                <React.Suspense fallback={<Text>{t("common.loading")}</Text>}>
+                  <ExerciseFeed rows={filteredData} mode={viewMode} activeId={activeResourceId} actions={exerciseMenu}
+                    open={quickPreview} toggle={handleToggleBasketRow} select={selectResource} basketIds={basketIds}/>
+                </React.Suspense>
               ) : (
               <ScrollArea style={{ flex: 1 }} viewportRef={scrollViewportRef}>
                 <Table
+                  className={styles.basketTable}
                   role="grid"
                   aria-rowcount={filteredData.length + 1}
                   stickyHeader
@@ -1204,19 +1348,54 @@ export const DatabaseView = React.memo(
                 >
                   <Table.Thead>
                     <Table.Tr>
-                      <Table.Th style={{ width: 36, minWidth: 36 }}>
-                        <Checkbox
-                          size="xs"
-                          checked={allVisibleSelected}
-                          indeterminate={
-                            !allVisibleSelected && someVisibleSelected
-                          }
-                          disabled={selectableVisibleIds.length === 0}
-                          onChange={handleToggleSelectAll}
-                          aria-label={t("database.basket.selectAll")}
-                          title={t("database.basket.selectAll")}
-                        />
+                      <Table.Th
+                        style={{ width: 28, minWidth: 28, paddingInline: 2 }}
+                        aria-label={t("database.favorites.column")}
+                      >
+                        <Tooltip label={t("database.favorites.column")} openDelay={250}>
+                          <span className={styles.favoriteHeader} aria-hidden="true">
+                            <FontAwesomeIcon
+                              icon={faStar}
+                              style={{ width: 11, height: 11 }}
+                            />
+                          </span>
+                        </Tooltip>
                       </Table.Th>
+                      <Table.Th style={{ width: 44, minWidth: 44, whiteSpace: "nowrap" }}>
+                        <div className={styles.basketColHeader}>
+                          <Tooltip label={t("database.basket.selectAll")} openDelay={250}>
+                            <button
+                              type="button"
+                              className={styles.basketAllBtn}
+                              data-state={
+                                allVisibleSelected
+                                  ? "all"
+                                  : someVisibleSelected
+                                    ? "some"
+                                    : "none"
+                              }
+                              disabled={selectableVisibleIds.length === 0}
+                              aria-pressed={
+                                allVisibleSelected
+                                  ? true
+                                  : someVisibleSelected
+                                    ? "mixed"
+                                    : false
+                              }
+                              aria-label={t("database.basket.selectAll")}
+                              title={t("database.basket.selectAll")}
+                              onClick={handleToggleSelectAll}
+                            >
+                              <FontAwesomeIcon
+                                icon={allVisibleSelected ? faCheck : someVisibleSelected ? faMinus : faBasketShopping}
+                                aria-hidden="true"
+                                style={{ width: 14, height: 14 }}
+                              />
+                            </button>
+                          </Tooltip>
+                        </div>
+                      </Table.Th>
+                      {showActions && <Table.Th style={{ width: 34, paddingInline: 2 }} aria-label={t("exerciseMenu.actions")}/>}
                       {columns.map((col) => {
                         const isSorted = sort.column === col.key;
                         return (
@@ -1313,11 +1492,21 @@ export const DatabaseView = React.memo(
                       const isTexFile = row.path
                         .toLowerCase()
                         .endsWith(".tex");
-                      const isInBasket = basketIds.has(row.id);
+                      const orderInBasket = basketOrder.get(row.id);
+                      const isInBasket = orderInBasket !== undefined;
+                      const isFavorite = favoriteSet.has(row.id);
+                      const favoriteLabel = isFavorite
+                        ? t("database.favorites.remove", { title: filename })
+                        : t("database.favorites.add", { title: filename });
 
                       return (
                         <Table.Tr
                           key={row.id}
+                          className={
+                            !isActive && !isSelected && isInBasket
+                              ? styles.basketRow
+                              : undefined
+                          }
                           {...({ "data-perf-row": row.path } as Record<
                             string,
                             string
@@ -1333,11 +1522,19 @@ export const DatabaseView = React.memo(
                             if (isLatexResource) preloadLocalMonaco();
                           }}
                           onClick={(e) => handleRowClick(row, e)}
+                          onContextMenu={isTexFile && showActions ? rowMenu : undefined}
                           onKeyDown={(e) => {
-                            if (e.target !== e.currentTarget) return;
+                            if (e.target !== e.currentTarget || e.ctrlKey || e.metaKey || e.altKey) return;
+                            rowMenu(e);
+                            if (readerEnabled && e.key === " ") {
+                              e.preventDefault();
+                              quickPreview(row.id);
+                              return;
+                            }
                             if (e.key === "Enter") {
                               e.preventDefault();
-                              openRow(row);
+                              if (!readerEnabled) openRow(row);
+                              else if (isTexFile && !e.repeat) handleToggleBasketRow(row);
                               return;
                             }
                             if (
@@ -1366,30 +1563,100 @@ export const DatabaseView = React.memo(
                               : undefined,
                           }}
                         >
-                          <Table.Td style={{ width: 36 }}>
-                            <Box
-                              onClick={(event) => event.stopPropagation()}
-                              style={{ display: "inline-flex" }}
-                            >
-                              <Checkbox
-                                size="xs"
-                                checked={isInBasket}
-                                disabled={!isTexFile}
-                                onChange={() => handleToggleBasketRow(row)}
-                                aria-label={t(
-                                  "database.basket.selectRow",
-                                  { title: filename },
-                                )}
-                                title={
-                                  isTexFile
-                                    ? t("database.basket.selectRow", {
-                                        title: filename,
-                                      })
-                                    : t("database.basket.notTex")
-                                }
-                              />
-                            </Box>
+                          <Table.Td style={{ width: 28, minWidth: 28, paddingInline: 2 }}>
+                            <Tooltip label={favoriteLabel} openDelay={250} withinPortal>
+                              <button
+                                type="button"
+                                className={styles.favoriteBtn}
+                                data-favorite={isFavorite || undefined}
+                                aria-pressed={isFavorite}
+                                aria-label={favoriteLabel}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  toggleFavorite(row.id);
+                                }}
+                              >
+                                <FontAwesomeIcon
+                                  icon={faStar}
+                                  aria-hidden="true"
+                                  style={{ width: 12, height: 12 }}
+                                />
+                              </button>
+                            </Tooltip>
                           </Table.Td>
+                          <Table.Td style={{ width: 44, minWidth: 44 }}>
+                            {isTexFile ? (
+                              <Tooltip
+                                label={t("database.basket.addAtOrder", {
+                                  order: basketItems.length + 1,
+                                })}
+                                disabled={isInBasket}
+                                openDelay={250}
+                                withinPortal
+                              >
+                                <button
+                                  type="button"
+                                  className={styles.basketBtn}
+                                  data-in-basket={isInBasket || undefined}
+                                  aria-pressed={isInBasket}
+                                  aria-label={
+                                    isInBasket
+                                      ? t("database.basket.removeRow", {
+                                          title: filename,
+                                          order: orderInBasket,
+                                        })
+                                      : t("database.basket.addRow", {
+                                          title: filename,
+                                        })
+                                  }
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    handleToggleBasketRow(row);
+                                  }}
+                                >
+                                  {isInBasket ? (
+                                    <>
+                                      <span
+                                        className={`${styles.basketBtnLayer} ${styles.basketBtnDefaultLayer}`}
+                                      >
+                                        <span
+                                          className={styles.basketOrderNum}
+                                          aria-hidden="true"
+                                        >
+                                          #{orderInBasket}
+                                        </span>
+                                      </span>
+                                      <span
+                                        className={`${styles.basketBtnLayer} ${styles.basketBtnHoverLayer}`}
+                                        aria-hidden="true"
+                                      >
+                                        <FontAwesomeIcon
+                                          icon={faXmark}
+                                          style={{ width: 11, height: 11 }}
+                                        />
+                                      </span>
+                                    </>
+                                  ) : (
+                                    <span className={styles.basketBtnLayer}>
+                                      <FontAwesomeIcon
+                                        icon={faCartPlus}
+                                        aria-hidden="true"
+                                        style={{ width: 13, height: 13 }}
+                                      />
+                                    </span>
+                                  )}
+                                </button>
+                              </Tooltip>
+                            ) : (
+                              <span
+                                className={styles.basketOnlyTex}
+                                title={t("database.basket.notTex")}
+                              >
+                                {t("database.basket.onlyTex")}
+                              </span>
+                            )}
+                          </Table.Td>
+                          {showActions && <Table.Td style={{ width: 34, paddingInline: 2 }}>{exerciseMenu(row)}</Table.Td>}
                           {columns.map((col) => {
                             // Get raw value
                             let rawVal: any;
@@ -1482,109 +1749,116 @@ export const DatabaseView = React.memo(
           )}
         </Box>
 
-        {/* Fixed insert basket bar: always visible while a target document is
-            open, so the insertion flow does not need a hidden mode. */}
-        {viewMode === "table" && (
-          <Paper
-            p="xs"
-            style={{
-              borderTop: "1px solid var(--mantine-color-default-border)",
-              zIndex: 10,
-            }}
-          >
-            <Group justify="space-between" gap="xs" wrap="nowrap">
-              <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
-                <Badge
-                  size="sm"
-                  variant={basketItems.length > 0 ? "filled" : "light"}
-                  color={basketItems.length > 0 ? "blue" : "gray"}
-                >
-                  {t("database.basket.selectedCount", {
-                    count: basketItems.length,
-                  })}
-                </Badge>
-                <Text size="xs" c="dimmed" truncate>
-                  {insertTargetTitle
-                    ? t("database.basket.target", {
-                        title: insertTargetTitle,
-                      })
-                    : t("database.basket.noTarget")}
-                </Text>
-              </Group>
-              <Group gap="xs" wrap="nowrap">
-                <Button
-                  size="compact-xs"
-                  variant="subtle"
-                  color="gray"
-                  disabled={basketItems.length === 0 || !onPreviewBasket}
-                  onClick={onPreviewBasket}
-                >
-                  {t("database.basket.preview")}
-                </Button>
-                <Button
-                  size="compact-xs"
-                  variant="subtle"
-                  color="gray"
-                  disabled={basketItems.length === 0}
-                  onClick={clearBasket}
-                >
-                  {t("database.basket.clear")}
-                </Button>
-                <Group gap={4} wrap="nowrap">
-                  <Button
-                    size="compact-xs"
-                    leftSection={
-                      <FontAwesomeIcon
-                        icon={faFileImport}
-                        style={{ height: 12 }}
-                      />
-                    }
-                    disabled={
-                      basketItems.length === 0 ||
-                      !canInsert ||
-                      !onAddToDocument ||
-                      isAddingToDocument
-                    }
-                    loading={isAddingToDocument}
-                    onClick={handleAddBasketToDocument}
-                  >
-                    {t("database.basket.addToDocument")}
-                  </Button>
-                  <Menu position="top-end" shadow="md" width={260}>
-                    <Menu.Target>
-                      <Button
-                        size="compact-xs"
-                        px={4}
-                        variant="filled"
-                        disabled={basketItems.length === 0}
-                        aria-label={t("database.basket.newDoc.menu")}
-                        title={t("database.basket.newDoc.menu")}
-                      >
-                        <FontAwesomeIcon
-                          icon={faChevronDown}
-                          style={{ height: 10 }}
-                        />
-                      </Button>
-                    </Menu.Target>
-                    <Menu.Dropdown>
-                      <Menu.Item
-                        leftSection={
-                          <FontAwesomeIcon
-                            icon={faFileCirclePlus}
-                            style={{ height: 12 }}
-                          />
-                        }
-                        onClick={() => setNewDocumentOpen(true)}
-                      >
-                        {t("database.basket.newDoc.menu")}
-                      </Menu.Item>
-                    </Menu.Dropdown>
-                  </Menu>
-                </Group>
-              </Group>
+        </>}
+        <div className={styles.bar}>
+          {(viewMode === "cards" || viewMode === "reading") && <Checkbox size="xs"
+            checked={allVisibleSelected} indeterminate={someVisibleSelected && !allVisibleSelected}
+            disabled={!selectableVisibleIds.length} onChange={handleToggleSelectAll}
+            aria-label={t("database.basket.selectAll")} title={t("database.basket.selectAll")}/>}
+          <Text size="sm" fw={600} aria-live="polite">
+            {t("database.basket.tab", { count: basketItems.length })}
+            {hidden > 0 && ` · ${t("database.basket.hidden", { count: hidden })}`}
+          </Text>
+          <Tooltip label={t("database.basket.preview")}>
+            <ActionIcon size="sm" variant="subtle" disabled={!basketItems.length || !onPreviewBasket}
+              aria-label={t("database.basket.preview")} onClick={onPreviewBasket}>
+              <FontAwesomeIcon icon={faEye} style={{ height: 14 }} />
+            </ActionIcon>
+          </Tooltip>
+          {readerEnabled && (
+            <Tooltip label={t("database.basket.organize")}>
+              <ActionIcon size="sm" variant="light" disabled={!basketItems.length}
+                aria-label={t("database.basket.organize")} onClick={() => openWorkspace()}>
+                <FontAwesomeIcon icon={faColumns} style={{ height: 14 }} />
+              </ActionIcon>
+            </Tooltip>
+          )}
+          <Tooltip label={t("database.basket.sets.open")}>
+            <ActionIcon size="sm" variant="subtle" aria-label={t("database.basket.sets.open")}
+              onClick={() => setSetsOpen(true)}>
+              <FontAwesomeIcon icon={faLayerGroup} style={{ height: 14 }} />
+            </ActionIcon>
+          </Tooltip>
+          {creatorEnabled && onOpenCreator && <>
+            <Button size="compact-xs" variant="light" disabled={!scope}
+              onClick={() => onOpenCreator("workspace")}>Document Creator</Button>
+            <Tooltip label={t("creatorDrafts.title")}>
+              <ActionIcon size="sm" variant="default" disabled={!scope}
+                aria-label={t("creatorDrafts.title")} onClick={() => onOpenCreator("quick")}>
+                <FontAwesomeIcon icon={faPenToSquare} style={{ height: 14 }} />
+              </ActionIcon>
+            </Tooltip>
+          </>}
+          <Tooltip label={t("database.basket.clear")}>
+            <ActionIcon size="sm" color="var(--app-text-muted)" variant="subtle" disabled={!basketItems.length}
+              aria-label={t("database.basket.clear")} onClick={clearBasket}>
+              <FontAwesomeIcon icon={faEraser} style={{ height: 14 }} />
+            </ActionIcon>
+          </Tooltip>
+          {canUndo && (
+            <Tooltip label={t("database.basket.undo")}>
+              <ActionIcon size="sm" variant="subtle" aria-label={t("database.basket.undo")} onClick={undo}>
+                <FontAwesomeIcon icon={faUndo} style={{ height: 14 }} />
+              </ActionIcon>
+            </Tooltip>
+          )}
+          {canInsert && onAddToDocument ? (
+            <Tooltip label={insertTargetTitle
+              ? t("database.basket.target", { title: insertTargetTitle })
+              : t("database.basket.addToDocument")}>
+              <ActionIcon size="sm" variant="filled"
+                disabled={!basketItems.length || !!report || !!insertError}
+                loading={isAddingToDocument}
+                aria-label={insertTargetTitle
+                  ? t("database.basket.target", { title: insertTargetTitle })
+                  : t("database.basket.addToDocument")}
+                onClick={() => runInsertion(() => onAddToDocument(basketItems))}>
+                <FontAwesomeIcon icon={faFileImport} style={{ height: 14 }} />
+              </ActionIcon>
+            </Tooltip>
+          ) : <Text size="xs" c="dimmed">{t("database.basket.noTarget")}</Text>}
+          <Tooltip label={t("database.basket.newDoc.menu")}>
+            <ActionIcon size="sm" variant={canInsert ? "default" : "filled"}
+              disabled={!basketItems.length} aria-label={t("database.basket.newDoc.menu")}
+              onClick={() => setNewDocumentOpen(true)}>
+              <FontAwesomeIcon icon={faFileCirclePlus} style={{ height: 14 }} />
+            </ActionIcon>
+          </Tooltip>
+          {storageError && <Text size="xs" role="alert" c="var(--app-danger)">{t("database.basket.storageError")}</Text>}
+        </div>
+        {(report || insertError) && <Modal opened onClose={dismissReport} size="lg"
+          withCloseButton={!isAddingToDocument} title={t("database.basket.insertionReport")}>
+          <Stack gap="sm" style={{ overflowWrap: "anywhere" }}>
+            {insertError && <Text role="alert" size="sm">{insertError}</Text>}
+            {report && <>
+              <Text size="sm" fw={600}>{t("database.basket.target", { title: report.target })}</Text>
+              <Text size="sm">{t("database.basket.failedFiles", { n: report.failed.length })}</Text>
+              <ScrollArea.Autosize mah="40vh" offsetScrollbars>
+                <Stack gap="xs">
+                  {report.failed.map(({ path, reason }, i) => <Box key={i}>
+                    <Text fw={500} size="sm">{path}</Text>
+                    <Text size="sm" c="dimmed">{reason}</Text>
+                  </Box>)}
+                </Stack>
+              </ScrollArea.Autosize>
+            </>}
+            <Group justify="flex-end">
+              <Button variant="default" data-autofocus disabled={isAddingToDocument} onClick={dismissReport}>
+                {report?.proceed ? t("common.cancel") : t("common.close")}
+              </Button>
+              {report?.proceed && <Button loading={isAddingToDocument} onClick={() => report.proceed && runInsertion(report.proceed)}
+                styles={{ root: { height: "auto", minHeight: 36 }, label: { whiteSpace: "normal", paddingBlock: 8 } }}>
+                {report.review ? t("database.basket.reviewReady", { n: report.ready })
+                  : t("database.basket.insertReady", { n: report.ready })}
+              </Button>}
             </Group>
-          </Paper>
-        )}
+          </Stack>
+        </Modal>}
+        {setsOpen && <BasketSetsModal opened onClose={() => setSetsOpen(false)}/>}
+        {workspace && <React.Suspense fallback={<Text>{t("common.loading")}</Text>}>
+          <BasketWorkspace rows={workspace.id ? filteredData : undefined} initialId={workspace.id}
+            onClose={() => setWorkspace(undefined)}/>
+        </React.Suspense>}
 
         <NewDocumentFromBasketModal
           opened={newDocumentOpen}

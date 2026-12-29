@@ -298,7 +298,7 @@ const GitFileRow = React.memo<{
               <ActionIcon
                 size="xs"
                 variant="subtle"
-                color="gray"
+                color="var(--app-text-muted)"
                 onClick={() => onViewDiff(file)}
               >
                 <FontAwesomeIcon icon={faEye} size="xs" />
@@ -323,7 +323,7 @@ const GitFileRow = React.memo<{
               <ActionIcon
                 size="xs"
                 variant="subtle"
-                color="red"
+                color="var(--app-danger)"
                 onClick={() => onDiscard(file)}
               >
                 <FontAwesomeIcon icon={faUndo} size="xs" />
@@ -1307,7 +1307,7 @@ export const GitPanel: React.FC<GitPanelProps> = React.memo(({
           Initialize Repository
         </Button>
         {error && (
-          <Text size="xs" c="red">
+          <Text size="xs" c="var(--app-danger)">
             {error}
           </Text>
         )}
@@ -1325,7 +1325,7 @@ export const GitPanel: React.FC<GitPanelProps> = React.memo(({
               <Button
                 variant="subtle"
                 size="xs"
-                color="gray"
+                color="var(--app-text-muted)"
                 leftSection={<FontAwesomeIcon icon={faBranch} />}
                 rightSection={
                   <FontAwesomeIcon icon={faChevronDown} size="xs" />
@@ -1375,7 +1375,7 @@ export const GitPanel: React.FC<GitPanelProps> = React.memo(({
                             <ActionIcon
                               size="xs"
                               variant="subtle"
-                              color="blue"
+                              color="var(--app-accent-color)"
                               onClick={(e) => {
                                 e.stopPropagation();
                                 openRenameModal(branch.name);
@@ -1385,7 +1385,7 @@ export const GitPanel: React.FC<GitPanelProps> = React.memo(({
                             </ActionIcon>
                             <ActionIcon
                               size="xs"
-                              color="red"
+                              color="var(--app-danger)"
                               variant="subtle"
                               onClick={(e) => {
                                 e.stopPropagation();
@@ -1423,7 +1423,7 @@ export const GitPanel: React.FC<GitPanelProps> = React.memo(({
             </Menu.Dropdown>
           </Menu>
           {repoInfo.is_dirty && (
-            <Badge size="xs" color="yellow">
+            <Badge size="xs" color="var(--app-warning)">
               Uncommitted
             </Badge>
           )}
@@ -1432,7 +1432,7 @@ export const GitPanel: React.FC<GitPanelProps> = React.memo(({
           <Menu shadow="md" width={150}>
             <Menu.Target>
               <Tooltip label="Sync">
-                <ActionIcon variant="subtle" size="xs" color="gray.4">
+                <ActionIcon variant="subtle" size="xs" color="var(--app-text-muted)">
                   <FontAwesomeIcon icon={faArrowUp} size="xs" />
                 </ActionIcon>
               </Tooltip>
@@ -1441,7 +1441,7 @@ export const GitPanel: React.FC<GitPanelProps> = React.memo(({
               <Menu.Label>Remote Operations</Menu.Label>
               <Menu.Item
                 leftSection={
-                  <FontAwesomeIcon icon={faSync} color="gray.4" size="xs" />
+                  <FontAwesomeIcon icon={faSync} color="var(--app-text-muted)" size="xs" />
                 }
                 onClick={handleFetch}
               >
@@ -1451,7 +1451,7 @@ export const GitPanel: React.FC<GitPanelProps> = React.memo(({
                 leftSection={
                   <FontAwesomeIcon
                     icon={faArrowDown}
-                    color="gray.4"
+                    color="var(--app-text-muted)"
                     size="xs"
                   />
                 }
@@ -1461,7 +1461,7 @@ export const GitPanel: React.FC<GitPanelProps> = React.memo(({
               </Menu.Item>
               <Menu.Item
                 leftSection={
-                  <FontAwesomeIcon icon={faArrowUp} color="gray.4" size="xs" />
+                  <FontAwesomeIcon icon={faArrowUp} color="var(--app-text-muted)" size="xs" />
                 }
                 onClick={handlePush}
               >
@@ -1470,7 +1470,7 @@ export const GitPanel: React.FC<GitPanelProps> = React.memo(({
               <Menu.Divider />
               <Menu.Item
                 leftSection={
-                  <FontAwesomeIcon icon={faFileCode} color="gray.4" size="xs" />
+                  <FontAwesomeIcon icon={faFileCode} color="var(--app-text-muted)" size="xs" />
                 }
                 onClick={handleOpenGitignore}
               >
@@ -1484,7 +1484,7 @@ export const GitPanel: React.FC<GitPanelProps> = React.memo(({
               variant="subtle"
               size="xs"
               onClick={() => refreshStatus(repoInfo.path)}
-              color="gray.4"
+              color="var(--app-text-muted)"
             >
               <FontAwesomeIcon icon={faSync} size="xs" />
             </ActionIcon>
@@ -1494,7 +1494,7 @@ export const GitPanel: React.FC<GitPanelProps> = React.memo(({
 
       {/* Error */}
       {error && (
-        <Text size="xs" c="red">
+        <Text size="xs" c="var(--app-danger)">
           {error}
         </Text>
       )}
@@ -1589,7 +1589,7 @@ export const GitPanel: React.FC<GitPanelProps> = React.memo(({
             {/* Conflict Warning */}
             {conflicts.length > 0 && (
               <Button
-                color="red"
+                color="var(--app-danger)"
                 fullWidth
                 mb="xs"
                 leftSection={<FontAwesomeIcon icon={faTriangleExclamation} />}
@@ -1654,7 +1654,7 @@ export const GitPanel: React.FC<GitPanelProps> = React.memo(({
                     size="xs"
                     variant="subtle"
                     onClick={handleStageSelected}
-                    color="gray.4"
+                    color="var(--app-text-muted)"
                     style={{ fontWeight: "400" }}
                   >
                     Stage Selected
@@ -1665,7 +1665,7 @@ export const GitPanel: React.FC<GitPanelProps> = React.memo(({
                     size="xs"
                     variant="subtle"
                     onClick={handleStageAll}
-                    color="gray.4"
+                    color="var(--app-text-muted)"
                     style={{ fontWeight: "400" }}
                   >
                     Stage all
@@ -1739,7 +1739,7 @@ export const GitPanel: React.FC<GitPanelProps> = React.memo(({
                                 <ActionIcon
                                   size="xs"
                                   variant="subtle"
-                                  color="green"
+                                  color="var(--app-success)"
                                   onClick={() => handlePopStash(stash.index)}
                                 >
                                   <FontAwesomeIcon icon={faUndo} />
@@ -1749,7 +1749,7 @@ export const GitPanel: React.FC<GitPanelProps> = React.memo(({
                                 <ActionIcon
                                   size="xs"
                                   variant="subtle"
-                                  color="red"
+                                  color="var(--app-danger)"
                                   onClick={() => handleDropStash(stash.index)}
                                 >
                                   <FontAwesomeIcon icon={faTrash} />
@@ -1804,14 +1804,14 @@ export const GitPanel: React.FC<GitPanelProps> = React.memo(({
                               {tag.name}
                             </Text>
                             <Group gap={2}>
-                              <Badge size="xs" variant="light" color="gray">
+                              <Badge size="xs" variant="light" color="var(--app-text-muted)">
                                 {tag.commit_id.slice(0, 7)}
                               </Badge>
                               <Tooltip label="Delete">
                                 <ActionIcon
                                   size="xs"
                                   variant="subtle"
-                                  color="red"
+                                  color="var(--app-danger)"
                                   onClick={() =>
                                     void handleDeleteTag(tag.name).catch(
                                       () => undefined,

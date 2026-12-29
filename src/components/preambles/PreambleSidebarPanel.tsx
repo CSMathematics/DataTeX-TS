@@ -93,7 +93,7 @@ export const PreambleSidebarPanel = ({
           {label}
         </Text>
         {isDefault && (
-          <Box c="yellow.6" style={{ display: "flex" }}>
+          <Box c="var(--app-warning)" style={{ display: "flex" }}>
             <FontAwesomeIcon icon={faStar} size="xs" />
           </Box>
         )}

@@ -119,7 +119,7 @@ export const ConflictResolver: React.FC<ConflictResolverProps> = ({
     <Box>
       <Group mb="md">
         <Title order={4}>Merge Conflicts</Title>
-        <Badge color="red">{files.length - resolvedFiles.size} remaining</Badge>
+        <Badge color="var(--app-danger)">{files.length - resolvedFiles.size} remaining</Badge>
       </Group>
 
       <Box
@@ -167,7 +167,7 @@ export const ConflictResolver: React.FC<ConflictResolverProps> = ({
                 <Group>
                   <Button
                     size="xs"
-                    color="blue"
+                    color="var(--app-accent-color)"
                     onClick={() => handleResolve("ours")}
                   >
                     Accept Ours
@@ -191,7 +191,7 @@ export const ConflictResolver: React.FC<ConflictResolverProps> = ({
                 }}
               >
                 <Box>
-                  <Text size="xs" fw={700} c="blue">
+                  <Text size="xs" fw={700} c="var(--app-accent-color)">
                     Ours (HEAD)
                   </Text>
                   <ScrollArea h={380} type="auto" offsetScrollbars>
@@ -201,7 +201,7 @@ export const ConflictResolver: React.FC<ConflictResolverProps> = ({
                   </ScrollArea>
                 </Box>
                 <Box>
-                  <Text size="xs" fw={700} c="cyan">
+                  <Text size="xs" fw={700} c="var(--app-info)">
                     Theirs (Incoming)
                   </Text>
                   <ScrollArea h={380} type="auto" offsetScrollbars>
@@ -223,7 +223,7 @@ export const ConflictResolver: React.FC<ConflictResolverProps> = ({
         <Button
           onClick={onResolve}
           disabled={resolvedFiles.size < files.length}
-          color="green"
+          color="var(--app-success)"
         >
           Complete Merge
         </Button>

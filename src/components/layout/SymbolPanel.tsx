@@ -123,7 +123,7 @@ export const SymbolPanel = React.memo<SymbolPanelProps>(
             <ActionIcon
               size="xs"
               variant="subtle"
-              color="gray.5"
+              color="var(--app-text-muted)"
               onClick={onClose}
               aria-label={t("symbolPanel.close", {
                 defaultValue: "Hide symbols",
@@ -162,7 +162,7 @@ export const SymbolPanel = React.memo<SymbolPanelProps>(
                 <ActionIcon
                   size="xxs"
                   variant="subtle"
-                  color="gray"
+                  color="var(--app-text-muted)"
                   onClick={() => {
                     setQuery("");
                     searchRef.current?.focus();
@@ -227,7 +227,7 @@ export const SymbolPanel = React.memo<SymbolPanelProps>(
                       : "transparent",
                     color: active
                       ? "var(--app-accent-color)"
-                      : "var(--mantine-color-gray-5)",
+                      : "var(--app-text-muted)",
                   }}
                 >
                   {isTablerSymbolIcon(category.icon) ? (

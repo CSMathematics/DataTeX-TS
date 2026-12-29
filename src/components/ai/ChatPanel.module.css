@@ -5,9 +5,10 @@
   --ai-text: var(--mantine-color-text);
   --ai-muted: var(--mantine-color-dimmed);
   --ai-accent: var(--mantine-primary-color-filled);
-  --ai-accent-contrast: var(--mantine-primary-color-contrast, #fff);
-  --ai-error: var(--mantine-color-error, #e03131);
-  --ai-success: var(--mantine-color-teal-6, #0ca678);
+  --ai-accent-contrast: var(--app-text-on-accent);
+  --ai-error: var(--app-danger);
+  --ai-success: var(--app-success);
+  --ai-warning: var(--app-warning);
 
   position: relative;
   display: flex;
@@ -163,129 +164,6 @@
 
 .copied {
   color: var(--ai-success) !important;
-}
-
-/* Markdown */
-.markdown {
-  min-width: 0;
-}
-
-.markdown p {
-  margin: 0 0 8px;
-  line-height: 1.55;
-  font-size: 13px;
-}
-
-.markdown p:last-child {
-  margin-bottom: 0;
-}
-
-.markdown ul,
-.markdown ol {
-  margin: 4px 0 8px;
-  padding-left: 18px;
-}
-
-.markdown li {
-  margin-bottom: 3px;
-  line-height: 1.5;
-  font-size: 13px;
-}
-
-.markdown li::marker {
-  color: var(--ai-muted);
-}
-
-.markdown h1,
-.markdown h2,
-.markdown h3 {
-  margin: 10px 0 6px;
-  line-height: 1.3;
-  font-weight: 600;
-}
-
-.markdown h1 { font-size: 15px; }
-.markdown h2 { font-size: 14px; }
-.markdown h3 { font-size: 13px; }
-
-.markdown a {
-  color: var(--ai-accent);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.markdown blockquote {
-  margin: 6px 0;
-  padding-left: 10px;
-  border-left: 2px solid var(--ai-border);
-  color: var(--ai-muted);
-}
-
-.markdown table {
-  border-collapse: collapse;
-  margin: 6px 0;
-  font-size: 12px;
-  width: 100%;
-}
-
-.markdown th,
-.markdown td {
-  border: 1px solid var(--ai-border);
-  padding: 4px 8px;
-  text-align: left;
-}
-
-.inlineCode {
-  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
-  padding: 1px 4px;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--ai-surface-hover), transparent 20%);
-  border: 1px solid var(--ai-border);
-}
-
-/* Code block */
-.codeBlock {
-  margin: 8px 0;
-  border: 1px solid var(--ai-border);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--ai-surface-hover), transparent 60%);
-  overflow: hidden;
-  min-width: 0;
-}
-
-.codeBlockHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 4px 8px;
-  border-bottom: 1px solid var(--ai-border);
-}
-
-.codeLang {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  color: var(--ai-muted);
-  text-transform: uppercase;
-}
-
-.codeBlockActions {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.codePre {
-  margin: 0;
-  padding: 10px 12px;
-  overflow-x: auto;
-  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
-  line-height: 1.55;
-  white-space: pre;
-  tab-size: 2;
 }
 
 /* Error callout */
@@ -693,10 +571,10 @@
 }
 
 .contextButtonWarn {
-  color: var(--mantine-color-yellow-7, #e67700);
+  color: var(--ai-warning);
   border-color: color-mix(
     in srgb,
-    var(--mantine-color-yellow-6, #f59f00),
+    var(--ai-warning),
     transparent 55%
   );
 }
@@ -723,6 +601,139 @@
   color: var(--ai-accent);
   border-color: color-mix(in srgb, var(--ai-accent), transparent 55%);
   background: color-mix(in srgb, var(--ai-accent), transparent 90%);
+}
+
+/* Permission mode picker */
+.permissionChip {
+  max-width: 132px;
+  gap: 4px;
+}
+
+.permissionChipLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.permissionChipPlan {
+  color: var(--ai-accent);
+  border-color: color-mix(in srgb, var(--ai-accent), transparent 55%);
+  background: color-mix(in srgb, var(--ai-accent), transparent 90%);
+}
+
+.permissionChipAutoEdit {
+  color: var(--ai-warning);
+  border-color: color-mix(in srgb, var(--ai-warning), transparent 55%);
+}
+
+.permissionChipFull {
+  color: var(--ai-error);
+  border-color: color-mix(in srgb, var(--ai-error), transparent 50%);
+  background: color-mix(in srgb, var(--ai-error), transparent 91%);
+}
+
+.permissionDropdown {
+  padding: 4px;
+}
+
+.permissionMenu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.permissionOption {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  padding: 8px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ai-text);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.permissionOption:hover {
+  background: var(--ai-surface-hover);
+}
+
+.permissionOption:focus-visible {
+  outline: 2px solid var(--app-focus-ring);
+  outline-offset: 1px;
+}
+
+.permissionOptionSelected {
+  background: color-mix(in srgb, var(--ai-accent), transparent 90%);
+}
+
+.permissionOptionIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  color: var(--ai-muted);
+  background: color-mix(in srgb, var(--ai-surface-hover), transparent 30%);
+}
+
+.permissionOptionText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.permissionOptionLabel {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.permissionOptionDanger .permissionOptionLabel {
+  color: var(--ai-error);
+}
+
+.permissionOptionDanger .permissionOptionIcon {
+  color: var(--ai-error);
+}
+
+.permissionOptionDescription {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--ai-muted);
+  white-space: normal;
+}
+
+.permissionOptionCheck {
+  flex: 0 0 auto;
+  margin-top: 3px;
+  color: var(--ai-accent);
+}
+
+.permissionNotice {
+  margin-top: 4px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+
+.permissionNoticePlan {
+  color: var(--ai-accent);
+  background: color-mix(in srgb, var(--ai-accent), transparent 91%);
+}
+
+.permissionNoticeFull {
+  color: var(--ai-error);
+  background: color-mix(in srgb, var(--ai-error), transparent 91%);
 }
 
 .popoverContent {
@@ -1326,7 +1337,7 @@
 }
 
 .pickerStarButtonActive {
-  color: var(--mantine-color-yellow-6, #f59f00);
+  color: var(--ai-warning);
 }
 
 .pickerPaneTitle {
@@ -1408,6 +1419,10 @@
   .modelPickerButton {
     max-width: none;
   }
+
+  .permissionChipLabel {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1476,10 +1491,111 @@
   font-size: 10px;
 }
 
-/* AI tool approval */
+/* AI tool approval (inline in the conversation) */
+.approvalList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.approvalCard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 11px;
+  border: 1px solid color-mix(in srgb, var(--ai-accent), transparent 50%);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ai-accent), transparent 94%);
+}
+
+.approvalHeader {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.approvalIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  color: var(--ai-accent);
+  background: color-mix(in srgb, var(--ai-accent), transparent 84%);
+}
+
+.approvalHeading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.approvalTitle {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.approvalSummary {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ai-muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.approvalDetails {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.approvalDetail {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.approvalDetailLabel {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ai-muted);
+}
+
+.approvalDetailValue {
+  font-size: 11px;
+  line-height: 1.4;
+  font-family: var(--mantine-font-family-monospace);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.approvalDiffBlock {
+  min-width: 0;
+}
+
+.approvalDiffLabel {
+  margin-bottom: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ai-muted);
+  overflow-wrap: anywhere;
+}
+
 .approvalDiffScroll {
   border: 1px solid var(--mantine-color-default-border);
   border-radius: 6px;
+  background: var(--ai-bg);
 }
 
 .approvalDiff {
@@ -1490,6 +1606,52 @@
   font-family: var(--mantine-font-family-monospace);
   white-space: pre;
   overflow-x: auto;
+}
+
+.approvalActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.approvalResolved {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid var(--ai-border);
+  border-radius: 8px;
+  font-size: 11px;
+  color: var(--ai-muted);
+  background: color-mix(in srgb, var(--ai-surface-hover), transparent 55%);
+}
+
+.approvalResolvedIcon {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+.approvalResolved[data-status="approved"] .approvalResolvedIcon {
+  color: var(--ai-success);
+}
+
+.approvalResolved[data-status="rejected"] .approvalResolvedIcon {
+  color: var(--ai-error);
+}
+
+.approvalResolvedText {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.approvalResolvedTool {
+  flex: 0 0 auto;
+  font-family: var(--mantine-font-family-monospace);
+  font-size: 10px;
 }
 
 /* Composer suggestions (@ mentions and / commands & skills) */
@@ -1686,8 +1848,8 @@
 }
 
 .attachmentChip[data-kind="skill"] {
-  border-color: color-mix(in srgb, var(--mantine-color-teal-6, #0ca678), transparent 55%);
-  background: color-mix(in srgb, var(--mantine-color-teal-6, #0ca678), transparent 90%);
+  border-color: color-mix(in srgb, var(--ai-success), transparent 55%);
+  background: color-mix(in srgb, var(--ai-success), transparent 90%);
 }
 
 .attachmentChipLoading {
@@ -1707,7 +1869,7 @@
 }
 
 .attachmentChip[data-kind="skill"] .attachmentChipIcon {
-  color: var(--mantine-color-teal-6, #0ca678);
+  color: var(--ai-success);
 }
 
 .attachmentChipLabel {
@@ -1774,7 +1936,7 @@
 }
 
 .messageAttachmentChip[data-kind="skill"] {
-  border-color: color-mix(in srgb, var(--mantine-color-teal-6, #0ca678), transparent 55%);
+  border-color: color-mix(in srgb, var(--ai-success), transparent 55%);
 }
 
 .messageAttachmentIcon {
@@ -1785,7 +1947,7 @@
 }
 
 .messageAttachmentChip[data-kind="skill"] .messageAttachmentIcon {
-  color: var(--mantine-color-teal-6, #0ca678);
+  color: var(--ai-success);
 }
 
 .messageAttachmentLabel {

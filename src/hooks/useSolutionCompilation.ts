@@ -127,5 +127,8 @@ export function useSolutionCompilation(tabs: AppTab[], sourceId: string | null, 
   const closeLog = () => {
     if (solutionId && current) publish(solutionId, { ...current, showLog: false });
   };
-  return { ...current, isCompiling: Boolean(current?.running), compile, stop, closeLog };
+  const openLog = () => {
+    if (solutionId && current) publish(solutionId, { ...current, showLog: true });
+  };
+  return { ...current, isCompiling: Boolean(current?.running), compile, stop, closeLog, openLog };
 }

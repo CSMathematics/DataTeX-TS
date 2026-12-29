@@ -91,14 +91,14 @@ const EntryRow = ({
       </Text>
       {entry.isDefault && (
         <Tooltip label={defaultLabel}>
-          <Box c="yellow.6" style={{ display: "flex" }}>
+          <Box c="var(--app-warning)" style={{ display: "flex" }}>
             <FontAwesomeIcon icon={faStar} size="xs" />
           </Box>
         </Tooltip>
       )}
       {entry.usageCount > 0 && (
         <Tooltip label={usedByLabel(entry.usageCount)}>
-          <Badge size="xs" variant="light" color="gray" px={5}>
+          <Badge size="xs" variant="light" color="var(--app-text-muted)" px={5}>
             {entry.usageCount}
           </Badge>
         </Tooltip>

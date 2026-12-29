@@ -205,6 +205,11 @@ export function useProjectFiles({
   const handleOpenRecent = useCallback(
     async (path: string) => {
       try {
+        const { stat } = await import("@tauri-apps/plugin-fs");
+        const info = await stat(path).catch(() => null);
+        if (!info?.isDirectory) {
+          throw new Error(`Folder not found: ${path}`);
+        }
         setRootPath(path);
         const newRoots = [path];
         updateProjectRoots(newRoots);
@@ -213,6 +218,7 @@ export function useProjectFiles({
         onAddToRecent(path);
       } catch (e) {
         onSetCompileError("Failed to open recent project: " + String(e));
+        throw e;
       }
     },
     [

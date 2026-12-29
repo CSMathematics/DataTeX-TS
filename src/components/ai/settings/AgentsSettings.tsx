@@ -98,7 +98,7 @@ export const AgentsSettings: React.FC<AgentsSettingsProps> = ({
                 <Tooltip label={t("ai.settings.deleteAgent")}>
                   <ActionIcon
                     variant="subtle"
-                    color="red"
+                    color="var(--app-danger)"
                     size="sm"
                     aria-label={t("ai.settings.deleteAgent")}
                     onClick={() => deleteAgent(agent.id)}

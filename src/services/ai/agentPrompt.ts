@@ -4,6 +4,11 @@ import { useProjectStore } from "../../stores/projectStore";
 import { useTabsStore } from "../../stores/useTabsStore";
 import { hasAppCommand, executeAppCommand } from "../appCommandRegistry";
 import type { Agent } from "../agentService";
+import {
+  buildPermissionInstructions,
+  normalizePermissionMode,
+  type PermissionMode,
+} from "./permissionPolicy";
 
 const LEGACY_AGENT_IDS: Record<string, string> = {
   latex_expert: "builtin_latex_expert",
@@ -26,12 +31,20 @@ export function resolveActiveAgent(): Agent | null {
 
 export interface AgentPromptOptions {
   toolsEnabled?: boolean;
+  permissionMode?: PermissionMode;
 }
 
 export async function buildAgentSystemPrompt(
   options: AgentPromptOptions = {},
 ): Promise<string> {
   const toolsEnabled = options.toolsEnabled !== false;
+  const aiState = useAIStore.getState();
+  const activeConversation = aiState.conversations.find(
+    (conversation) => conversation.id === aiState.activeConversationId,
+  );
+  const permissionMode =
+    options.permissionMode ??
+    normalizePermissionMode(activeConversation?.permissionMode);
   const agent = resolveActiveAgent();
   const tabs = useTabsStore.getState();
   const activeTab = tabs.tabs.find((tab) => tab.id === tabs.activeTabId);
@@ -71,12 +84,12 @@ export async function buildAgentSystemPrompt(
   const toolInstructions = toolsEnabled
     ? `RUNTIME TOOL INSTRUCTIONS (authoritative):
 - Use the native tools provided with this request. Some legacy prompt text may mention list_files, read_file or write_file; those are not available. Use find_resource, list_resources, read_resource, propose_file_change, create_resource and the other native tools instead.
-- Approval policy: read-only and navigation tools run automatically. Every state-changing action (file edit/create, database mutation, metadata/tag/preamble change, bibliography mutation, package plan apply, save, compile, git mutation, or mutating app command) requires explicit user approval. Your tool call will wait until the user approves or rejects; the tool result tells you what happened.
-- Never claim that a change happened unless the tool result confirms ok=true. If a tool result says rejected, cancelled or error, tell the user clearly and do not silently retry.
+${buildPermissionInstructions(permissionMode)}
+- Never claim that a change happened unless the tool result confirms ok=true. If a tool result says rejected, cancelled, blocked or error, tell the user clearly and do not silently retry.
 - Use get_workspace_context / get_active_document / read_resource to inspect current state before acting. Never invent resource ids, collection names or file contents.
 - Wizard policy: open_wizard opens a pre-filled wizard and returns immediately; the wizard is user-driven and the user presses Insert. Do not claim code was inserted unless the user does it or another confirmed tool did.
-- Application commands: use list_app_commands to discover any Tauri command and invoke_app_command to run it with camelCase args. Mutating commands are approval-gated.
-- Git and all other application commands are available through these tools; destructive commands still require approval.
+- Application commands: use list_app_commands to discover any Tauri command and invoke_app_command to run it with camelCase args. Mutating commands are approval-gated unless the permission mode allows them.
+- Git and all other application commands are available through these tools; destructive commands still require approval unless the permission mode is Full access.
 - Prefer concise replies in the user's language and summarize completed or rejected actions.`
     : `TOOLS DISABLED FOR THIS PROVIDER:
 - The selected provider/model does not support tool calling. Answer directly from the conversation and workspace snapshot.

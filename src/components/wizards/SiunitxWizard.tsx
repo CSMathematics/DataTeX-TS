@@ -393,7 +393,7 @@ const UnitBuilder = ({
             />
           )}
           <ActionIcon
-            color="red"
+            color="var(--app-danger)"
             variant="subtle"
             onClick={() => removeUnit(u.id)}
             mb={4}
@@ -677,7 +677,7 @@ export const SiunitxWizard: React.FC<SiunitxWizardProps> = ({ onInsert }) => {
         p="md"
         style={{
           borderTop: "1px solid var(--mantine-color-default-border)",
-          backgroundColor: "var(--app-color-gray-0)",
+          backgroundColor: "var(--app-surface)",
         }}
       >
         <Group justify="space-between" mb={4}>

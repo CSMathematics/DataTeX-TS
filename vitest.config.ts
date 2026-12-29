@@ -10,6 +10,8 @@ export default defineConfig({
     setupFiles: ["./src/features/stoicheia/setupTests.ts"],
     // Unit tests colocated with the component/service they cover.
     include: [
+      "src/features/creator/**/*.test.{ts,tsx}",
+      "src/stores/**/*.test.{ts,tsx}",
       "src/features/stoicheia/**/*.test.{ts,tsx}",
       "src/components/history/**/*.test.{ts,tsx}",
       "src/hooks/**/*.test.{ts,tsx}",
@@ -20,6 +22,7 @@ export default defineConfig({
       "src/components/packages/**/*.test.{ts,tsx}",
       "src/components/preambles/**/*.test.{ts,tsx}",
       "src/components/tags/**/*.test.{ts,tsx}",
+      "src/components/templates/**/*.test.{ts,tsx}",
       "src/components/metadata/**/*.test.{ts,tsx}",
       "src/services/**/*.test.{ts,tsx}",
       "src/data/**/*.test.{ts,tsx}",

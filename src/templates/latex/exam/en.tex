@@ -1,0 +1,84 @@
+\documentclass[a4paper,11pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[table]{xcolor}
+\usepackage[english]{babel}
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{pxfonts}
+\usepackage{nimbusserif}
+
+\usepackage[top=1.8cm, bottom=1.8cm, left=2cm, right=2cm]{geometry}
+\usepackage{titlesec}
+\usepackage{tcolorbox}
+\usepackage{booktabs,tabularx}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+\usepackage{fancyhdr}
+\usepackage{multicol}
+\definecolor{accent}{HTML}{1F4E79}
+\definecolor{accent2}{HTML}{D97706}
+\definecolor{soft}{HTML}{F4F7FB}
+\definecolor{ink}{HTML}{1E293B}
+\definecolor{muted}{HTML}{64748B}
+\color{ink}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.55em}
+\renewcommand{\arraystretch}{1.25}
+\setlist[itemize]{leftmargin=*, itemsep=2pt}
+\setlist[enumerate]{leftmargin=*, itemsep=2pt}
+\titleformat{\section}{\large\bfseries\color{accent}}{\thesection}{0.6em}{}
+\titlespacing*{\section}{0pt}{1.1em}{0.45em}
+\titleformat{\subsection}{\normalsize\bfseries\color{accent2}}{\thesubsection}{0.5em}{}
+
+\newtcolorbox{titlebox}[1][]{colback=accent, colframe=accent, coltext=white, arc=2mm, boxrule=0pt, left=6mm, right=6mm, top=4mm, bottom=4mm, #1}
+\newtcolorbox{infobox}[2][]{colback=soft, colframe=accent2, coltitle=accent, colbacktitle=soft, arc=1.5mm, boxrule=0.7pt, left=4mm, right=4mm, top=3mm, bottom=3mm, fonttitle=\bfseries, title={#2}, #1}
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\setlength{\headheight}{14pt}
+\renewcommand{\headrule}{{\color{accent}\hrule height 0.6pt width \headwidth}}
+\fancyhead[L]{\small\color{accent}\textbf{<<SUBJECT>>}}
+\fancyhead[R]{\small\color{muted}<<DATE>>}
+\fancyfoot[C]{\small\color{accent}\thepage}
+
+\begin{document}
+\begin{titlebox}
+\centering
+{\LARGE\bfseries <<TITLE>>}\\[4pt]
+{\large Class: <<CLASS>> \quad\textbullet\quad Time: <<DURATION>>}
+\end{titlebox}
+
+\section*{PART A}
+\textbf{A1.} State the definition of the derivative of a function $f$ at a point $x_0$. \hfill \textcolor{accent2}{\textbf{(5 pts)}}
+
+\textbf{A2.} Prove that $f(x)=x^2$ is differentiable on $\mathbb{R}$ and find $f'(x)$. \hfill \textcolor{accent2}{\textbf{(10 pts)}}
+
+\textbf{A3.} Decide whether each statement is True or False:
+\begin{enumerate}[label=\arabic*)]
+    \item Every continuous function is differentiable. \hfill (T / F)
+    \item If $f'(x)=0$ for every $x$, then $f$ is constant. \hfill (T / F)
+\end{enumerate}
+\hfill \textcolor{accent2}{\textbf{(10 pts)}}
+
+\section*{PART B}
+Let $f(x)=x^3-3x^2+2$.
+\begin{enumerate}[label=\textbf{B\arabic*.}]
+    \item Find the domain and the derivative $f'(x)$. \hfill \textcolor{accent2}{\textbf{(8 pts)}}
+    \item Study the monotonicity of $f$ and find its local extrema. \hfill \textcolor{accent2}{\textbf{(9 pts)}}
+    \item Find the intersections of the graph with the coordinate axes. \hfill \textcolor{accent2}{\textbf{(8 pts)}}
+\end{enumerate}
+
+\section*{PART C}
+Evaluate the following limits:
+\begin{multicols}{2}
+\begin{enumerate}[label=\textbf{C\arabic*.}]
+    \item $\displaystyle \lim_{x\to 2}\frac{x^2-4}{x-2}$
+    \item $\displaystyle \lim_{x\to 0}\frac{\sin 3x}{x}$
+\end{enumerate}
+\end{multicols}
+\hfill \textcolor{accent2}{\textbf{(25 pts)}}
+
+\begin{infobox}{PART D}
+Find the equation of the tangent line to the graph of $f(x)=\ln x$ at the point $A(1,0)$. \hfill \textcolor{accent2}{\textbf{(25 pts)}}
+\end{infobox}
+\end{document}

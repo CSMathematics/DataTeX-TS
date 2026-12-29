@@ -7,10 +7,11 @@
 // File Metadata
 // ============================================================================
 
-export interface FileMetadata {
+import type { ExerciseProfile } from "./exerciseProfile";
+
+export interface FileMetadata extends ExerciseProfile {
   fileTypeId?: string;
   fieldId?: string;
-  difficulty?: number; // 1-5
   date?: string;
   solvedProoved?: boolean;
   solutionManaged?: boolean;

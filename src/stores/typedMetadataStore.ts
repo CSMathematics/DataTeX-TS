@@ -125,6 +125,7 @@ interface TypedMetadataState {
     resourceId: string,
     resourceType: ResourceType,
     metadata: any,
+    check?: { scope: string | null; expectedProfile: Record<string, unknown> },
   ) => Promise<any>;
   loadTypedMetadata: (
     resourceId: string,
@@ -870,12 +871,14 @@ export const useTypedMetadataStore = create<TypedMetadataState>((set, get) => ({
     resourceId: string,
     resourceType: ResourceType,
     metadata: any,
+    check,
   ) => {
     try {
       return await invoke<any>("save_typed_metadata_cmd", {
         resourceId,
         resourceType,
         metadata,
+        ...check,
       });
     } catch (error) {
       console.error("Failed to save typed metadata:", error);

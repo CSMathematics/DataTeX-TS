@@ -190,7 +190,7 @@ export const BatchExportModal: React.FC<BatchExportModalProps> = ({
                         <Text size="xs" fw={700}>
                           {err.file}
                         </Text>
-                        <Text size="xs" c="red">
+                        <Text size="xs" c="var(--app-danger)">
                           {err.error}
                         </Text>
                       </Box>

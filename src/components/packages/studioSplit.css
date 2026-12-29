@@ -20,10 +20,10 @@
 .studio-panel { position: relative; background: var(--app-panel-bg); }
 .studio-panel[hidden], .studio-form[hidden] { display: none; }
 .studio-handle { width: 7px; cursor: col-resize; touch-action: none; background: var(--app-border-color); }
-.studio-handle:hover, .studio-handle:focus-visible { background: var(--mantine-color-blue-6); }
+.studio-handle:hover, .studio-handle:focus-visible { background: var(--app-accent-color); }
 .studio-panel-actions { position: absolute; right: 8px; top: 8px; }
-.studio-added { background: color-mix(in srgb, var(--mantine-color-teal-6) 15%, transparent); }
-.studio-added-mark { border-left: 3px solid var(--mantine-color-teal-6); }
-.studio-caret { border-left: 3px solid var(--mantine-color-blue-5); margin-left: -1px; }
-.studio-selection { background-color: color-mix(in srgb, var(--mantine-color-blue-5) 25%, transparent); }
+.studio-added { background: color-mix(in srgb, var(--app-success) 15%, transparent); }
+.studio-added-mark { border-left: 3px solid var(--app-success); }
+.studio-caret { border-left: 3px solid var(--app-accent-color); margin-left: -1px; }
+.studio-selection { background-color: color-mix(in srgb, var(--app-accent-color) 25%, transparent); }
 .studio-panel-footer { border-top: 1px solid var(--app-border-color); padding: 10px; max-height: 42%; overflow: auto; }

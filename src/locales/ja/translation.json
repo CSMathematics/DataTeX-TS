@@ -1,4 +1,6 @@
 {
+  "creatorDrafts": { "title": "下書き" },
+  "creator": { "fromSelection": "選択した .tex ファイルから作成（{{count}} 件）" },
   "pdfViewer": {
     "errors": {
       "missingLocalPath": "この PDF にはローカルパスがありません。",
@@ -67,6 +69,12 @@
       "splitVertical": "エディターの下に PDF を表示",
       "exportPageImage": "ページを画像として書き出す"
     }
+  },
+  "exerciseMenu": { "actions": "問題の操作" },
+  "documentActions": {
+    "moveSuccess": "移動しました",
+    "moveSuccessMessage": "ファイルをコレクション「{{collection}}」に移動しました。",
+    "moveFailed": "移動に失敗しました"
   },
   "common": {
     "cancel": "キャンセル",
@@ -262,6 +270,10 @@
       "minimap": {
         "label": "ミニマップ",
         "description": "ミニマップを表示するかどうかを制御します。"
+      },
+      "spellCheck": {
+        "label": "LaTeX スペルチェック",
+        "description": "LaTeX コマンド、数式、ラベル、引用、ファイルパスを無視して英語テキストのスペルミスを指摘します。"
       }
     },
     "editorBehavior": {
@@ -587,17 +599,6 @@
       "on": "オン",
       "off": "オフ"
     },
-    "statusBar": {
-      "ready": "準備完了",
-      "wordCount": "文字数",
-      "spellCheck": "スペルチェック",
-      "connected": "接続済み",
-      "disconnected": "切断",
-      "ln": "行",
-      "col": "列",
-      "plainText": "プレーンテキスト",
-      "dbPrefix": "DataTex DB:"
-    },
     "search": {
       "placeholder": "ファイル内を検索...",
       "replacePlaceholder": "置換...",
@@ -611,6 +612,75 @@
       "replaceError": "置換に失敗しました: {{error}}",
       "errorPrefix": "エラー: {{error}}",
       "stats": "{{files}} ファイルで {{matches}} 件の一致 ({{duration}}ms)"
+    }
+  },
+  "statusBar": {
+    "ready": "準備完了",
+    "wordCount": "文字数",
+    "wordCountLoading": "単語をカウント中…",
+    "wordCountFailed": "単語数のカウントに失敗しました: {{message}}",
+    "wordCountSaveFailed": "単語数をカウントする前にドキュメントを保存できませんでした。",
+    "spellCheck": "スペルチェック",
+    "spellCheckOn": "オン",
+    "spellCheckOff": "オフ",
+    "spellChecking": "チェック中…",
+    "spellNoIssues": "問題なし",
+    "spellIssues_one": "{{count}} 件の問題",
+    "spellIssues_other": "{{count}} 件の問題",
+    "spellMarkerMessage": "スペルミスの可能性: \"{{word}}\"",
+    "spellMarkerSuggestions": "候補: {{suggestions}}",
+    "spellMarkerNoSuggestions": "候補なし",
+    "connected": "接続済み",
+    "connecting": "接続中…",
+    "disconnected": "切断",
+    "ln": "行",
+    "col": "列",
+    "plainText": "プレーンテキスト",
+    "dbPrefix": "DataTex DB:",
+    "dbTooltip": "DataTex データベース",
+    "dbPath": "データベース: {{path}}",
+    "dbError": "最後のエラー: {{message}}",
+    "openDatabase": "データベースパネルを開く",
+    "saving": "保存中…",
+    "saved": "保存済み",
+    "saveError": "保存に失敗しました",
+    "unsavedChanges": "未保存の変更",
+    "compiling": "コンパイル中…",
+    "compileError": "コンパイルエラー",
+    "errorCount_one": "{{count}} 件のエラー",
+    "errorCount_other": "{{count}} 件のエラー",
+    "warningCount_one": "{{count}} 件の警告",
+    "warningCount_other": "{{count}} 件の警告",
+    "openLog": "コンパイルログを開く",
+    "goToLine": "行へ移動",
+    "moreActions": "その他のステータスバー操作",
+    "gitBranch": "Git ブランチ: {{branch}}",
+    "gitDirty": "未コミットの変更",
+    "gitClean": "作業ツリーはクリーン",
+    "openGit": "Git パネルを開く",
+    "indexing": "インデックス作成中 {{current}}/{{total}}",
+    "indexingStarting": "インデックス作成中…",
+    "indexingTitle": "AI ナレッジインデックスを構築中",
+    "activeTool": "アクティブな Stoicheia ツール",
+    "objects_one": "{{count}} 個のオブジェクト",
+    "objects_other": "{{count}} 個のオブジェクト",
+    "latexPreview": "LaTeX プレビュー",
+    "instantPreview": "インスタントプレビュー",
+    "snapOn": "スナップ オン",
+    "snapOff": "スナップ オフ",
+    "performance": {
+      "parseRoundTrip": "解析ラウンドトリップ",
+      "rustParse": "Rust 解析",
+      "rustGeometry": "Rust ジオメトリ",
+      "rustViewport": "Rust ビューポート",
+      "tsViewport": "TS ビューポート",
+      "renderer": "レンダラー",
+      "compileRoundTrip": "コンパイルラウンドトリップ",
+      "reportReady": "パフォーマンスレポートを終了してコピー",
+      "reportMissing": "不足: {{metrics}}",
+      "reportCopied": "パフォーマンスレポートをコピーしました",
+      "reportFailed": "パフォーマンスレポートをコピーできませんでした",
+      "reportAction": "Stoicheia パフォーマンスレポートを終了してコピー"
     }
   },
   "menu": {
@@ -738,6 +808,12 @@
   },
   "database": {
     "title": "データベース",
+    "favorites": {
+      "column": "お気に入り",
+      "add": "お気に入りに追加: {{title}}",
+      "remove": "お気に入りから削除: {{title}}",
+      "filter": "お気に入りのみ表示"
+    },
     "table": {
       "collectionsCount": "{{count}} 件のデータベース",
       "filesCount": "{{shown}} / {{total}} ファイル",
@@ -973,6 +1049,10 @@
       "addToDocument": "文書に追加",
       "target": "追加先: {{title}}",
       "noTarget": "ファイルを追加するには .tex 文書を開いてください。",
+      "insertionReport": "まだ挿入されていません",
+      "failedFiles": "エラーのあるファイルは {{n}} 件です。これらはバスケットに残ります。",
+      "insertReady": "準備済みの {{n}} 件のみ挿入",
+      "reviewReady": "準備済みの {{n}} 件のみ Package Studio で確認",
       "preview": "プレビュー",
       "newDoc": {
         "menu": "選択範囲から新しい文書…",
@@ -989,6 +1069,13 @@
         "failed": "作成に失敗しました"
       },
       "tab": "バスケット ({{count}})",
+      "quick": "クイックプレビュー",
+      "cards": "カード",
+      "reading": "閲覧",
+      "hidden": "{{count}} 件非表示",
+      "organize": "整理",
+      "undo": "元に戻す",
+      "storageError": "選択の読み込みまたは保存に失敗しました。",
       "order": "挿入順",
       "empty": "バスケットは空です。",
       "code": "コード",
@@ -1015,7 +1102,15 @@
         "count": "{{count}} 件のファイル",
         "load": "読み込む",
         "delete": "削除"
-      }
+      },
+      "column": "バスケット",
+      "allToggle": "すべて",
+      "buttonAdd": "バスケット",
+      "inBasket": "追加済み",
+      "addAtOrder": "#{{order}} として追加",
+      "addRow": "バスケットに追加: {{title}}",
+      "removeRow": "バスケットから削除: {{title}} (順序 #{{order}})",
+      "onlyTex": ".tex のみ"
     },
     "dialogs": {
       "texDocument": "TeX 文書",
@@ -1119,6 +1214,14 @@
       "mode": "絞り込みモード",
       "add": "追加",
       "clear": "クリア",
+      "addFilter": "フィルターを追加",
+      "searchTags": "タグを検索",
+      "noMatches": "タグが見つかりません",
+      "rule": "ルール",
+      "mustHave": "含む必要がある",
+      "atLeastOne": "少なくとも1つ",
+      "mustNotHave": "含んではいけない",
+      "remove": "削除",
       "hiddenByTable_one": "{{count}} 件のタグ付きリソースがテーブルのファイル/種類フィルターで非表示になっています",
       "hiddenByTable_other": "{{count}} 件のタグ付きリソースがテーブルのファイル/種類フィルターで非表示になっています",
       "showAllTypes": "すべての種類を表示"

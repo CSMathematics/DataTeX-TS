@@ -125,7 +125,7 @@ export const CodeHighlightingTab: React.FC<CodeHighlightingTabProps> = ({
           {config.engine === 'minted' && (
             <>
               <Divider label="Theme" labelPosition="left" />
-              <Alert variant="light" color="orange" title="Requirement" icon={<FontAwesomeIcon icon={faExclamationCircle} style={{ width: 16, height: 16 }} />} fz="xs">
+              <Alert variant="light" color="var(--app-warning)" title="Requirement" icon={<FontAwesomeIcon icon={faExclamationCircle} style={{ width: 16, height: 16 }} />} fz="xs">
                 Minted requires compiling with <b>-shell-escape</b> flag.
               </Alert>
               <Select 

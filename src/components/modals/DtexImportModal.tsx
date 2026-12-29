@@ -164,7 +164,7 @@ export const DtexImportModal: React.FC<DtexImportModalProps> = ({
         {/* Database Info Alert */}
         <Alert
           icon={<FontAwesomeIcon icon={faExclamationTriangle} />}
-          color="yellow"
+          color="var(--app-warning)"
           variant="light"
         >
           <Text size="sm">
@@ -255,7 +255,7 @@ export const DtexImportModal: React.FC<DtexImportModalProps> = ({
                   <FontAwesomeIcon icon={faFolderPlus} />
                   <Text size="sm">Create database at original path</Text>
                   {dtexFile.database.path && (
-                    <Badge size="xs" variant="light" color="gray">
+                    <Badge size="xs" variant="light" color="var(--app-text-muted)">
                       {dtexFile.database.path}
                     </Badge>
                   )}

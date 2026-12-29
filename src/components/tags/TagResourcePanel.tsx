@@ -299,7 +299,7 @@ export const TagResourcePanel: React.FC<TagResourcePanelProps> = ({
                 width: 10,
                 height: 10,
                 borderRadius: "50%",
-                backgroundColor: tag.color || "var(--mantine-color-gray-6)",
+                backgroundColor: tag.color || "var(--app-icon-muted)",
                 flexShrink: 0,
               }}
             />
@@ -377,7 +377,7 @@ export const TagResourcePanel: React.FC<TagResourcePanelProps> = ({
               search ? (
                 <ActionIcon
                   variant="subtle"
-                  color="gray"
+                  color="var(--app-text-muted)"
                   size="sm"
                   aria-label={t("common.clear", { defaultValue: "Clear" })}
                   onClick={() => setSearch("")}
@@ -424,7 +424,7 @@ export const TagResourcePanel: React.FC<TagResourcePanelProps> = ({
         ) : loadError ? (
           <Box p="md">
             <Alert
-              color="red"
+              color="var(--app-danger)"
               variant="light"
               title={t("common.error", { defaultValue: "Error" })}
             >
@@ -433,7 +433,7 @@ export const TagResourcePanel: React.FC<TagResourcePanelProps> = ({
                 <Button
                   size="xs"
                   variant="subtle"
-                  color="red"
+                  color="var(--app-danger)"
                   onClick={() => void loadResources()}
                 >
                   {t("common.refresh", { defaultValue: "Refresh" })}
@@ -494,7 +494,7 @@ export const TagResourcePanel: React.FC<TagResourcePanelProps> = ({
                         {title}
                       </Text>
                       <Group gap={6} wrap="nowrap">
-                        <Badge size="xs" variant="light" color="gray">
+                        <Badge size="xs" variant="light" color="var(--app-text-muted)">
                           {kindLabel(resource.kind)}
                         </Badge>
                         <Text size="xs" c="dimmed" truncate>
@@ -523,7 +523,7 @@ export const TagResourcePanel: React.FC<TagResourcePanelProps> = ({
                       <ActionIcon
                         size="md"
                         variant="subtle"
-                        color="red"
+                        color="var(--app-danger)"
                         aria-label={`${removeLabel}: ${title}`}
                         loading={removingId === resource.id}
                         disabled={!!removingId}

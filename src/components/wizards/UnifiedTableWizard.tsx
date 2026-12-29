@@ -539,7 +539,7 @@ export const UnifiedTableWizard: React.FC<UnifiedTableWizardProps> = ({
             <ActionIcon
               variant="subtle"
               size="sm"
-              color="red"
+              color="var(--app-danger)"
               onClick={deleteRow}
             >
               <FontAwesomeIcon icon={faTrash} />
@@ -553,7 +553,7 @@ export const UnifiedTableWizard: React.FC<UnifiedTableWizardProps> = ({
             <ActionIcon
               variant="subtle"
               size="sm"
-              color="red"
+              color="var(--app-danger)"
               onClick={deleteCol}
             >
               <FontAwesomeIcon icon={faTrash} transform={{ rotate: 90 }} />
@@ -705,12 +705,12 @@ export const UnifiedTableWizard: React.FC<UnifiedTableWizardProps> = ({
                         onMouseDown={() => handleMouseDown(r, c)}
                         onMouseEnter={() => handleMouseEnter(r, c)}
                         style={{
-                          border: "1px solid #444",
+                          border: "1px solid var(--app-border)",
                           padding: 0,
                           minWidth: 60,
                           height: 30,
                           backgroundColor: isSelected
-                            ? "rgba(51, 154, 240, 0.2)"
+                            ? "color-mix(in srgb, var(--app-accent-color) 20%, transparent)"
                             : (mode === "tabularray"
                                 ? cell.bgColor
                                 : undefined) || "transparent",

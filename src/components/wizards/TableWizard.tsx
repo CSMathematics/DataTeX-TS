@@ -452,7 +452,7 @@ export const TableWizard: React.FC<TableWizardProps> = ({ onInsert }) => {
             <ActionIcon
               variant="subtle"
               size="sm"
-              color="red"
+              color="var(--app-danger)"
               onClick={deleteRow}
             >
               <FontAwesomeIcon
@@ -479,7 +479,7 @@ export const TableWizard: React.FC<TableWizardProps> = ({ onInsert }) => {
             <ActionIcon
               variant="subtle"
               size="sm"
-              color="red"
+              color="var(--app-danger)"
               onClick={deleteCol}
             >
               <FontAwesomeIcon
@@ -640,7 +640,7 @@ export const TableWizard: React.FC<TableWizardProps> = ({ onInsert }) => {
           <table
             style={{
               borderCollapse: "collapse",
-              color: "var(--mantine-color-gray-3)",
+              color: "var(--app-text)",
             }}
           >
             <tbody>
@@ -667,10 +667,10 @@ export const TableWizard: React.FC<TableWizardProps> = ({ onInsert }) => {
                         onMouseDown={() => handleMouseDown(r, c)}
                         onMouseEnter={() => handleMouseEnter(r, c)}
                         style={{
-                          border: "1px solid #444",
+                          border: "1px solid var(--app-border)",
                           padding: 0,
                           backgroundColor: isSelected
-                            ? "rgba(51, 154, 240, 0.2)"
+                            ? "color-mix(in srgb, var(--app-accent-color) 20%, transparent)"
                             : cell.bgColor || "transparent",
                           width: 80 * cell.colSpan,
                           height: 30 * cell.rowSpan,
@@ -695,7 +695,7 @@ export const TableWizard: React.FC<TableWizardProps> = ({ onInsert }) => {
                             font: "inherit",
                             padding: "0 4px",
                             boxShadow: isActive
-                              ? "inset 0 0 0 2px #339af0"
+                              ? "inset 0 0 0 2px var(--app-accent-color)"
                               : "none",
                           }}
                           onFocus={() => {

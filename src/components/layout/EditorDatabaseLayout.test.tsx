@@ -69,6 +69,27 @@ describe("editor pane lifetime", () => {
     expect(resizeHeight).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps database content mounted while closed and preserves the left layout", () => {
+    const noop = vi.fn();
+    const view = render(
+      <EditorDatabaseLayout
+        position="left"
+        open={false}
+        database={<div>Database</div>}
+        onResizeWidth={noop}
+        onResizeHeight={noop}
+      >
+        <textarea aria-label="Source" />
+      </EditorDatabaseLayout>,
+    );
+    const panel = view.container.querySelector(".database-left-panel")!;
+    expect(panel).toHaveAttribute("aria-hidden", "true");
+    expect(panel).toHaveAttribute("inert");
+    expect(view.getByText("Database")).toBeInTheDocument();
+    expect(view.container.querySelector(".resize-handle")).toBeNull();
+    expect(view.container.querySelector(".database-left-layout")).toBeTruthy();
+  });
+
   it("moves focus with the pane, blurs when parked and releases the external slot", () => {
     const slot = document.createElement("div");
     document.body.append(slot);

@@ -29,35 +29,44 @@ interface BasketSetsModalProps {
 export const BasketSetsModal = ({ opened, onClose }: BasketSetsModalProps) => {
   const { t } = useTranslation();
   const items = useInsertBasketStore((state) => state.items);
+  const scope = useInsertBasketStore((state) => state.scope);
   const addMany = useInsertBasketStore((state) => state.addMany);
-  const clear = useInsertBasketStore((state) => state.clear);
+  const replace = useInsertBasketStore((state) => state.replace);
+  const [error, setError] = useState(false);
 
   const [name, setName] = useState("");
   const [sets, setSets] = useState<BasketSet[]>([]);
 
+  const refresh = (change?: () => void) => {
+    try {
+      change?.();
+      setSets(loadBasketSets());
+      setError(false);
+      setName("");
+    } catch {
+      setError(true);
+    }
+  };
   useEffect(() => {
     if (opened) {
-      setSets(loadBasketSets());
-      setName("");
+      setSets([]);
+      refresh();
     }
-  }, [opened]);
+  }, [opened, scope]);
 
   const handleSave = () => {
     if (!name.trim() || items.length === 0) return;
-    saveBasketSet(name, items);
-    setSets(loadBasketSets());
-    setName("");
+    refresh(() => saveBasketSet(name, items));
   };
 
-  const handleLoad = (set: BasketSet) => {
-    clear();
-    addMany(set.items);
+  const handleLoad = (set: BasketSet, append = false) => {
+    if (append) addMany(set.items);
+    else replace(set.items);
     onClose();
   };
 
   const handleDelete = (setName: string) => {
-    deleteBasketSet(setName);
-    setSets(loadBasketSets());
+    refresh(() => deleteBasketSet(setName));
   };
 
   return (
@@ -69,6 +78,7 @@ export const BasketSetsModal = ({ opened, onClose }: BasketSetsModalProps) => {
       size="md"
     >
       <Stack gap="sm">
+        {error && <Text c="var(--app-danger)" role="alert">{t("database.basket.storageError")}</Text>}
         <Group gap="xs" align="flex-end">
           <TextInput
             style={{ flex: 1 }}
@@ -104,7 +114,7 @@ export const BasketSetsModal = ({ opened, onClose }: BasketSetsModalProps) => {
                   key={set.name}
                   justify="space-between"
                   gap="xs"
-                  wrap="nowrap"
+                  wrap="wrap"
                   p={4}
                   style={{
                     border: "1px solid var(--mantine-color-default-border)",
@@ -114,17 +124,20 @@ export const BasketSetsModal = ({ opened, onClose }: BasketSetsModalProps) => {
                   <Text size="xs" truncate title={set.name}>
                     {set.name}
                   </Text>
-                  <Group gap={4} wrap="nowrap">
+                  <Group gap={4} wrap="wrap">
                     <Text size="xs" c="dimmed">
                       {t("database.basket.sets.count", {
                         count: set.items.length,
                       })}
                     </Text>
-                    <Tooltip label={t("database.basket.sets.load")}>
+                    <Button size="compact-xs" variant="light" onClick={() => handleLoad(set, true)}>
+                      {t("database.basket.append")}
+                    </Button>
+                    <Tooltip label={t("database.basket.replace")}>
                       <ActionIcon
                         size="sm"
                         variant="subtle"
-                        aria-label={t("database.basket.sets.load")}
+                        aria-label={t("database.basket.replace")}
                         onClick={() => handleLoad(set)}
                       >
                         <FontAwesomeIcon icon={faFolderOpen} />
@@ -134,7 +147,7 @@ export const BasketSetsModal = ({ opened, onClose }: BasketSetsModalProps) => {
                       <ActionIcon
                         size="sm"
                         variant="subtle"
-                        color="red"
+                        color="var(--app-danger)"
                         aria-label={t("database.basket.sets.delete")}
                         onClick={() => handleDelete(set.name)}
                       >
