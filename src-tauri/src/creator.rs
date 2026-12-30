@@ -216,6 +216,10 @@ fn validate_nodes<'a>(
             || !node["title"].is_string()
             || !node["visible"].is_boolean()
             || !node["numbered"].is_boolean()
+            || !composition::layout::valid_exam_fields(
+                node,
+                node["kind"].as_str().unwrap_or_default(),
+            )
             || ["showTitle", "newPage", "keepWithNext"]
                 .iter()
                 .any(|field| node.get(*field).is_some_and(|v| !v.is_boolean()))
@@ -228,6 +232,22 @@ fn validate_nodes<'a>(
             })
             || node.get("pointHundredths").is_some_and(|v| {
                 node["kind"] != "exercise" || !v.as_u64().is_some_and(|n| n <= 1_000_000)
+            })
+            || node.get("estimatedMinutes").is_some_and(|v| {
+                node["kind"] != "exercise" || !v.as_u64().is_some_and(|n| n <= 10080)
+            })
+            || node.get("pointsLocked").is_some_and(|v| {
+                node["kind"] != "exercise"
+                    || v.as_bool().is_none()
+                    || (v == true
+                        && node
+                            .get("pointHundredths")
+                            .and_then(Value::as_u64)
+                            .is_none())
+            })
+            || node.get("targetHundredths").is_some_and(|v| {
+                !matches!(node["kind"].as_str(), Some("section" | "subsection"))
+                    || !v.as_u64().is_some_and(|n| n <= 1_000_000)
             })
             || !node["children"].is_array()
             || node.get("latex").is_some_and(|v| !v.is_string())
@@ -295,11 +315,6 @@ async fn save(
             identifier(&draft["engine"])?,
             "auto" | "pdflatex" | "xelatex" | "lualatex"
         )
-        || draft.get("assessment").is_some_and(|a| {
-            ["totalPoints", "step"]
-                .iter()
-                .any(|key| !a[*key].as_f64().is_some_and(|v| v > 0.0))
-        })
         || expected.is_some_and(|previous| previous < 0 || revision <= previous)
     {
         return Err(INVALID.into());
@@ -392,20 +407,141 @@ mod tests {
         pool
     }
 
+    #[tokio::test]
+    async fn grading_rules_reject_overlaps_and_invalid_penalties_before_save() {
+        let pool = database().await;
+        let mut draft = sample("db", 0);
+        draft["gradingRules"] = json!({"groups":[{"take":1,"ids":["first","second"]}],
+            "bonus":[],"minutes":{"first":5,"second":10},"wrong":25,"help":50,"floor":-100,"cap":2000});
+        let saved = save(&pool, "db", &draft.to_string(), None).await.unwrap();
+        draft["revision"] = json!(1);
+        for (path, bad) in [
+            ("/groups/0/take", json!(0)),
+            ("/groups/0/take", json!(2)),
+            ("/bonus", json!(["first"])),
+            ("/minutes/first", json!(0)),
+            ("/wrong", json!(-1)),
+            ("/help", json!(null)),
+            ("/floor", json!(100)),
+            ("/cap", json!(1.5)),
+        ] {
+            let mut attempted = draft.clone();
+            *attempted["gradingRules"].pointer_mut(path).unwrap() = bad;
+            assert_eq!(
+                save(&pool, "db", &attempted.to_string(), Some(0))
+                    .await
+                    .unwrap_err(),
+                INVALID
+            );
+        }
+        assert_eq!(load(&pool, "sheet", None).await.unwrap(), saved);
+    }
+
+    #[tokio::test]
+    async fn topic_target_is_separate_from_exercise_points() {
+        let pool = database().await;
+        let mut draft = sample("db", 0);
+        draft["root"][0]["pointHundredths"] = json!(725);
+        let children = draft["root"].take();
+        draft["root"] = json!([{"nodeId":"topic","kind":"section","title":"A","visible":true,
+            "numbered":true, "targetHundredths":2500, "children":children}]);
+        let saved = save(&pool, "db", &draft.to_string(), None).await.unwrap();
+        draft["revision"] = json!(1);
+        for (path, bad) in [
+            ("/targetHundredths", json!(1.25)),
+            ("/targetHundredths", json!(-1)),
+            ("/targetHundredths", json!(1000001)),
+            ("/kind", json!("exercise")),
+        ] {
+            let mut attempted = draft.clone();
+            *attempted["root"][0].pointer_mut(path).unwrap() = bad;
+            assert_eq!(
+                save(&pool, "db", &attempted.to_string(), Some(0))
+                    .await
+                    .unwrap_err(),
+                INVALID
+            );
+        }
+        assert_eq!(load(&pool, "sheet", None).await.unwrap(), saved);
+    }
+
+    #[tokio::test]
+    async fn assessment_profiles_round_trip_and_reject_invalid_updates() {
+        let pool = database().await;
+        let mut draft = sample("db", 0);
+        draft["assessment"] = json!({"totalPoints":20, "step":0.25});
+        save(&pool, "db", &draft.to_string(), None).await.unwrap();
+        draft["revision"] = json!(1);
+        draft["type"] = json!("exam");
+        draft["template"] = json!("exam");
+        draft["assessment"] = json!({"totalPoints":20.01, "step":0.25, "profile":{
+            "kind":"project","language":"el","topic":"Όρια","questionCount":2,
+            "assignment":{"deadline":"2028-02-29","deliverables":"PDF","instructions":"Κείμενο",
+                "weights":[{"label":"A","basisPoints":4050},{"label":"B","basisPoints":5950}]}
+        }});
+        for (path, bad) in [
+            ("/totalPoints", json!(1.001)),
+            ("/step", json!(0)),
+            ("/step", json!(0.001)),
+            ("/step", json!(10001)),
+            ("/profile/kind", json!("official")),
+            ("/profile/questionCount", json!(0)),
+            ("/profile/assignment/deadline", json!("2027-02-29")),
+            ("/profile/assignment/weights/0/label", json!("  ")),
+            ("/profile/assignment/weights/1/basisPoints", json!(10001)),
+        ] {
+            let mut invalid = draft.clone();
+            *invalid["assessment"].pointer_mut(path).unwrap() = bad;
+            assert!(save(&pool, "db", &invalid.to_string(), Some(0))
+                .await
+                .is_err());
+        }
+        save(&pool, "db", &draft.to_string(), Some(0))
+            .await
+            .unwrap();
+        draft["revision"] = json!(2);
+        draft["type"] = json!("worksheet");
+        draft["template"] = json!("worksheet");
+        save(&pool, "db", &draft.to_string(), Some(1))
+            .await
+            .unwrap();
+        for rev in [1, 2] {
+            let payload = load(&pool, "sheet", Some(rev)).await.unwrap();
+            let saved: Value = serde_json::from_str(&payload).unwrap();
+            assert_eq!(saved["assessment"], draft["assessment"]);
+        }
+    }
+
     #[test]
     fn validates_optional_layout_fields_before_saving() {
         let mut nodes = sample("db", 0)["root"].take();
         let valid = |nodes: &mut Value| {
             validate_nodes(nodes, "db", &mut HashSet::new(), &mut vec![]).is_ok()
         };
+        for invalid in [json!(-1), json!(10081), json!(1.5), json!("5")] {
+            nodes[0]["estimatedMinutes"] = invalid;
+            assert!(!valid(&mut nodes));
+        }
+        nodes[0]["estimatedMinutes"] = json!(0);
+        assert!(valid(&mut nodes));
+        nodes[0].as_object_mut().unwrap().remove("estimatedMinutes");
         for invalid in [json!(-1), json!(1_000_001), json!(1.5), json!("5")] {
             nodes[0]["pointHundredths"] = invalid;
             assert!(!valid(&mut nodes));
         }
         nodes[0]["pointHundredths"] = json!(0);
         assert!(valid(&mut nodes));
+        nodes[0]["pointsLocked"] = json!(true);
+        assert!(valid(&mut nodes));
+        nodes[0].as_object_mut().unwrap().remove("pointHundredths");
+        assert!(!valid(&mut nodes));
+        nodes[0]["pointHundredths"] = json!(0);
+        nodes[0]["pointsLocked"] = json!("true");
+        assert!(!valid(&mut nodes));
+        nodes[0]["pointsLocked"] = json!(false);
         nodes[0]["kind"] = json!("answerSpace");
         assert!(!valid(&mut nodes));
+        nodes[0].as_object_mut().unwrap().remove("pointsLocked");
         nodes[0].as_object_mut().unwrap().remove("pointHundredths");
         nodes[0]["kind"] = json!("exercise");
         nodes[0]["answerRows"] = json!(5);
@@ -490,6 +626,12 @@ mod tests {
             .await
             .unwrap()
             .is_empty());
+        let material = answers::teacher_material(&pool, root).await.unwrap();
+        assert!(material.stale.is_empty());
+        assert_eq!(
+            material.files.get("a").map(|f| f.content.as_str()),
+            Some("Private")
+        );
         let moved = temp.path().join("moved.tex");
         std::fs::rename(&answer, &moved).unwrap();
         sqlx::query("UPDATE solution_files SET path=? WHERE id='a'")
@@ -501,6 +643,12 @@ mod tests {
             .await
             .unwrap()
             .is_empty());
+        let moved_material = answers::teacher_material(&pool, root).await.unwrap();
+        assert!(moved_material.stale.is_empty());
+        assert_eq!(
+            moved_material.files.get("a").map(|f| f.path.as_path()),
+            Some(moved.as_path())
+        );
         std::fs::write(&source, "Changed").unwrap();
         assert_eq!(
             answers::inspect(&pool, &other["root"], None).await.unwrap(),
@@ -510,6 +658,11 @@ mod tests {
             answers::inspect(&pool, root, None).await.unwrap(),
             ["first"]
         );
+        assert!(answers::teacher_material(&pool, root)
+            .await
+            .unwrap()
+            .stale
+            .contains("first"));
         std::fs::write(&source, "Question").unwrap();
         std::fs::write(&moved, "Revised").unwrap();
         assert_eq!(
@@ -581,9 +734,11 @@ mod tests {
         let pool = database().await;
         let mut draft = sample("db", 0);
         draft["root"][0]["latex"] = json!("ΚΑΒ");
+        draft["root"][0]["questionType"] = json!("matching");
+        draft["root"][0]["examLabel"] = json!("Α1");
         draft["root"][0]["questions"] = json!({
-            "fingerprint":hash_content("ΚΑΒ"),"parts":[
-                {"partId":"a","start":1,"end":2,"included":true,"requires":[]},
+            "fingerprint":hash_content("ΚΑΒ"),"numberParts":true,"parts":[
+                {"partId":"a","start":1,"end":2,"included":true,"requires":[],"questionType":"short","examLabel":"α)","pointHundredths":325,"pointsLocked":true},
                 {"partId":"b","start":2,"end":3,"included":true,"requires":["a"]}
             ]
         });
@@ -591,6 +746,14 @@ mod tests {
         assert_eq!(load(&pool, "sheet", None).await.unwrap(), saved);
         draft["revision"] = json!(1);
         for (field, invalid) in [
+            ("examLabel", json!("A\nB")),
+            ("examLabel", json!("Α".repeat(41))),
+            ("questionType", json!("unknown")),
+            ("pointHundredths", json!(1.5)),
+            ("pointHundredths", json!(-1)),
+            ("pointHundredths", json!(1_000_001)),
+            ("pointsLocked", json!("yes")),
+            ("pointsLocked", json!(true)),
             ("requires", json!(["a", "a"])),
             ("requires", json!(["b"])),
             ("partId", json!("first")),

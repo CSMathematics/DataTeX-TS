@@ -77,7 +77,7 @@ describe("aiService tool bridge", () => {
     });
     const chat = aiProxy.chat([{ role: "user", content: "stop" }], () => {});
     const stopped = expect(chat).rejects.toBeInstanceOf(AgentRunStoppedError);
-    await vi.waitFor(() => expect(listen).toHaveBeenCalledTimes(5));
+    await vi.waitFor(() => expect(listen).toHaveBeenCalledTimes(6));
     await stopCurrentAgentRun();
     release();
     await stopped;
@@ -160,6 +160,80 @@ describe("aiService tool bridge", () => {
       0,
     );
     expect(listenerCount).toBe(0);
+  });
+
+  it("tracks retry and tool progress on the conversation run state", async () => {
+    useAIStore.setState({
+      provider: "openai",
+      conversations: [
+        {
+          id: "conv-progress",
+          title: "Progress",
+          messages: [],
+          createdAt: 0,
+          updatedAt: 0,
+          run: {
+            status: "running",
+            toolTrace: [],
+            thoughts: [],
+            startedAt: 1,
+            updatedAt: 1,
+          },
+        },
+      ],
+      activeConversationId: "conv-progress",
+    });
+    try {
+      const chatPromise = aiProxy.chat(
+        [{ role: "user", content: "work" }],
+        () => {},
+        { conversationId: "conv-progress" },
+      );
+      const startArgs = await waitForStartCall();
+
+      emit("agent-tool-call", {
+        runId: startArgs.runId,
+        callId: "call-progress",
+        name: "read_file",
+        arguments: JSON.stringify({ path: "/tmp/a" }),
+      });
+      emit("agent-retry", {
+        runId: startArgs.runId,
+        attempt: 2,
+        maxRetries: 5,
+        delayMs: 2000,
+        error: "HTTP 503",
+      });
+      const retrying = useAIStore
+        .getState()
+        .conversations.find((c) => c.id === "conv-progress")?.run;
+      expect(retrying?.status).toBe("retrying");
+      expect(retrying?.retryAttempt).toBe(2);
+      expect(retrying?.maxRetries).toBe(5);
+      expect(retrying?.toolTrace[0]).toMatchObject({
+        callId: "call-progress",
+        name: "read_file",
+        status: "running",
+      });
+
+      emit("agent-tool-result", {
+        runId: startArgs.runId,
+        callId: "call-progress",
+        name: "read_file",
+        content: JSON.stringify({ ok: true }),
+        isError: false,
+      });
+      const afterTool = useAIStore
+        .getState()
+        .conversations.find((c) => c.id === "conv-progress")?.run;
+      expect(afterTool?.toolTrace[0].status).toBe("success");
+      expect(afterTool?.thoughts.length).toBeGreaterThan(0);
+
+      emit("agent-finished", { runId: startArgs.runId, reason: "Done" });
+      await chatPromise;
+    } finally {
+      useAIStore.setState({ conversations: [], activeConversationId: null });
+    }
   });
 
   it("scopes approval requests to the conversation and its permission mode", async () => {

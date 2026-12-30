@@ -273,4 +273,57 @@ describe("ChatPanel context attachments", () => {
       await screen.findByText(/plan mode is read-only/i),
     ).toBeInTheDocument();
   });
+
+  it("shows Continue with saved progress after remount and resumes from checkpoint", async () => {
+    useAIStore.setState({
+      conversations: [
+        {
+          id: "conv-resume",
+          title: "Resume",
+          messages: [
+            { role: "user", content: "Build the table" },
+            { role: "assistant", content: "HTTP 503: down", isError: true },
+          ],
+          createdAt: 1,
+          updatedAt: 1,
+          run: {
+            status: "failed",
+            toolTrace: [{ callId: "c1", name: "read_file", status: "success" }],
+            thoughts: [{ kind: "tool", text: "read_file: success" }],
+            error: "HTTP 503: down",
+            startedAt: 1,
+            updatedAt: 1,
+          },
+        },
+      ],
+      activeConversationId: "conv-resume",
+    });
+    const firstRender = renderWithProviders(<ChatPanel onInsertCode={vi.fn()} />);
+    expect(
+      await screen.findByRole("button", { name: /^continue$/i }),
+    ).toBeInTheDocument();
+    firstRender.unmount();
+
+    renderWithProviders(<ChatPanel onInsertCode={vi.fn()} />);
+    const continueButton = await screen.findByRole("button", {
+      name: /^continue$/i,
+    });
+    chatMock.mockResolvedValueOnce("Continued answer");
+    fireEvent.click(continueButton);
+
+    await waitFor(() => expect(chatMock).toHaveBeenCalledTimes(1));
+    expect(chatMock.mock.calls[0][1]).toMatchObject({
+      conversationId: "conv-resume",
+      resume: true,
+    });
+    await waitFor(() => {
+      const conv = useAIStore
+        .getState()
+        .conversations.find((c) => c.id === "conv-resume");
+      expect(conv?.messages[conv.messages.length - 1]?.content).toBe(
+        "Continued answer",
+      );
+      expect(conv?.run).toBeUndefined();
+    });
+  });
 });

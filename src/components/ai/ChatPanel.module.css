@@ -157,6 +157,7 @@
 .jumpButton:focus-visible,
 .suggestionChip:focus-visible,
 .retryButton:focus-visible,
+.continueButton:focus-visible,
 .workLogToggle:focus-visible {
   outline: 2px solid var(--app-focus-ring);
   outline-offset: 1px;
@@ -896,6 +897,46 @@
   font-size: 11px;
   color: var(--ai-muted);
 }
+
+.runStatusRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px dashed var(--ai-border);
+  border-radius: 8px;
+  font-size: 12px;
+  color: var(--ai-muted);
+}
+
+.runStatusText {
+  font-weight: 600;
+  color: var(--ai-text);
+}
+
+.runStatusError {
+  flex: 1 1 100%;
+  font-size: 11px;
+  color: var(--ai-muted);
+  overflow-wrap: anywhere;
+}
+
+.continueButton {
+  margin-left: auto;
+  padding: 4px 12px;
+  border: 1px solid var(--ai-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ai-text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.continueButton:hover {
+  background: var(--ai-surface-hover);
+}
+
 
 /* Unified model / controls picker */
 .pickerTargets {

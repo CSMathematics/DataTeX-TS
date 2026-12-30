@@ -28,22 +28,19 @@ import {
   Button,
 } from "@mantine/core";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { IconEye } from "@tabler/icons-react";
 import {
   faSearch,
   faSort,
   faSortUp,
   faSortDown,
   faStar,
-  faTrash,
-  faExternalLinkAlt,
-  faFolderOpen,
   faPlus,
   faFile,
   faFileAlt,
   faProjectDiagram,
   faTable,
   faColumns,
-  faExchangeAlt,
   faFileImport,
   faFileCirclePlus,
   faFilter,
@@ -166,6 +163,10 @@ export const DatabaseView = React.memo(
     const favoriteSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
     const [favoritesOnly, setFavoritesOnly] = useState(false);
     const fullCollections = useDatabaseStore((state) => state.collections); // Get all collections for move list
+    const collectionNames = useMemo(
+      () => fullCollections.map((c) => c.name),
+      [fullCollections],
+    );
 
     // Files picked for insertion, in the order the user added them.
     const basketItems = useInsertBasketStore((state) => state.items);
@@ -194,6 +195,8 @@ export const DatabaseView = React.memo(
     const [report, setReport] = useState<BasketReport>();
     const [insertError, setInsertError] = useState("");
     const [newDocumentOpen, setNewDocumentOpen] = useState(false);
+    const [removeTarget, setRemoveTarget] = useState<Resource | null>(null);
+    const [isRemoving, setIsRemoving] = useState(false);
 
     // Lookup data for ID-to-name conversion in hierarchy columns
     const fields = useTypedMetadataStore((state) => state.fields);
@@ -637,13 +640,109 @@ export const DatabaseView = React.memo(
       },
       [toggleBasketItem, toBasketItem],
     );
+    const openRow = useCallback(
+      (row: Resource) => {
+        const { path } = row;
+        markPerf("db:open-dispatch", { path });
+        const answer = solutionInfo(row).answer;
+        if (answer && onOpenSolution) onOpenSolution(answer.sourcePath, answer.id);
+        else onOpenFile?.(path);
+      },
+      [onOpenFile, onOpenSolution],
+    );
+
+    const handleRevealInFileExplorer = useCallback(async (row: Resource) => {
+      if (!row.path) return;
+      try {
+        // Remove filename to get parent directory
+        const parentDir = row.path.replace(/[/\\][^/\\]*$/, "");
+        await invoke("reveal_path_cmd", { path: parentDir });
+      } catch (e) {
+        console.error("Failed to open explorer", e);
+      }
+    }, []);
+
+    const handleMoveToCollection = useCallback(
+      async (row: Resource, collectionName: string) => {
+        try {
+          await moveResource(row.id, collectionName);
+          notifications.show({
+            title: t("documentActions.moveSuccess"),
+            message: t("documentActions.moveSuccessMessage", {
+              collection: collectionName,
+            }),
+            color: "green",
+          });
+        } catch (error) {
+          notifications.show({
+            title: t("documentActions.moveFailed"),
+            message: error instanceof Error ? error.message : String(error),
+            color: "orange",
+          });
+        }
+      },
+      [moveResource, t],
+    );
+
+    const handleConfirmRemove = useCallback(async () => {
+      if (!removeTarget || isRemoving) return;
+      setIsRemoving(true);
+      try {
+        await deleteResource(removeTarget.id);
+        setRemoveTarget(null);
+      } catch (error) {
+        notifications.show({
+          title: t("common.error"),
+          message: error instanceof Error ? error.message : String(error),
+          color: "orange",
+        });
+      } finally {
+        setIsRemoving(false);
+      }
+    }, [removeTarget, isRemoving, deleteResource, t]);
+
     const showActions = readerEnabled || creatorEnabled;
-    const exerciseMenu = (row: Resource, openHints?: () => void) => showActions && /\.tex$/i.test(row.path) &&
-      <ExerciseMenu key={`${scope}:${row.id}:${row.path}`} title={row.title || row.path.split(/[/\\]/).pop() || row.id}
-        scope={scope} resource={row} resources={allLoadedResources} basket={basketItems} replaceBasket={replaceBasket}
-        tabIndex={viewMode === "table" && tabStopRowId !== row.id ? -1 : 0}
-        disabled={isAddingToDocument} add={item => addBasketItems([toBasketItem(item)])} openSolution={onOpenSolution} openHints={openHints}
-        openCreator={creatorEnabled && onOpenCreator ? () => onOpenCreator("workspace", [toBasketItem(row)]) : undefined}/>;
+    const exerciseMenu = (
+      row: Resource,
+      openHints?: () => void,
+      menuPosition: "bottom-start" | "bottom-end" = "bottom-start",
+    ) => {
+      const isTex = /\.tex$/i.test(row.path);
+      return (
+        <ExerciseMenu
+          key={`${scope}:${row.id}:${row.path}`}
+          title={row.title || row.path.split(/[/\\]/).pop() || row.id}
+          scope={scope}
+          resource={row}
+          resources={allLoadedResources}
+          basket={basketItems}
+          replaceBasket={replaceBasket}
+          tabIndex={viewMode === "table" && tabStopRowId !== row.id ? -1 : 0}
+          disabled={isAddingToDocument}
+          isExercise={showActions && isTex}
+          menuPosition={menuPosition}
+          fileActions={{
+            open: () => openRow(row),
+            reveal: () => {
+              void handleRevealInFileExplorer(row);
+            },
+            collections: collectionNames.filter((name) => name !== row.collection),
+            onMove: (collectionName) => {
+              void handleMoveToCollection(row, collectionName);
+            },
+            onRemove: () => setRemoveTarget(row),
+          }}
+          add={(item) => addBasketItems([toBasketItem(item)])}
+          openSolution={onOpenSolution}
+          openHints={openHints}
+          openCreator={
+            creatorEnabled && onOpenCreator
+              ? () => onOpenCreator("workspace", [toBasketItem(row)])
+              : undefined
+          }
+        />
+      );
+    };
     const runInsertion = async (action: () => Promise<BasketReport | void>) => {
       if (isAddingToDocument) return;
       setIsAddingToDocument(true);
@@ -662,17 +761,6 @@ export const DatabaseView = React.memo(
       setReport(undefined);
       setInsertError("");
     };
-
-    const openRow = useCallback(
-      (row: Resource) => {
-        const { path } = row;
-        markPerf("db:open-dispatch", { path });
-        const answer = solutionInfo(row).answer;
-        if (answer && onOpenSolution) onOpenSolution(answer.sourcePath, answer.id);
-        else onOpenFile?.(path);
-      },
-      [onOpenFile, onOpenSolution],
-    );
 
     // Roving tabindex: only one row is a tab stop. Arrow keys move between rows.
     const tabStopRowId =
@@ -745,66 +833,6 @@ export const DatabaseView = React.memo(
       },
       [selectResource, openRow, filteredData, lastClickedId],
     );
-
-    const activeResource = useMemo(
-      () => allLoadedResources.find((r) => r.id === activeResourceId),
-      [allLoadedResources, activeResourceId],
-    );
-
-    const handleRevealInFileExplorer = async () => {
-      if (activeResource?.path) {
-        // Reveal parent directory using system commands.
-        try {
-          // Remove filename to get parent directory
-          const parentDir = activeResource.path.replace(/[/\\][^/\\]*$/, "");
-
-          try {
-            await invoke("reveal_path_cmd", { path: parentDir });
-          } catch (e) {
-            console.error("Failed to open explorer", e);
-          }
-        } catch (e) {
-          console.error("Failed to calculate parent dir", e);
-        }
-      }
-    };
-
-    const handleDelete = useCallback(async () => {
-      if (activeResourceId) {
-        if (
-          confirm(t("database.table.removeConfirm"))
-        ) {
-          await deleteResource(activeResourceId);
-        }
-      }
-    }, [activeResourceId, deleteResource, t]);
-
-    const handleMoveToCollection = useCallback(
-      async (collectionName: string) => {
-        if (!activeResource) return;
-        try {
-          await moveResource(activeResource.id, collectionName);
-          notifications.show({
-            title: t("documentActions.moveSuccess"),
-            message: t("documentActions.moveSuccessMessage", {
-              collection: collectionName,
-            }),
-            color: "green",
-          });
-        } catch (error) {
-          notifications.show({
-            title: t("documentActions.moveFailed"),
-            message: error instanceof Error ? error.message : String(error),
-            color: "orange",
-          });
-        }
-      },
-      [activeResource, moveResource, t],
-    );
-
-    const handleOpenInEditor = useCallback(() => {
-      if (activeResource) openRow(activeResource);
-    }, [activeResource, openRow]);
 
     const createFileWithContent = async (content: string) => {
       const collection = loadedCollections[0];
@@ -1084,160 +1112,64 @@ export const DatabaseView = React.memo(
                   <FontAwesomeIcon icon={faProjectDiagram} />
                 </ActionIcon>
               </ActionIcon.Group>
-              {readerEnabled && viewMode !== "graph" && (
-                <Tooltip label={t("database.basket.quick")}>
-                  <ActionIcon
-                    variant="default"
-                    size="md"
-                    disabled={!tabStopRowId}
-                    aria-label={t("database.basket.quick")}
-                    onClick={() => tabStopRowId && quickPreview(
-                      filteredData.find(row => row.id === activeResourceId)?.id ?? tabStopRowId)}
-                  >
-                    <FontAwesomeIcon icon={faEye} style={{ width: 14 }} />
-                  </ActionIcon>
-                </Tooltip>
-              )}
-
-              {/* Action Toolbar - Only visible when a resource is selected */}
-              {(
-                <Group
-                  gap="2px"
-                  style={{
-                    padding: "4px 8px",
-                    borderRadius: "4px",
-                  }}
-                >
-                  <Menu shadow="sm" width={200}>
-                    <Tooltip label={t("common.create")}>
-                      <Menu.Target>
-                        <ActionIcon
-                          size={26}
-                          variant="default"
-                          aria-label={t("common.create")}
-                        >
-                          <FontAwesomeIcon
-                            icon={faPlus}
-                            style={{ height: 14 }}
-                          />
-                        </ActionIcon>
-                      </Menu.Target>
-                    </Tooltip>
-                    <Menu.Dropdown>
-                      <Menu.Label>{t("common.create")}</Menu.Label>
-                      <Menu.Item
-                        onClick={() => handleCreateFile("empty")}
-                        leftSection={
-                          <FontAwesomeIcon
-                            icon={faFile}
-                            style={{ height: 14 }}
-                          />
-                        }
-                      >
-                        {t("database.actions.emptyFile")}
-                      </Menu.Item>
-                      <Menu.Item
-                        onClick={() => handleCreateFile("template")}
-                        leftSection={
-                          <FontAwesomeIcon
-                            icon={faFileAlt}
-                            style={{ height: 14 }}
-                          />
-                        }
-                      >
-                        {t("database.actions.fromTemplate")}
-                      </Menu.Item>
-                    </Menu.Dropdown>
-                  </Menu>
-
-                  <Tooltip label={t("database.actions.addExistingFile")}>
-                    <ActionIcon
-                      size={26}
-                      variant="default"
-                      onClick={handleAddExistingFile}
-                      aria-label={t("database.actions.addExistingFile")}
-                    >
-                      <FontAwesomeIcon
-                        icon={faFileCirclePlus}
-                        style={{ height: 14 }}
-                      />
-                    </ActionIcon>
-                  </Tooltip>
-                  <Tooltip label={t("database.actions.openInEditor")}>
-                                          <ActionIcon
-                        variant="default"
+              {/* Collection-level file actions */}
+              <Group gap={4}>
+                <Menu shadow="sm" width={200}>
+                  <Tooltip label={t("common.create")}>
+                    <Menu.Target>
+                      <ActionIcon
                         size={26}
-                        onClick={handleOpenInEditor}
-                        color="var(--app-border-strong)"
-                        aria-label={t("database.actions.openInEditor")}
+                        variant="default"
+                        aria-label={t("common.create")}
                       >
                         <FontAwesomeIcon
-                          icon={faExternalLinkAlt}
+                          icon={faPlus}
                           style={{ height: 14 }}
                         />
                       </ActionIcon>
+                    </Menu.Target>
                   </Tooltip>
-                  <Tooltip label={t("database.actions.revealInExplorer")}>
-                    <ActionIcon
-                      variant="default"
-                      size={26}
-                      onClick={handleRevealInFileExplorer}
-                      color="var(--app-border-strong)"
-                      aria-label={t("database.actions.revealInExplorer")}
+                  <Menu.Dropdown>
+                    <Menu.Label>{t("common.create")}</Menu.Label>
+                    <Menu.Item
+                      onClick={() => handleCreateFile("empty")}
+                      leftSection={
+                        <FontAwesomeIcon
+                          icon={faFile}
+                          style={{ height: 14 }}
+                        />
+                      }
                     >
-                      <FontAwesomeIcon
-                        icon={faFolderOpen}
-                        style={{ height: 14 }}
-                      />
-                    </ActionIcon>
-                  </Tooltip>
+                      {t("database.actions.emptyFile")}
+                    </Menu.Item>
+                    <Menu.Item
+                      onClick={() => handleCreateFile("template")}
+                      leftSection={
+                        <FontAwesomeIcon
+                          icon={faFileAlt}
+                          style={{ height: 14 }}
+                        />
+                      }
+                    >
+                      {t("database.actions.fromTemplate")}
+                    </Menu.Item>
+                  </Menu.Dropdown>
+                </Menu>
 
-                  <Menu shadow="sm" width={200}>
-                    <Tooltip label={t("database.actions.moveToCollection")}>
-                      <Menu.Target>
-                        <ActionIcon
-                          variant="default"
-                          size={26}
-                          color="var(--app-border-strong)"
-                          aria-label={t("database.actions.moveToCollection")}
-                        >
-                          <FontAwesomeIcon
-                            icon={faExchangeAlt}
-                            style={{ height: 14 }}
-                          />
-                        </ActionIcon>
-                      </Menu.Target>
-                    </Tooltip>
-                    <Menu.Dropdown>
-                      <Menu.Label>{t("database.actions.moveTo")}</Menu.Label>
-                      {activeResource &&
-                        fullCollections
-                          .filter((c) => c.name !== activeResource.collection)
-                          .map((c) => (
-                            <Menu.Item
-                              key={c.name}
-                              onClick={() =>
-                                handleMoveToCollection(c.name)
-                              }
-                            >
-                              {c.name}
-                            </Menu.Item>
-                          ))}
-                    </Menu.Dropdown>
-                  </Menu>
-                </Group>
-              )}
-                  <Tooltip label={t("database.actions.removeFromDatabase")}>
-                                          <ActionIcon
-                        variant="subtle"
-                        size={26}
-                        onClick={handleDelete}
-                        color="var(--app-danger)"
-                        aria-label={t("database.actions.removeFromDatabase")}
-                      >
-                        <FontAwesomeIcon icon={faTrash} style={{ height: 14 }} />
-                      </ActionIcon>
-                  </Tooltip>
+                <Tooltip label={t("database.actions.addExistingFile")}>
+                  <ActionIcon
+                    size={26}
+                    variant="default"
+                    onClick={handleAddExistingFile}
+                    aria-label={t("database.actions.addExistingFile")}
+                  >
+                    <FontAwesomeIcon
+                      icon={faFileCirclePlus}
+                      style={{ height: 14 }}
+                    />
+                  </ActionIcon>
+                </Tooltip>
+              </Group>
 
             </Group>
           </Group>
@@ -1337,9 +1269,14 @@ export const DatabaseView = React.memo(
                     open={quickPreview} toggle={handleToggleBasketRow} select={selectResource} basketIds={basketIds}/>
                 </React.Suspense>
               ) : (
-              <ScrollArea style={{ flex: 1 }} viewportRef={scrollViewportRef}>
+              <ScrollArea
+                style={{ flex: 1 }}
+                viewportRef={scrollViewportRef}
+                classNames={{ viewport: styles.tableScrollViewport }}
+              >
                 <Table
                   className={styles.basketTable}
+                  data-has-preview={readerEnabled || undefined}
                   role="grid"
                   aria-rowcount={filteredData.length + 1}
                   stickyHeader
@@ -1349,7 +1286,7 @@ export const DatabaseView = React.memo(
                   <Table.Thead>
                     <Table.Tr>
                       <Table.Th
-                        style={{ width: 28, minWidth: 28, paddingInline: 2 }}
+                        style={{ width: 32, minWidth: 32, paddingInline: 2 }}
                         aria-label={t("database.favorites.column")}
                       >
                         <Tooltip label={t("database.favorites.column")} openDelay={250}>
@@ -1395,7 +1332,6 @@ export const DatabaseView = React.memo(
                           </Tooltip>
                         </div>
                       </Table.Th>
-                      {showActions && <Table.Th style={{ width: 34, paddingInline: 2 }} aria-label={t("exerciseMenu.actions")}/>}
                       {columns.map((col) => {
                         const isSorted = sort.column === col.key;
                         return (
@@ -1479,6 +1415,10 @@ export const DatabaseView = React.memo(
                           </Table.Th>
                         );
                       })}
+                      <Table.Th
+                        className={styles.rowActionsHeader}
+                        aria-label={t("database.table.rowActions")}
+                      />
                     </Table.Tr>
                   </Table.Thead>
                   <Table.Tbody>
@@ -1522,7 +1462,7 @@ export const DatabaseView = React.memo(
                             if (isLatexResource) preloadLocalMonaco();
                           }}
                           onClick={(e) => handleRowClick(row, e)}
-                          onContextMenu={isTexFile && showActions ? rowMenu : undefined}
+                          onContextMenu={rowMenu}
                           onKeyDown={(e) => {
                             if (e.target !== e.currentTarget || e.ctrlKey || e.metaKey || e.altKey) return;
                             rowMenu(e);
@@ -1549,21 +1489,11 @@ export const DatabaseView = React.memo(
                           }}
                           tabIndex={row.id === tabStopRowId ? 0 : -1}
                           aria-selected={isActive || isSelected}
-                          bg={
-                            isActive
-                              ? "var(--app-accent-color-dimmed)"
-                              : isSelected
-                                ? "var(--mantine-color-default-hover)"
-                                : undefined
-                          }
-                          style={{
-                            cursor: "pointer",
-                            boxShadow: isActive
-                              ? "inset 3px 0 0 var(--app-accent-color)"
-                              : undefined,
-                          }}
+                          data-active={isActive || undefined}
+                          data-selected={isSelected || undefined}
+                          style={{ cursor: "pointer" }}
                         >
-                          <Table.Td style={{ width: 28, minWidth: 28, paddingInline: 2 }}>
+                          <Table.Td style={{ width: 32, minWidth: 32, paddingInline: 2 }}>
                             <Tooltip label={favoriteLabel} openDelay={250} withinPortal>
                               <button
                                 type="button"
@@ -1656,7 +1586,6 @@ export const DatabaseView = React.memo(
                               </span>
                             )}
                           </Table.Td>
-                          {showActions && <Table.Td style={{ width: 34, paddingInline: 2 }}>{exerciseMenu(row)}</Table.Td>}
                           {columns.map((col) => {
                             // Get raw value
                             let rawVal: any;
@@ -1738,6 +1667,26 @@ export const DatabaseView = React.memo(
                               </Table.Td>
                             );
                           })}
+                          <Table.Td className={styles.rowActionsCell}>
+                            <div className={styles.rowActions}>
+                              {readerEnabled && isTexFile && (
+                                <button
+                                  type="button"
+                                  className={styles.rowActionBtn}
+                                  tabIndex={tabStopRowId !== row.id ? -1 : 0}
+                                  title={t("database.basket.quick")}
+                                  aria-label={`${t("database.basket.quick")} · ${row.title || filename}`}
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    quickPreview(row.id);
+                                  }}
+                                >
+                                  <IconEye size={16} stroke={1.7} aria-hidden />
+                                </button>
+                              )}
+                              {exerciseMenu(row, undefined, "bottom-end")}
+                            </div>
+                          </Table.Td>
                         </Table.Tr>
                       );
                     })}
@@ -1867,6 +1816,47 @@ export const DatabaseView = React.memo(
             if (onOpenFile) onOpenFile(path);
           }}
         />
+
+        <Modal
+          opened={!!removeTarget}
+          onClose={() => {
+            if (!isRemoving) setRemoveTarget(null);
+          }}
+          title={t("database.actions.removeFromDatabase")}
+          centered
+          size="sm"
+          withCloseButton={!isRemoving}
+        >
+          <Stack gap="sm">
+            {removeTarget && (
+              <Text size="sm" fw={600} style={{ overflowWrap: "anywhere" }}>
+                {removeTarget.path.split(/[/\\]/).pop() ||
+                  removeTarget.title ||
+                  removeTarget.id}
+              </Text>
+            )}
+            <Text size="sm" c="dimmed">
+              {t("database.table.removeConfirm")}
+            </Text>
+            <Group justify="flex-end" gap="xs">
+              <Button
+                variant="default"
+                data-autofocus
+                disabled={isRemoving}
+                onClick={() => setRemoveTarget(null)}
+              >
+                {t("common.cancel")}
+              </Button>
+              <Button
+                color="var(--app-danger)"
+                loading={isRemoving}
+                onClick={handleConfirmRemove}
+              >
+                {t("database.actions.removeFromDatabase")}
+              </Button>
+            </Group>
+          </Stack>
+        </Modal>
       </div>
     );
   },

@@ -128,6 +128,8 @@ export function useCompilation({
     : 0;
   const compilationBusyRef = useRef(false);
   const activeCompilationIdRef = useRef<string | null>(null);
+  const activeTabIdRef = useRef<string | undefined>(activeTab?.id);
+  activeTabIdRef.current = activeTab?.id;
   const [compiledSource, setCompiledSource] = useState<string | null>(null);
 
   // Settings > PDF Viewer > "Auto Refresh PDF" governs whether a finished
@@ -184,6 +186,7 @@ export function useCompilation({
 
       const filePath = activeTab.id;
       let outcome: CompileOutcome = { ok: false, filePath };
+      let compileFailure: string | null = null;
       const compilationId =
         globalThis.crypto?.randomUUID?.() ??
         `compile-${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -237,34 +240,46 @@ export function useCompilation({
         outcome = { ok: true, filePath };
       } catch (error: any) {
         const message = String(error);
+        compileFailure = message;
         setCompileError(message);
         outcome = { ok: false, filePath, error: message };
       } finally {
+        let parsedEntries: LogEntry[] = [];
         try {
           const { exists } = await import("@tauri-apps/plugin-fs");
           const logPath = filePath.replace(/\.tex$/i, ".log");
           const doesLogExist = await exists(logPath);
           if (doesLogExist) {
-            // Optimization: Pass path to Rust backend to avoid reading large logs in JS
-            const entries = await parseLatexLog(logPath);
-            const maxErrors =
-              useSettingsStore.getState().settings.compilation.maxErrors;
-            let shownErrors = 0;
-            const limitedEntries = entries.filter((entry: LogEntry) => {
-              if (entry.type !== "error") return true;
-              shownErrors += 1;
-              return shownErrors <= maxErrors;
-            });
-            setLogEntries(limitedEntries);
-            const hasErrors = limitedEntries.some(
-              (e: LogEntry) => e.type === "error",
-            );
-            const showLogOnError =
-              useSettingsStore.getState().settings.compilation.showLogOnError;
-            if (hasErrors && showLogOnError) setShowLogPanel(true);
+            parsedEntries = await parseLatexLog(logPath);
           }
-        } catch (e) {
-          // Failed to read/parse log file
+        } catch {
+          // Failed to read/parse log file; compileFailure fallback covers errors.
+        }
+        const compilationSettings = useSettingsStore.getState().settings.compilation;
+        const maxErrors = compilationSettings.maxErrors ?? 100;
+        const showLogOnError = compilationSettings.showLogOnError ?? true;
+        let shownErrors = 0;
+        const limitedEntries = parsedEntries.filter((entry: LogEntry) => {
+          if (entry.type !== "error") return true;
+          shownErrors += 1;
+          return shownErrors <= maxErrors;
+        });
+        const hasLogErrors = limitedEntries.some(
+          (e: LogEntry) => e.type === "error",
+        );
+        if (compileFailure && !hasLogErrors) {
+          limitedEntries.unshift({
+            type: "error",
+            message: compileFailure,
+            line: 0,
+          });
+        }
+        if (activeTabIdRef.current === filePath) {
+          setLogEntries(limitedEntries);
+          const hasErrors = limitedEntries.some(
+            (e: LogEntry) => e.type === "error",
+          );
+          if (hasErrors && showLogOnError) setShowLogPanel(true);
         }
         setIsCompiling(false);
         compilationBusyRef.current = false;

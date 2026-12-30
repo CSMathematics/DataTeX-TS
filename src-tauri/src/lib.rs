@@ -22,6 +22,7 @@ mod package_studio;
 mod pdf_renderer;
 pub mod perf_native;
 mod preambles;
+mod preferences;
 mod search;
 mod secrets;
 mod solution_preview;
@@ -1038,13 +1039,11 @@ async fn compile_resource_cmd(
 /// uses it to warn about missing packages before a compile.
 #[tauri::command]
 fn missing_latex_files_cmd(files: Vec<String>) -> Vec<String> {
-    let path = compiler::get_augmented_path();
     files
         .into_iter()
         .filter(|file| {
-            !std::process::Command::new("kpsewhich")
-                .arg(file)
-                .env("PATH", &path)
+            let (mut cmd, _) = compiler::command_with_latex_env("kpsewhich");
+            !cmd.arg(file)
                 .output()
                 .map(|output| output.status.success() && !output.stdout.is_empty())
                 .unwrap_or(false)
@@ -3031,8 +3030,8 @@ async fn lsp_hover(
 
 #[tauri::command]
 fn parse_log_cmd(file_path: String) -> Result<Vec<log_parser::LogEntry>, String> {
-    let content = std::fs::read_to_string(&file_path).map_err(|e| e.to_string())?;
-    Ok(log_parser::parse_log(&content))
+    let bytes = std::fs::read(&file_path).map_err(|e| e.to_string())?;
+    Ok(log_parser::parse_log(&String::from_utf8_lossy(&bytes)))
 }
 
 #[tauri::command]
@@ -8531,6 +8530,8 @@ pub fn run() {
             git_write_gitignore_cmd,
             open_project,
             get_db_path,
+            preferences::load_shared_preferences_cmd,
+            preferences::patch_shared_preferences_cmd,
             creator::save_draft_cmd,
             creator::list_drafts_cmd,
             creator::load_draft_cmd,

@@ -195,6 +195,88 @@ Choose **Practice worksheet**, **Lecture notes** or **Exam paper** when starting
 
 New files use the selected page settings. When inserting into an open document, the title, details, logo, student fields and instructions accompany the content. The destination keeps its page layout and fonts. Check that its preamble supports the characters you insert.
 
+### Assessment profiles
+
+Choose **Exam paper → Assessment profile** when creating a draft or in **Document → Document settings**. The nine starting points are short quiz, one-period test, review test, mock Panhellenic exam, university exam, diagnostic test, assignment, project and custom. They are editable examples. Check your institution's requirements before using them.
+
+The one-period test starts at 45 minutes and 20 points. The mock Panhellenic exam starts at 180 minutes and 100 points for four questions (4 × 25). Choosing another profile resets those targets. In **Document settings**, edit the topic, duration, question count and target points. Leave the duration blank for untimed work. Use a comma or a dot for decimals, for example `12,50`. The summary shows a possible equal split when exact. The question count and points are planning targets; the draft keeps its existing exercises and their individual scores.
+
+For **Assignment** and **Project**, enter a due date, deliverables and instructions. Use **Add criterion** to enter a name and a percentage for each weight, for example 40%, 25%, 20% and 15%. A warning lets you save unfinished totals and return to them later.
+
+The printed heading includes the topic and duration when supplied. Assignments and projects also print the due date, deliverables and instructions. Choose Greek or English for the labels. Write the content as plain text. Targets, criteria and percentages stay in the draft. General instructions on the **Student** tab print separately.
+
+Switching to a worksheet, notes or **No template** hides the assessment and preserves it in the draft. Choose **Exam paper** again to resume. **Save a personal template** on an exam copies its profile, including any assignment details and deadline. Check these fields before reusing a template.
+
+### Building an exam paper
+
+Select **Exam paper** in **Document settings** to show five tabs. They share the selected item in **Structure**. Use the left and right arrow keys on the tab bar, or **Home** and **End**, to switch views.
+
+- **Composition** shows the selected exercise, its LaTeX and the library.
+- **Grading** lists visible exercises. Select a row to inspect it, or click its score or **Set points** to edit the occurrence.
+- **Analysis** counts the included questions by type. A split exercise contributes each included subquestion. Use **Check composition** to find source and LaTeX issues.
+- **Versions** offers the student paper, output destinations and **History** for saved draft revisions.
+- **Preview** opens the document PDF controls. Check the order and labels before exporting.
+
+To share an introduction across questions, choose **Structure → Add item → Topic**. Enter the title and the shared LaTeX. With the topic selected, choose **Add basket to group** under **Properties**, or add an **Exercise** with **Position → Inside**. To regroup an existing exercise, use **Properties → Move to topic or shared prompt**. Choose **Top level** to move it back out. The introduction prints once, before the group's exercises.
+
+With Greek print labels, numbered topics follow **Α, Β, Γ, Δ** and their exercises follow **Α1, Α2, …**. English labels use the Latin alphabet. Hiding an item skips its whole branch. **Edit item → Printed label** overrides one position; clear it to restore automatic numbering. A manual label still takes a position. Turn off **Numbered** to skip the position entirely.
+
+Use **Question type** to choose extended response, short answer, true/false, multiple choice, matching or assignment. An exercise starts with the supported type from its loaded library profile, or extended response. A blank local exercise offers **Insert LaTeX example**. Changing the type leaves your text intact. Write choices or matching columns in the exercise body.
+
+Under **Properties → Subquestions**, split the text and optionally set each part's type. Enable **Label subquestions** to generate labels such as **α), β)** under **Α1**, or enter a custom label per part. For a LaTeX list, put `\begin{enumerate}` in the shared prompt, start each part with `\item` and place `\end{enumerate}` in the shared closing. Leave labels off for sources with their own printed labels.
+
+### Setting the grading scale and scores
+
+Open **Grading → Grading scale**. Choose **10**, **20** or **100**, or type a custom target. Enter a positive **Point increment**, for example `0,25`. Both fields accept a comma or a dot, up to two decimal places and a maximum of 10,000. The target must be an exact multiple of the increment. Greek menus display decimals with a comma.
+
+Changing the scale in **Document settings** keeps existing scores. Check the rows marked **Scores outside the increment** and edit those values. Switching assessment profiles keeps a compatible increment. If the new target requires a different increment, the profile uses `0.25`.
+
+1. Use **Topic target** to set an optional goal for a topic or subtopic. The row compares the current subtotal with this goal.
+2. Select **Set points** or the existing score for an individual exercise. For a split exercise, open **Subquestion points**, enter the values for the included parts and save them together. A blank is unassigned. Enter `0` for an explicitly ungraded question.
+3. Check **Remaining**, **Over target** and **Unscored**. For example, two parts worth `7,25` and `12,75` give `20 / 20` for a topic with a target of 20. The target adds no extra points.
+
+The total includes each visible final question once. A parent exercise keeps its earlier score inactive while it contains subquestions or nested exercises. Hiding a branch excludes its scores; showing it restores them. Answer spaces and other layout items leave the exercise score active.
+
+When you split a scored part again, the first piece keeps its points and the new pieces start blank. Merging adjacent parts combines their assigned points. Returning to **Single question** through the reset confirmation discards part scores and restores the original exercise score. Use **Undo** to recover the previous arrangement.
+
+### Distributing points and converting a scale
+
+Open **Grading → Distribute points**. Choose **Whole paper** or a visible topic with a target. If you have selected a topic with a target, the dialog starts there. Only the visible final questions in the chosen scope participate.
+
+1. Choose **Equal distribution**, **Proportional to time** or **Proportional to difficulty**. For the last two methods, each included subquestion uses the same weight as its source exercise. If a weight is missing, update the source profile and refresh the sources, lock an existing score, or choose another method.
+2. Select **Lock** to keep an existing score. You can also use **Lock these points** while editing a score. A blank score needs a value before you can lock it. Unlock a score to edit it again. Each locked score must fit the increment, and their sum must fit the target.
+3. Compare **Current**, **New** and **Change**. A dash in **Change** means that a value is missing. **Cancel** discards the preview. **Apply** saves all changes together, including locks. **Undo** reverses the entire operation.
+
+Each unlocked share rounds down to the selected increment. The remaining increments go to the largest fractional remainders, with ties settled in print order. For example, 20 points split equally among three questions in increments of `0.25` gives `6.75`, `6.75` and `6.50`.
+
+To rescale assigned scores, open **Grading → Convert scale → Whole paper**. Choose the new target and increment. The preview subtracts locked scores from the target and divides the balance in proportion to the current unlocked scores. For example, lock the first `6.75` above and convert to 100 in increments of `0.05`. The result is `6.75`, `47.50` and `45.75`. One **Undo** restores the previous scale, scores and locks.
+
+Review individual topic targets after changing the whole paper's scale. They stay at their original values. To fit one topic to its existing target, select it in **Allocation scope**. This keeps the paper's scale and all other scores unchanged.
+
+### Choice groups, bonus and deductions
+
+Set the exercise scores first. Open **Grading → Grading rules**. Each row represents one exercise, including its selected subquestions. Give each choice or bonus exercise a unique printed label.
+
+1. Select **Add choice group**. Assign the alternatives to that group and enter how many exercises students must answer. For example, assign five exercises worth 5 points each to Group 1 and enter `3`. With one required 5-point exercise, every selection is worth 20 points.
+2. Check the estimated minutes beside each required exercise and alternative. Source estimates are copied into the draft and can be edited. Enter any missing times. The range shown in **Grading** and **Analysis** excludes optional bonus work. If the longest selection exceeds the exam duration, revise the estimates, choices or duration.
+3. Assign **Bonus** to optional extra credit. The bonus stays separate from the base target. For a 20-point exam with 2.25 bonus points, a maximum of `21` lets students recover lost marks and earn up to one point above the target. Leave the maximum blank to allow the full 22.25.
+4. Enter positive deductions for wrong answers and help. For example, `0.25` for a wrong answer and `0.50` for help deduct a combined `0.75` if both apply. Each deduction applies once per required or selected exercise. Blank answers earn zero. Bonus exercises are exempt from deductions. Set **Minimum score** to `0` to prevent negative totals, enter a negative floor, or leave it blank for no lower limit.
+5. Check the base, bonus, final score range and time range. **Save** records the rules in one revision. **Remove rules** clears the policy and leaves the individual scores in place.
+
+Every alternative in a group must be worth the same number of points. Each exercise can have only one role. Automatic distribution and conversion keep the groups and bonus fixed and distribute the remaining points among required exercises. Adjust group scores manually if needed.
+
+After moving, hiding, replacing or deleting exercises, review **Grading rules**. Restore missing exercises or remove missing links and revise the group. Inconsistent rules block export. The printed instructions use current exercise labels and include the deductions, limits and bonus. Private hints stay out of exam papers.
+
+### Exam summary
+
+The summary stays above the work area on all five exam tabs. Select an indicator with the mouse or use Tab and Enter. Closing an editor returns you to the same selection. After a jump to another tab, use **Return to previous view** at the start of the summary.
+
+- **Points / target** opens the grading scale. **Remaining** or **Excess** shows the difference from the base target, excluding bonus. Select it to fill the first missing score or review the total in **Grading**.
+- **Time** compares the estimated minutes with the exam duration. For example, `28–40′ / 45′` means all permitted choices fit. `≥14′` means the known estimates already account for at least 14 minutes. A dash means there is no usable estimate. Each visible exercise contributes once, including its subquestions. Optional bonus work is excluded.
+- **Unknowns** counts missing scores and missing times. A score of zero is a value. Select the indicator to fill the first gap. **Analysis** shows the two counts separately and lets you edit individual times. Leave the minutes field blank to use the source estimate. For choice groups, edit the copied times in **Grading rules**.
+- **Pages** opens the PDF preview or the most recent PDF export. The count comes from the last successful PDF in this session. **Old PDF** means you should refresh the preview before relying on its page count. Opening the summary does not start a compilation.
+- **Findings** opens **Analysis** and runs the composition check if needed. A dash or `+ ?` means the check is pending. Select a score warning, topic target or exercise link to inspect the cause.
+
 ## Saving document drafts
 
 **Append basket** creates another independent occurrence of each item, even if it already appears in the draft.

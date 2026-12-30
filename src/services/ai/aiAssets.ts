@@ -11,8 +11,14 @@ export interface AiAssetFile {
   raw: string;
 }
 
+export interface AiAssetDuplicate {
+  path: string;
+  keptPath: string;
+}
+
 export interface AiAssetListing {
   files: AiAssetFile[];
+  duplicates?: AiAssetDuplicate[];
   globalRoot: string;
   projectRoots: string[];
 }
@@ -36,11 +42,12 @@ export interface PromptCommandDefinition {
   path: string;
 }
 
-export type AiAssetWarningReason = "empty" | "missing-name";
+export type AiAssetWarningReason = "empty" | "missing-name" | "duplicate";
 
 export interface AiAssetWarning {
   path: string;
   reason: AiAssetWarningReason;
+  duplicateOf?: string;
 }
 
 export interface AiAssetCatalog {
@@ -148,9 +155,12 @@ function fileNameWithoutExt(path: string): string {
 }
 
 export function buildAiAssetCatalog(
-  listing: Pick<AiAssetListing, "files">,
+  listing: Pick<AiAssetListing, "files" | "duplicates">,
 ): AiAssetCatalog {
   const skills = new Map<string, SkillDefinition>();
+  // A skill can be known by its frontmatter name and its folder name.
+  // If either alias is already taken, the skill is a duplicate and is skipped.
+  const skillAliases = new Map<string, string>();
   const commands = new Map<string, PromptCommandDefinition>();
   const warnings: AiAssetWarning[] = [];
 
@@ -168,7 +178,26 @@ export function buildAiAssetCatalog(
         warnings.push({ path: file.path, reason: "missing-name" });
         continue;
       }
-      if (skills.has(id)) continue;
+      const aliases = new Set<string>([id]);
+      const folderId = normalizeAssetId(folderName);
+      if (folderId) aliases.add(folderId);
+      let duplicateId: string | undefined;
+      for (const alias of aliases) {
+        const existingId = skillAliases.get(alias);
+        if (existingId) {
+          duplicateId = existingId;
+          break;
+        }
+      }
+      if (duplicateId) {
+        warnings.push({
+          path: file.path,
+          reason: "duplicate",
+          duplicateOf: skills.get(duplicateId)?.path,
+        });
+        continue;
+      }
+      for (const alias of aliases) skillAliases.set(alias, id);
       skills.set(id, {
         id,
         name: displayName || folderName,
@@ -200,6 +229,14 @@ export function buildAiAssetCatalog(
       template: body,
       source: file.scope,
       path: file.path,
+    });
+  }
+
+  for (const duplicate of listing.duplicates ?? []) {
+    warnings.push({
+      path: duplicate.path,
+      reason: "duplicate",
+      duplicateOf: duplicate.keptPath,
     });
   }
 
@@ -248,8 +285,11 @@ export async function loadAiAssetCatalog(): Promise<LoadedAiAssetCatalog> {
     projectRoots,
   });
   const files = Array.isArray(listing?.files) ? listing.files : [];
+  const duplicates = Array.isArray(listing?.duplicates)
+    ? listing.duplicates
+    : [];
   return {
-    catalog: buildAiAssetCatalog({ files }),
+    catalog: buildAiAssetCatalog({ files, duplicates }),
     globalRoot:
       typeof listing?.globalRoot === "string" ? listing.globalRoot : "",
     projectRoots: Array.isArray(listing?.projectRoots)

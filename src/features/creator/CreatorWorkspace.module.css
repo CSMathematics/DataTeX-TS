@@ -25,6 +25,74 @@
   flex-wrap: wrap;
 }
 .toolbar { padding-block: 10px; max-height: 34%; overflow: auto; }
+.examSummary {
+  display: flex;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+  background: var(--mantine-color-default);
+}
+.examSummary > div {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  flex: 1;
+  min-width: 0;
+}
+.examSummary button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 1px 8px;
+  min-height: 44px;
+  padding: 4px 8px;
+  font: inherit;
+  font-size: var(--mantine-font-size-xs);
+  color: inherit;
+  background: none;
+  border: none;
+  border-inline-end: 1px solid var(--mantine-color-default-border);
+  cursor: pointer;
+}
+.examSummary strong { font-size: var(--mantine-font-size-sm); font-variant-numeric: tabular-nums; }
+.examSummary button[data-warning="true"] strong { color: light-dark(var(--mantine-color-orange-9), var(--mantine-color-orange-3)); }
+.examSummary > button { width: 44px; color: var(--mantine-primary-color-light-color); }
+.examSummary button:hover { background: var(--mantine-color-default-hover); }
+.examSummary button:disabled { opacity: .7; cursor: default; }
+@media (max-width: 749px) {
+  .examSummary > div { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .examSummary > div button { flex-direction: column; padding: 2px; line-height: 1.25; }
+  .examSummary strong { font-size: var(--mantine-font-size-xs); }
+}
+.examTabs {
+  display: flex;
+  overflow-x: auto;
+  flex-shrink: 0;
+  padding-inline: 8px;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+.examTabs button, .examRow > button:first-child {
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  border: none;
+  text-align: start;
+  padding: 10px 12px;
+  font-size: var(--mantine-font-size-sm);
+}
+.examTabs button { white-space: nowrap; border-bottom: 2px solid transparent; }
+.examTabs button[aria-selected="true"] { border-color: var(--mantine-primary-color-filled); font-weight: 600; }
+.examTabs button:hover, .examRow:hover { background: var(--mantine-color-default-hover); }
+.examRow {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+  padding-inline-end: 8px;
+}
+.examRow > button:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.examRow > button + button { max-width: 46%; min-height: 36px; height: auto; padding: 6px 10px; }
+.examRow :global(.mantine-Button-label) { white-space: normal; overflow-wrap: anywhere; }
+.examRow[data-active="true"] { background: var(--mantine-primary-color-light); }
 .title { flex: 1 1 160px; min-width: 0; margin-inline: 8px; }
 .title > :last-child { color: light-dark(var(--mantine-color-gray-7), var(--mantine-color-dark-1)); }
 .alert { flex-shrink: 0; max-height: 28%; overflow: auto; }

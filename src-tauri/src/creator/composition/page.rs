@@ -1,10 +1,12 @@
-use super::{layout::plain_title, *};
+use super::{editions, layout::plain_title, *};
 use serde::Deserialize;
 use std::fmt::Write;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Settings {
+    #[serde(skip)]
+    profile: Option<assessment::Profile>,
     subject: String,
     grade: String,
     group: String,
@@ -55,12 +57,14 @@ fn template(draft: &Value) -> Result<&'static str, &'static str> {
 }
 
 pub(super) fn settings(draft: &Value) -> Result<Option<Settings>, &'static str> {
+    let profile = assessment::profile(draft)?;
     let Some(value) = draft.get("settings") else {
         return Ok(None);
     };
     template(draft)?;
     identifier(&draft["title"])?;
-    let s = Settings::deserialize(value).map_err(|_| INVALID)?;
+    let mut s = Settings::deserialize(value).map_err(|_| INVALID)?;
+    s.profile = profile;
     let m = &s.margins;
     if draft["type"] != draft["template"]
         || !matches!(s.paper.as_str(), "A4" | "A5" | "Letter")
@@ -84,9 +88,18 @@ impl Settings {
         !self.font.trim().is_empty()
     }
 
-    fn front(&self, draft: &Value) -> Result<String, &'static str> {
+    fn front(
+        &self,
+        draft: &Value,
+        rules: &str,
+        edition: Edition,
+    ) -> Result<String, &'static str> {
         let title = plain_title(identifier(&draft["title"])?);
         let mut details = String::new();
+        if draft["type"] == "exam" {
+            let audience = editions::audience_label(edition, Edition::greek(draft), &self.group);
+            let _ = writeln!(details, "\\smallskip\\noindent{{\\small {}}}\\par", plain_title(&audience));
+        }
         for line in [
             &[&self.subject, &self.grade, &self.group][..],
             &[&self.author, &self.date][..],
@@ -113,6 +126,9 @@ impl Settings {
             );
         }
         let mut instructions = String::new();
+        if let Some(profile) = &self.profile {
+            profile.front(&mut details, &mut instructions);
+        }
         for line in self.instructions.lines().filter(|s| !s.trim().is_empty()) {
             let _ = writeln!(
                 instructions,
@@ -120,6 +136,7 @@ impl Settings {
                 plain_title(line)
             );
         }
+        instructions.push_str(rules);
         // Fill trusted slots once. User strings cannot become template tokens.
         let mut out = String::from("\\par\n");
         for line in template(draft)?.lines() {
@@ -145,6 +162,8 @@ impl Settings {
         a: &mut Analyzer,
         library: &HashMap<String, Resource>,
         origin: &Origin,
+        rules: &str,
+        edition: Edition,
     ) -> Result<(), String> {
         let mut logo = None;
         if !self.logo_id.is_empty() {
@@ -168,7 +187,7 @@ impl Settings {
                 a.issue(origin, "logo", &self.logo_id);
             }
         }
-        let front = self.front(draft)?;
+        let front = self.front(draft, rules, edition)?;
         let m = &self.margins;
         let mut setup = format!(
             "\\geometry{{{}paper,includeheadfoot,headheight=18pt,top={}mm,bottom={}mm,left={}mm,right={}mm}}\n",

@@ -830,6 +830,7 @@
       "filterColumn": "フィルター: {{label}}",
       "noResults": "このフィルターに一致するファイルはありません。",
       "removeConfirm": "データベースから削除しますか？ディスク上のファイルは削除されません。",
+      "rowActions": "ファイル操作",
       "selectCollectionFirst": "先にデータベースを選択してください。",
       "loadingGraph": "グラフを読み込み中…",
       "kinds": {
@@ -1206,7 +1207,14 @@
     "agentPrefix": "エージェント:",
     "fetchModelsTooltip": "API から利用可能なモデルを取得",
     "fetch": "取得",
-    "model": "モデル"
+    "model": "モデル",
+    "typing": "アシスタントが考えています…",
+    "retrying": "リクエストを再試行中 ({{attempt}}/{{maxRetries}})…",
+    "continueRun": "続行",
+    "runFailed": "再試行の後、実行が停止しました。進捗は保存されています。",
+    "runInterrupted": "実行が中断されました。進捗は保存されています。",
+    "runInProgress": "実行中",
+    "stopRun": "停止"
   },
   "tags": {
     "filter": {

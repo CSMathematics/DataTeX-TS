@@ -2,8 +2,10 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::env;
+use std::ffi::{OsStr, OsString};
+use std::fs;
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
@@ -337,30 +339,222 @@ pub(crate) fn is_latex_engine(engine: &str) -> bool {
     )
 }
 
+fn collect_texlive_bin_dirs(roots: &[PathBuf]) -> Vec<PathBuf> {
+    let mut year_bins: Vec<(u32, PathBuf)> = Vec::new();
+    for root in roots {
+        let Ok(years) = fs::read_dir(root) else {
+            continue;
+        };
+        for year_entry in years.flatten() {
+            let Some(year) = year_entry
+                .file_name()
+                .to_str()
+                .and_then(|name| name.parse::<u32>().ok())
+            else {
+                continue;
+            };
+            let bin_root = year_entry.path().join("bin");
+            let Ok(arches) = fs::read_dir(&bin_root) else {
+                continue;
+            };
+            for arch_entry in arches.flatten() {
+                let candidate = arch_entry.path();
+                if candidate.is_dir() {
+                    year_bins.push((year, candidate));
+                }
+            }
+        }
+    }
+    year_bins.sort_by(|(year_a, path_a), (year_b, path_b)| {
+        year_b.cmp(year_a).then_with(|| path_a.cmp(path_b))
+    });
+    year_bins.into_iter().map(|(_, path)| path).collect()
+}
+
+fn discover_texlive_bin_dirs() -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    if cfg!(target_os = "macos") {
+        let texbin = PathBuf::from("/Library/TeX/texbin");
+        if texbin.is_dir() {
+            dirs.push(texbin);
+        }
+        dirs.extend(collect_texlive_bin_dirs(&[PathBuf::from(
+            "/usr/local/texlive",
+        )]));
+    } else if cfg!(target_os = "linux") {
+        let mut roots = vec![
+            PathBuf::from("/usr/local/texlive"),
+            PathBuf::from("/opt/texlive"),
+        ];
+        if let Some(home) = env::var_os("HOME").filter(|value| !value.is_empty()) {
+            roots.push(PathBuf::from(home).join("texlive"));
+        }
+        dirs.extend(collect_texlive_bin_dirs(&roots));
+    }
+    dirs
+}
+
+fn augment_path(
+    current_path: &OsStr,
+    texlive_dirs: &[PathBuf],
+    fallback_dirs: &[PathBuf],
+) -> OsString {
+    let mut paths: Vec<PathBuf> = env::split_paths(current_path)
+        .filter(|entry| !entry.as_os_str().is_empty())
+        .collect();
+
+    // GUI-launched builds (such as AppImages) often miss the interactive shell
+    // PATH and can otherwise fall back to a minimal /usr/bin TeX package even
+    // when a full TeX Live tree is installed. Keep the existing order if a TeX
+    // Live bin directory is already present, and keep user overrides before
+    // /usr/bin intact.
+    let has_texlive = paths.iter().any(|existing| texlive_dirs.contains(existing));
+    if !has_texlive && !texlive_dirs.is_empty() {
+        let mut unique_texlive = Vec::new();
+        for dir in texlive_dirs {
+            if !paths.contains(dir) && !unique_texlive.contains(dir) {
+                unique_texlive.push(dir.clone());
+            }
+        }
+        if let Some(usr_bin_index) = paths.iter().position(|entry| entry == Path::new("/usr/bin")) {
+            paths.splice(usr_bin_index..usr_bin_index, unique_texlive);
+        } else {
+            paths.extend(unique_texlive);
+        }
+    }
+
+    for dir in fallback_dirs {
+        if !paths.contains(dir) {
+            paths.push(dir.clone());
+        }
+    }
+
+    env::join_paths(paths).unwrap_or_else(|_| current_path.to_os_string())
+}
+
 // Helper to add common LaTeX paths.
 pub(crate) fn get_augmented_path() -> String {
-    let current_path = env::var("PATH").unwrap_or_default();
-    let delimiter = if cfg!(windows) { ";" } else { ":" };
-
-    // List of potential LaTeX bin paths.
-    let common_paths = if cfg!(target_os = "macos") {
-        vec!["/Library/TeX/texbin", "/usr/local/bin", "/opt/homebrew/bin"]
+    let current_path = env::var_os("PATH").unwrap_or_default();
+    let texlive_dirs = discover_texlive_bin_dirs();
+    let fallback_dirs: Vec<PathBuf> = if cfg!(target_os = "macos") {
+        ["/Library/TeX/texbin", "/usr/local/bin", "/opt/homebrew/bin"]
+            .into_iter()
+            .map(PathBuf::from)
+            .collect()
     } else if cfg!(target_os = "linux") {
-        vec!["/usr/bin", "/usr/local/bin", "/usr/texbin"]
+        ["/usr/bin", "/usr/local/bin", "/usr/texbin"]
+            .into_iter()
+            .map(PathBuf::from)
+            .collect()
     } else {
         vec![]
     };
 
-    // Construct new PATH.
-    let mut new_path = current_path;
-    for p in common_paths {
-        if !new_path.contains(p) {
-            // Simple validation.
-            new_path.push_str(delimiter);
-            new_path.push_str(p);
+    augment_path(&current_path, &texlive_dirs, &fallback_dirs)
+        .to_string_lossy()
+        .into_owned()
+}
+
+fn is_executable_file(path: &Path) -> bool {
+    let Ok(metadata) = fs::metadata(path) else {
+        return false;
+    };
+    if !metadata.is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        metadata.permissions().mode() & 0o111 != 0
+    }
+    #[cfg(not(unix))]
+    {
+        true
+    }
+}
+
+#[cfg(windows)]
+fn executable_candidates(path: PathBuf) -> Vec<PathBuf> {
+    if path.extension().is_some() {
+        return vec![path];
+    }
+    let extensions = env::var_os("PATHEXT")
+        .map(|value| {
+            value
+                .to_string_lossy()
+                .split(';')
+                .filter_map(|extension| {
+                    let extension = extension.trim().trim_start_matches('.');
+                    (!extension.is_empty()).then(|| extension.to_string())
+                })
+                .collect::<Vec<_>>()
+        })
+        .filter(|extensions| !extensions.is_empty())
+        .unwrap_or_else(|| vec!["COM".into(), "EXE".into(), "BAT".into(), "CMD".into()]);
+
+    std::iter::once(path.clone())
+        .chain(
+            extensions
+                .into_iter()
+                .map(|extension| path.with_extension(extension)),
+        )
+        .collect()
+}
+
+#[cfg(not(windows))]
+fn executable_candidates(path: PathBuf) -> Vec<PathBuf> {
+    vec![path]
+}
+
+fn resolve_executable(command: &str, path_env: &OsStr) -> PathBuf {
+    let requested = PathBuf::from(command);
+    let has_location = requested.is_absolute()
+        || requested
+            .parent()
+            .is_some_and(|parent| !parent.as_os_str().is_empty());
+    if has_location {
+        // Keep the requested path as-is: TeX engines select their format from argv[0].
+        return requested;
+    }
+
+    for dir in env::split_paths(path_env) {
+        for candidate in executable_candidates(dir.join(command)) {
+            if is_executable_file(&candidate) {
+                return candidate;
+            }
         }
     }
-    new_path
+    requested
+}
+
+fn appimage_runtime_detected() -> bool {
+    env::var_os("APPIMAGE").is_some() || env::var_os("APPDIR").is_some()
+}
+
+fn sanitize_external_process_env(command: &mut Command) {
+    if !appimage_runtime_detected() {
+        return;
+    }
+
+    match env::var_os("APPIMAGE_ORIGINAL_LD_LIBRARY_PATH") {
+        Some(path) if !path.is_empty() => {
+            command.env("LD_LIBRARY_PATH", path);
+        }
+        _ => {
+            command.env_remove("LD_LIBRARY_PATH");
+        }
+    }
+
+    command.env_remove("LD_PRELOAD");
+}
+
+pub(crate) fn command_with_latex_env(command: &str) -> (Command, String) {
+    let new_path_env = get_augmented_path();
+    let executable = resolve_executable(command, OsStr::new(&new_path_env));
+    let mut cmd = Command::new(executable);
+    cmd.env("PATH", &new_path_env);
+    sanitize_external_process_env(&mut cmd);
+    (cmd, new_path_env)
 }
 
 fn run_command_generic(
@@ -372,14 +566,11 @@ fn run_command_generic(
         return Err(format!("Command not allowed: {}", command));
     }
 
-    let mut cmd = Command::new(command);
+    let (mut cmd, _) = command_with_latex_env(command);
 
     if let Some(dir) = cwd {
         cmd.current_dir(dir);
     }
-
-    let new_path_env = get_augmented_path();
-    cmd.env("PATH", &new_path_env);
 
     for arg in args {
         cmd.arg(arg);
@@ -513,13 +704,9 @@ pub(crate) fn run_compilation_process<'a>(
     permit.ensure_not_cancelled()?;
 
     // 3. Setup Command
-    let mut cmd = Command::new(command);
+    let (mut cmd, new_path_env) = command_with_latex_env(command);
     cmd.current_dir(cwd);
     configure_process_group(&mut cmd);
-
-    // Inject augmented PATH.
-    let new_path_env = get_augmented_path();
-    cmd.env("PATH", &new_path_env);
     let mut dirs = input_dirs.into_iter().peekable();
     if dirs.peek().is_some() {
         // Read relative includes from the exercise while keeping all ordinary
@@ -916,5 +1103,111 @@ mod tests {
         );
 
         fs::remove_dir_all(&test_dir).expect("remove test directory");
+    }
+
+    #[test]
+    fn augment_path_inserts_texlive_before_usr_bin_when_missing() {
+        let current = env::join_paths([
+            PathBuf::from("/custom/bin"),
+            PathBuf::from("/usr/local/bin"),
+            PathBuf::from("/usr/bin"),
+        ])
+        .expect("join current PATH");
+        let texlive = vec![PathBuf::from("/usr/local/texlive/2024/bin/x86_64-linux")];
+        let fallback = vec![
+            PathBuf::from("/usr/bin"),
+            PathBuf::from("/usr/local/bin"),
+            PathBuf::from("/usr/texbin"),
+        ];
+
+        let result: Vec<PathBuf> =
+            env::split_paths(&augment_path(&current, &texlive, &fallback)).collect();
+        assert_eq!(
+            result,
+            vec![
+                PathBuf::from("/custom/bin"),
+                PathBuf::from("/usr/local/bin"),
+                PathBuf::from("/usr/local/texlive/2024/bin/x86_64-linux"),
+                PathBuf::from("/usr/bin"),
+                PathBuf::from("/usr/texbin"),
+            ]
+        );
+    }
+
+    #[test]
+    fn augment_path_preserves_order_when_texlive_already_present() {
+        let current = env::join_paths([
+            PathBuf::from("/usr/bin"),
+            PathBuf::from("/usr/local/texlive/2024/bin/x86_64-linux"),
+        ])
+        .expect("join current PATH");
+        let texlive = vec![
+            PathBuf::from("/usr/local/texlive/2025/bin/x86_64-linux"),
+            PathBuf::from("/usr/local/texlive/2024/bin/x86_64-linux"),
+        ];
+
+        let result: Vec<PathBuf> =
+            env::split_paths(&augment_path(&current, &texlive, &[])).collect();
+        assert_eq!(
+            result,
+            vec![
+                PathBuf::from("/usr/bin"),
+                PathBuf::from("/usr/local/texlive/2024/bin/x86_64-linux"),
+            ]
+        );
+    }
+
+    #[test]
+    fn augment_path_appends_texlive_when_usr_bin_absent() {
+        let current = env::join_paths([PathBuf::from("/tmp/fake-bin")]).expect("join PATH");
+        let texlive = vec![PathBuf::from("/usr/local/texlive/2024/bin/x86_64-linux")];
+
+        let result: Vec<PathBuf> =
+            env::split_paths(&augment_path(&current, &texlive, &[])).collect();
+        assert_eq!(
+            result,
+            vec![
+                PathBuf::from("/tmp/fake-bin"),
+                PathBuf::from("/usr/local/texlive/2024/bin/x86_64-linux"),
+            ]
+        );
+    }
+
+    #[test]
+    fn collect_texlive_bin_dirs_orders_newest_year_first() {
+        let root = env::temp_dir().join(format!(
+            "datatex-texlive-discovery-{}",
+            uuid::Uuid::new_v4()
+        ));
+        let bin_2023 = root.join("2023/bin/x86_64-linux");
+        let bin_2025 = root.join("2025/bin/aarch64-linux");
+        let ignored = root.join("texmf-local/bin/x86_64-linux");
+        fs::create_dir_all(&bin_2023).expect("create 2023 bin");
+        fs::create_dir_all(&bin_2025).expect("create 2025 bin");
+        fs::create_dir_all(&ignored).expect("create texmf-local bin");
+
+        let found = collect_texlive_bin_dirs(&[root.clone()]);
+        assert_eq!(found, vec![bin_2025, bin_2023]);
+        fs::remove_dir_all(&root).ok();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn resolve_executable_finds_symlink_without_canonicalizing() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+
+        let dir = env::temp_dir().join(format!("datatex-resolve-exe-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).expect("create test dir");
+        let target = dir.join("pdftex");
+        fs::write(&target, "#!/bin/sh\nexit 0\n").expect("write target");
+        let mut perms = fs::metadata(&target).expect("metadata").permissions();
+        perms.set_mode(0o755);
+        fs::set_permissions(&target, perms).expect("chmod target");
+        let link = dir.join("pdflatex");
+        symlink(&target, &link).expect("create symlink");
+
+        let path_env = env::join_paths([&dir]).expect("join PATH");
+        assert_eq!(resolve_executable("pdflatex", &path_env), link);
+        fs::remove_dir_all(&dir).ok();
     }
 }

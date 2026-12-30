@@ -140,6 +140,13 @@ function buildIconTokens(appearance: ThemeAppearance): Record<string, string> {
       "--app-icon-data": "#6741d9",
       "--app-icon-default": "#495057",
       "--app-icon-muted": "#868e96",
+      // Document outline accents (tuned for >= 4.5:1 AA contrast across light sidebars)
+      "--app-outline-part": "#5436b0",
+      "--app-outline-chapter": "#185a9a",
+      "--app-outline-section": "#085f6e",
+      "--app-outline-subsection": "#505861",
+      "--app-outline-subsubsection": "#505861",
+      "--app-outline-label": "#505861",
     };
   }
   return {
@@ -152,6 +159,13 @@ function buildIconTokens(appearance: ThemeAppearance): Record<string, string> {
     "--app-icon-data": "#9775fa",
     "--app-icon-default": "#adb5bd",
     "--app-icon-muted": "#868e96",
+    // Document outline accents (tuned for >= 4.5:1 AA contrast across dark sidebars)
+    "--app-outline-part": "#b197fc",
+    "--app-outline-chapter": "#74c0fc",
+    "--app-outline-section": "#66d9e8",
+    "--app-outline-subsection": "#ced4da",
+    "--app-outline-subsubsection": "#adb5bd",
+    "--app-outline-label": "#adb5bd",
   };
 }
 

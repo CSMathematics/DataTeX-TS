@@ -48,6 +48,7 @@ pub(crate) enum Outcome {
     },
     Pdf {
         path: Option<PathBuf>,
+        pages: Option<usize>,
         error: Option<String>,
         log: String,
     },
@@ -72,6 +73,8 @@ struct CheckedDraft {
     default_engine: String,
     default_preamble: String,
     fingerprint: String,
+    #[serde(default)]
+    edition: Edition,
 }
 
 impl CheckedDraft {
@@ -83,6 +86,7 @@ impl CheckedDraft {
             self.revision,
             &self.default_engine,
             &self.default_preamble,
+            self.edition,
         )
         .await?;
         if plan.fingerprint != self.fingerprint {

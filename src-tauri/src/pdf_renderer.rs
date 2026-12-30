@@ -1270,7 +1270,7 @@ fn read_pdf_snapshot_once(path: &str) -> Result<StablePdfSnapshot, String> {
 
 /// Validate exactly the bytes to be published, without adding a temporary
 /// document to the viewer cache.
-pub(crate) fn checked_export_pdf(path: &str) -> Result<Vec<u8>, String> {
+pub(crate) fn checked_export_pdf(path: &str) -> Result<(Vec<u8>, usize), String> {
     let bytes = read_stable_pdf_snapshot(path)?.bytes;
     let document = pdfium_instance()?
         .load_pdf_from_byte_slice(&bytes, None)
@@ -1287,7 +1287,7 @@ pub(crate) fn checked_export_pdf(path: &str) -> Result<Vec<u8>, String> {
         return Err("draft_incomplete".into());
     }
     drop(document);
-    Ok(bytes)
+    Ok((bytes, sizes.len()))
 }
 
 fn validate_pdf_bytes(bytes: &[u8]) -> Result<(), String> {

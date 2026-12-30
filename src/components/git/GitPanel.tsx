@@ -44,6 +44,7 @@ import {
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useDebouncedCallback } from "use-debounce";
+import { useTranslation } from "react-i18next";
 
 import {
   GitGraphView,
@@ -219,20 +220,44 @@ const GitCommitComposer = React.memo<{
   );
 });
 
+function dirFromPath(path: string): string {
+  const lastSlash = path.lastIndexOf("/");
+  return lastSlash === -1 ? "" : path.slice(0, lastSlash);
+}
+
+function getStatusLabelKey(status: string): string {
+  switch (status) {
+    case "modified":
+      return "git.diff.status.modified";
+    case "new":
+      return "git.diff.status.added";
+    case "untracked":
+      return "git.diff.status.untracked";
+    case "deleted":
+      return "git.diff.status.deleted";
+    case "renamed":
+      return "git.diff.status.renamed";
+    default:
+      return "git.diff.status.changed";
+  }
+}
+
 const GitFileRow = React.memo<{
   file: GitFileStatus;
   variant: "staged" | "unstaged";
   selected: boolean;
+  isActiveDiff: boolean;
   onToggleSelect: (path: string) => void;
   onOpenFile?: (path: string) => void;
   onBlame: (path: string) => void;
-  onViewDiff?: (file: GitFileStatus) => void;
+  onViewDiff: (file: GitFileStatus) => void;
   onPrimaryAction: (file: GitFileStatus) => void;
   onDiscard?: (file: GitFileStatus) => void;
 }>(({
   file,
   variant,
   selected,
+  isActiveDiff,
   onToggleSelect,
   onOpenFile,
   onBlame,
@@ -240,90 +265,185 @@ const GitFileRow = React.memo<{
   onPrimaryAction,
   onDiscard,
 }) => {
+  const { t } = useTranslation();
   const fileName = fileNameFromPath(file.path);
+  const dirPath = dirFromPath(file.path);
+  const statusLabel = t(getStatusLabelKey(file.status), {
+    defaultValue: file.status,
+  });
+  const viewDiffLabel = t("git.diff.actions.viewDiff", {
+    name: fileName,
+    defaultValue: `View diff for ${fileName}`,
+  });
+  const blameLabel = t("git.diff.actions.blame", {
+    name: fileName,
+    defaultValue: `View blame for ${fileName}`,
+  });
+  const primaryLabel =
+    variant === "staged"
+      ? t("git.diff.actions.unstage", {
+          name: fileName,
+          defaultValue: `Unstage ${fileName}`,
+        })
+      : t("git.diff.actions.stage", {
+          name: fileName,
+          defaultValue: `Stage ${fileName}`,
+        });
+  const discardLabel = t("git.diff.actions.discard", {
+    name: fileName,
+    defaultValue: `Discard changes in ${fileName}`,
+  });
+
   return (
-    <Paper
-      p={4}
-      withBorder
-      style={{
-        contentVisibility: "auto",
-        containIntrinsicSize: "auto 32px",
-      }}
+    <Box
+      className="git-file-row"
+      data-active={isActiveDiff ? "true" : undefined}
     >
-      <Group justify="space-between" wrap="nowrap">
-        <Group gap="xs" wrap="nowrap" style={{ overflow: "hidden" }}>
+      <Group justify="space-between" wrap="nowrap" gap={4}>
+        <Group gap={6} wrap="nowrap" style={{ overflow: "hidden", flex: 1, minWidth: 0 }}>
           <Checkbox
             size="xs"
             checked={selected}
+            aria-label={t("git.diff.actions.select", {
+              name: fileName,
+              defaultValue: `Select ${fileName}`,
+            })}
             onChange={() => onToggleSelect(file.path)}
           />
-          <Badge
-            size="xs"
-            color={getStatusColor(file.status)}
-            variant="light"
-            style={{ minWidth: 22 }}
-          >
-            {getStatusIcon(file.status)}
-          </Badge>
-          {getFileIcon(fileName, "file")}
-          <Text
-            size="xs"
-            style={{
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-              cursor: onOpenFile ? "pointer" : undefined,
-            }}
-            onClick={onOpenFile ? () => onOpenFile(file.path) : undefined}
-          >
-            {fileName}
-          </Text>
-        </Group>
-        <Group gap={2}>
-          <Tooltip label="Blame">
-            <ActionIcon
+          <Tooltip label={statusLabel} openDelay={300}>
+            <Badge
               size="xs"
-              variant="subtle"
-              color={variant === "unstaged" ? "gray" : undefined}
-              onClick={() => onBlame(file.path)}
+              color={getStatusColor(file.status)}
+              variant="light"
+              style={{ minWidth: 20, flexShrink: 0 }}
+              aria-label={statusLabel}
             >
-              <FontAwesomeIcon
-                icon={faHistory}
-                size={variant === "unstaged" ? "xs" : undefined}
-              />
-            </ActionIcon>
+              {getStatusIcon(file.status)}
+            </Badge>
           </Tooltip>
-          {variant === "unstaged" && onViewDiff && (
-            <Tooltip label="View diff">
-              <ActionIcon
-                size="xs"
-                variant="subtle"
-                color="var(--app-text-muted)"
-                onClick={() => onViewDiff(file)}
+          {onOpenFile ? (
+            <Tooltip
+              label={t("git.diff.actions.openFile", {
+                path: file.path,
+                defaultValue: `Open ${file.path}`,
+              })}
+              openDelay={350}
+            >
+              <button
+                type="button"
+                className="git-file-row__name"
+                onClick={() => onOpenFile(file.path)}
               >
-                <FontAwesomeIcon icon={faEye} size="xs" />
-              </ActionIcon>
+                <Box style={{ flexShrink: 0, display: "flex" }} aria-hidden="true">
+                  {getFileIcon(fileName, "file")}
+                </Box>
+                <Text
+                  size="xs"
+                  fw={isActiveDiff ? 600 : 500}
+                  truncate
+                  style={{ flex: "0 1 auto", maxWidth: "100%", minWidth: 40 }}
+                >
+                  {fileName}
+                </Text>
+                {dirPath ? (
+                  <Text
+                    size="xs"
+                    c="var(--app-text-muted)"
+                    truncate
+                    style={{ flex: "1 1 0", minWidth: 0 }}
+                  >
+                    {dirPath}
+                  </Text>
+                ) : null}
+              </button>
+            </Tooltip>
+          ) : (
+            <Tooltip label={file.path} openDelay={350}>
+              <Group gap={6} wrap="nowrap" style={{ overflow: "hidden", minWidth: 0, flex: 1 }}>
+                <Box style={{ flexShrink: 0, display: "flex" }} aria-hidden="true">
+                  {getFileIcon(fileName, "file")}
+                </Box>
+                <Text
+                  size="xs"
+                  fw={isActiveDiff ? 600 : 500}
+                  truncate
+                  style={{ flex: "0 1 auto", maxWidth: "100%", minWidth: 40 }}
+                >
+                  {fileName}
+                </Text>
+                {dirPath ? (
+                  <Text
+                    size="xs"
+                    c="var(--app-text-muted)"
+                    truncate
+                    style={{ flex: "1 1 0", minWidth: 0 }}
+                  >
+                    {dirPath}
+                  </Text>
+                ) : null}
+              </Group>
             </Tooltip>
           )}
-          <Tooltip label={variant === "staged" ? "Unstage" : "Stage"}>
+        </Group>
+        <Group gap={2} wrap="nowrap" style={{ flexShrink: 0 }}>
+          <Tooltip label={t("git.diff.viewDiff", { defaultValue: "View diff" })}>
             <ActionIcon
-              size="xs"
+              size="sm"
+              miw={24}
+              mih={24}
+              variant={isActiveDiff ? "light" : "subtle"}
+              color={isActiveDiff ? "var(--app-accent-color)" : "var(--app-text-muted)"}
+              aria-label={viewDiffLabel}
+              aria-pressed={isActiveDiff}
+              onClick={() => onViewDiff(file)}
+            >
+              <FontAwesomeIcon icon={faEye} size="xs" />
+            </ActionIcon>
+          </Tooltip>
+          <Tooltip label={t("git.diff.blame", { defaultValue: "Blame" })}>
+            <ActionIcon
+              size="sm"
+              miw={24}
+              mih={24}
               variant="subtle"
-              color={variant === "unstaged" ? "green" : undefined}
+              color="var(--app-text-muted)"
+              aria-label={blameLabel}
+              onClick={() => onBlame(file.path)}
+            >
+              <FontAwesomeIcon icon={faHistory} size="xs" />
+            </ActionIcon>
+          </Tooltip>
+          <Tooltip
+            label={
+              variant === "staged"
+                ? t("git.diff.unstage", { defaultValue: "Unstage" })
+                : t("git.diff.stage", { defaultValue: "Stage" })
+            }
+          >
+            <ActionIcon
+              size="sm"
+              miw={24}
+              mih={24}
+              variant="subtle"
+              color={variant === "unstaged" ? "var(--app-success)" : "var(--app-text-muted)"}
+              aria-label={primaryLabel}
               onClick={() => onPrimaryAction(file)}
             >
               <FontAwesomeIcon
                 icon={variant === "staged" ? faMinus : faPlus}
-                size={variant === "unstaged" ? "xs" : undefined}
+                size="xs"
               />
             </ActionIcon>
           </Tooltip>
           {variant === "unstaged" && onDiscard && (
-            <Tooltip label="Discard">
+            <Tooltip label={t("git.diff.discard", { defaultValue: "Discard" })}>
               <ActionIcon
-                size="xs"
+                size="sm"
+                miw={24}
+                mih={24}
                 variant="subtle"
                 color="var(--app-danger)"
+                aria-label={discardLabel}
                 onClick={() => onDiscard(file)}
               >
                 <FontAwesomeIcon icon={faUndo} size="xs" />
@@ -332,7 +452,7 @@ const GitFileRow = React.memo<{
           )}
         </Group>
       </Group>
-    </Paper>
+    </Box>
   );
 });
 
@@ -458,6 +578,7 @@ export const GitPanel: React.FC<GitPanelProps> = React.memo(({
 
   // Tabs store
   const openTab = useTabsStore((state) => state.openTab);
+  const activeTabId = useTabsStore((state) => state.activeTabId);
 
   const checkConflicts = useCallback(async (path: string) => {
     try {
@@ -1611,8 +1732,11 @@ export const GitPanel: React.FC<GitPanelProps> = React.memo(({
                     file={file}
                     variant="staged"
                     selected={selectedStaged.has(file.path)}
+                    isActiveDiff={activeTabId === `git-diff-${file.path}`}
                     onToggleSelect={toggleStagedSelection}
+                    onOpenFile={handleOpenRepoFile}
                     onBlame={handleBlame}
+                    onViewDiff={handleViewDiff}
                     onPrimaryAction={handleUnstageFile}
                   />
                 ))}
@@ -1685,6 +1809,7 @@ export const GitPanel: React.FC<GitPanelProps> = React.memo(({
                     file={file}
                     variant="unstaged"
                     selected={selectedUnstaged.has(file.path)}
+                    isActiveDiff={activeTabId === `git-diff-${file.path}`}
                     onToggleSelect={toggleUnstagedSelection}
                     onOpenFile={handleOpenRepoFile}
                     onBlame={handleBlame}

@@ -84,7 +84,7 @@ fn files(plan: &Composition, destination: Destination) -> Files {
     files
 }
 
-fn configured(layout: &str) -> Value {
+pub(super) fn configured(layout: &str) -> Value {
     json!({
         "revision":1, "engine":"auto", "preamble":"auto", "type":layout, "template":layout,
         "title":"Α & Β_1", "settings":{
@@ -96,6 +96,148 @@ fn configured(layout: &str) -> Value {
         },
         "root":[{"nodeId":"a","kind":"latex","visible":true,"latex":"Only selected body"}]
     })
+}
+
+pub(super) fn choice_exam() -> Value {
+    let mut draft = configured("exam");
+    draft["assessment"] = json!({"totalPoints":20,"step":0.25,"profile":{
+        "kind":"hourly","language":"el","topic":"T07","minutes":45,"questionCount":6
+    }});
+    draft["gradingRules"] = json!({
+        "groups":[{"take":3, "ids":["a","b","c","d","e"]}], "bonus":["extra"],
+        "minutes":{"required":10,"a":12,"b":4,"c":8,"d":6,"e":10},
+        "wrong":25,"help":50,"floor":0,"cap":2100
+    });
+    draft["root"] = Value::Array(
+        ["required", "a", "b", "c", "d", "e", "extra"]
+            .iter()
+            .map(|id| {
+                json!({
+                    "nodeId":id, "kind":"exercise","visible":true,"numbered":true,"children":[],
+                    "latex":"Solve.", "pointHundredths":if *id=="extra" {225} else {500}
+                })
+            })
+            .collect(),
+    );
+    draft["root"][0]["pointsLocked"] = json!(true);
+    draft["root"][1]["hints"] = json!({"fingerprint":hash_content("Solve."),
+        "groups":[{"origin":"manual","levels":["PRIVATE"]}]});
+    draft
+}
+
+#[test]
+fn t07_choices_rechecked_at_composition_even_after_structure_or_scale_changes() {
+    let draft = choice_exam();
+    let compose = |d: &Value| analyze(d, &HashMap::new(), "xelatex", "builtin:article").unwrap();
+    let plan = compose(&draft);
+    assert!(!plan.blocked);
+    let front = &plan.page.unwrap().front;
+    for text in [
+        "Απάντησε σε 3 από 5: Β, Γ, Δ, Ε, Ζ",
+        "Βασική βαθμολογία: 20",
+        "bonus: Η (+2,25)",
+        "αφαίρεση 0,25",
+        "αφαίρεση 0,5",
+        "βαθμός: 0",
+        "με bonus: 21",
+    ] {
+        assert!(front.contains(text), "{front}");
+    }
+    for (path, value, reason) in [
+        ("/root/2/pointHundredths", json!(525), "unequal"),
+        ("/root/1/visible", json!(false), "stale"),
+        ("/root/1/numbered", json!(false), "labels"),
+        ("/root/1/examLabel", json!("Γ"), "labels"),
+        ("/root/6/pointHundredths", json!(0), "bonus"),
+        ("/gradingRules/help", json!(20), "scores"),
+        ("/gradingRules/cap", json!(2250), "cap"),
+        ("/gradingRules/minutes", json!({}), "time"),
+        ("/assessment/profile/minutes", json!(39), "duration"),
+        ("/assessment/totalPoints", json!(25), "target"),
+    ] {
+        let mut edited = draft.clone();
+        if path.ends_with("examLabel") {
+            edited["root"][1]["examLabel"] = Value::Null;
+        }
+        *edited.pointer_mut(path).unwrap() = value;
+        let invalid = compose(&edited);
+        assert!(invalid.blocked, "{path}");
+        assert!(
+            invalid
+                .diagnostics
+                .iter()
+                .any(|d| d.code == "gradingRules" && d.detail == reason),
+            "{path}"
+        );
+    }
+    let mut dormant = draft.clone();
+    dormant["type"] = json!("worksheet");
+    dormant["template"] = json!("worksheet");
+    let plain = compose(&dormant);
+    assert!(!plain.blocked && !plain.page.unwrap().front.contains("bonus"));
+    let mut english = draft;
+    english["assessment"]["profile"]["language"] = json!("en");
+    english["root"][1]["examLabel"] = json!("B_1%");
+    english.as_object_mut().unwrap().remove("settings");
+    let no_page = compose(&english);
+    assert!(!no_page.blocked);
+    assert!(no_page.parts[0].prefix.contains(r"Answer 3 of 5: B\_1\%"));
+    assert!(no_page.parts[0]
+        .prefix
+        .contains("Help used: deduct 0.5 once"));
+}
+
+#[test]
+fn assessment_front_matter_is_public_only_in_the_active_layout() {
+    let mut draft = configured("exam");
+    draft["assessment"] = json!({"totalPoints":100,"step":0.25,"profile":{
+        "kind":"assignment","topic":"Α & Β","language":"el","questionCount":4,"minutes":180,
+        "assignment":{"deadline":"2027-01-15","deliverables":"PDF\n50% \\input{private}",
+            "instructions":"Μόνο κείμενο","weights":[{"label":"PRIVATE","basisPoints":4000}]}
+    }});
+    let front = |d: &Value| {
+        analyze(d, &HashMap::new(), "xelatex", "auto")
+            .unwrap()
+            .page
+            .unwrap()
+            .front
+    };
+    let text = front(&draft);
+    for public in [
+        "Θέμα: Α \\& Β",
+        "Διάρκεια: 180",
+        "2027-01-15",
+        "Παραδοτέα: PDF",
+        r"50\% \textbackslash{}input\{private\}",
+        "Μόνο κείμενο",
+        "Έκδοση: Θέματα μαθητή · Ομάδα: Γ2",
+    ] {
+        assert!(text.contains(public), "{text}");
+    }
+    assert!(!text.contains("PRIVATE"));
+    let sheet = analyze_with_edition(
+        &draft,
+        &HashMap::new(),
+        "xelatex",
+        "auto",
+        Edition::AnswerSheet,
+        None,
+    )
+    .unwrap();
+    let sheet_front = sheet.page.unwrap().front;
+    assert!(sheet_front.contains("Έκδοση: Φύλλο απαντήσεων · Ομάδα: Γ2"));
+    draft["assessment"]["profile"]["kind"] = json!("panhellenic");
+    draft["assessment"]["profile"]["language"] = json!("en");
+    let text = front(&draft);
+    assert!(text.contains("Duration: 180 min"));
+    assert!(!text.contains("2027-01-15") && !text.contains("Μόνο κείμενο"));
+    for layout in ["worksheet", "notes"] {
+        draft["type"] = json!(layout);
+        draft["template"] = json!(layout);
+        let mut plain = draft.clone();
+        plain.as_object_mut().unwrap().remove("assessment");
+        assert_eq!(front(&draft), front(&plain));
+    }
 }
 
 #[test]

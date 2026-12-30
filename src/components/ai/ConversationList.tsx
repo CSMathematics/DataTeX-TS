@@ -16,6 +16,7 @@ import {
   IconSearch,
   IconMessage,
   IconMessages,
+  IconLoader2,
   IconX,
 } from "@tabler/icons-react";
 import { startOfDay, subDays } from "date-fns";
@@ -121,6 +122,9 @@ const ConversationRow: React.FC<ConversationRowProps> = React.memo(
     const { t } = useTranslation();
     const relative = formatRelativeTime(conversation.updatedAt, language);
     const messageCount = conversation.messages.length;
+    const runActive =
+      conversation.run?.status === "running" ||
+      conversation.run?.status === "retrying";
 
     return (
       <div
@@ -173,7 +177,15 @@ const ConversationRow: React.FC<ConversationRowProps> = React.memo(
                 {conversation.title || t("ai.newChat")}
               </span>
               <span className={styles.itemMeta}>
-                <IconMessage size={12} aria-hidden="true" />
+                {runActive ? (
+                  <IconLoader2
+                    size={12}
+                    className={styles.itemRunSpinner}
+                    aria-label={t("ai.runInProgress")}
+                  />
+                ) : (
+                  <IconMessage size={12} aria-hidden="true" />
+                )}
                 {t("ai.messageCount", { count: messageCount })}
                 {relative ? ` · ${relative}` : ""}
               </span>

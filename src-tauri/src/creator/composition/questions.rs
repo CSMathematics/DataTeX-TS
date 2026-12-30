@@ -27,6 +27,20 @@ struct Questions<'a> {
 // exercise between the shared prompt and any trailing environment closures.
 pub(crate) fn validate(value: &Value, seen: &mut HashSet<String>) -> Result<(), &'static str> {
     let questions = Questions::deserialize(value).map_err(|_| INVALID)?;
+    if value.get("numberParts").is_some_and(|v| !v.is_boolean())
+        || value["parts"].as_array().into_iter().flatten().any(|p| {
+            !super::layout::valid_exam_fields(p, "exercise")
+                || p.get("pointHundredths")
+                    .is_some_and(|v| !v.as_u64().is_some_and(|n| n <= 1_000_000))
+                || p.get("pointsLocked").is_some_and(|v| {
+                    v.as_bool().is_none()
+                        || (v == true && p.get("pointHundredths").and_then(Value::as_u64).is_none())
+                })
+                || p.get("targetHundredths").is_some()
+        })
+    {
+        return Err(INVALID);
+    }
     if questions.fingerprint.len() != 64
         || !questions
             .fingerprint
@@ -67,7 +81,7 @@ pub(super) fn normalize(body: &str) -> String {
     body.replace("\r\n", "\n").replace('\r', "\n")
 }
 
-pub(super) fn arrange(body: &str, value: &Value) -> Option<String> {
+pub(super) fn arrange(body: &str, value: &Value, labels: &HashMap<&str, String>) -> Option<String> {
     let questions = Questions::deserialize(value).ok()?;
     let normalized = normalize(body);
     if hash_content(&normalized) != questions.fingerprint {
@@ -88,7 +102,25 @@ pub(super) fn arrange(body: &str, value: &Value) -> Option<String> {
             if last != part.start && !result.is_empty() && !result.ends_with('\n') {
                 result.push('\n');
             }
-            result.push_str(&snippet);
+            if let Some(label) = labels.get(part.part_id) {
+                let label = super::layout::plain_title(label);
+                let text = snippet.trim_start();
+                if !result.is_empty() && !result.ends_with('\n') {
+                    result.push('\n');
+                }
+                if let Some(rest) = text
+                    .strip_prefix("\\item")
+                    .filter(|s| s.starts_with(char::is_whitespace) || s.starts_with('{'))
+                {
+                    result.push_str(&format!("\\item[{{\\textbf{{{label}}}}}]{rest}"));
+                } else {
+                    result.push_str(&format!(
+                        "\\par\\noindent\\textbf{{{label}}}\\enspace {text}"
+                    ));
+                }
+            } else {
+                result.push_str(&snippet);
+            }
             last = part.end;
         }
     }

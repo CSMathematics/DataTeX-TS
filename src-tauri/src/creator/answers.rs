@@ -6,7 +6,10 @@ use super::{
 use serde::Serialize;
 use serde_json::{json, Value};
 use sqlx::SqlitePool;
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    path::PathBuf,
+};
 use tauri::State;
 
 fn hash(value: &Value) -> bool {
@@ -190,6 +193,83 @@ fn methods(node: &Value) -> impl Iterator<Item = &Value> {
         .into_iter()
         .flatten()
         .filter(|m| m["kind"] != "short")
+}
+
+#[derive(Clone)]
+pub(super) struct MethodFile {
+    pub(super) path: PathBuf,
+    pub(super) content: String,
+}
+
+#[derive(Default)]
+pub(super) struct AnswerMaterial {
+    pub(super) files: HashMap<String, MethodFile>,
+    pub(super) stale: HashSet<String>,
+}
+
+// Teacher editions need the exact private files behind reviewed links. Never
+// reuse stale links or return their old bytes: the output is blocked instead.
+pub(super) async fn teacher_material(
+    pool: &SqlitePool,
+    root: &Value,
+) -> Result<AnswerMaterial, String> {
+    let mut nodes = vec![];
+    selected(root, &mut nodes);
+    let ids = nodes
+        .iter()
+        .flat_map(|node| methods(node))
+        .filter_map(|m| m["id"].as_str())
+        .collect();
+    let rows: HashMap<_, _> = options(pool, None, &ids)
+        .await?
+        .into_iter()
+        .map(|row| (row.id.clone(), row))
+        .collect();
+    let mut material = AnswerMaterial::default();
+    for node in nodes {
+        let answers = &node["answers"];
+        let mut stale = answers["review"] == true;
+        let current = source_text(
+            pool,
+            node["resource"]["id"].as_str(),
+            node["latex"].as_str(),
+        )
+        .await?
+        .as_deref()
+        .map(hash_content);
+        stale |= current.is_none() || current.as_deref() != answers["sourceHash"].as_str();
+        for method in methods(node) {
+            let id = identifier(&method["id"])?;
+            let row = rows.get(id).filter(|row| {
+                row.finalized
+                    && !row.archived
+                    && row.hash.is_some()
+                    && row.hash.as_deref() == method["hash"].as_str()
+                    && method["kind"] == row.kind
+                    && method["ownerId"] == row.owner_id
+                    && row
+                        .content
+                        .as_deref()
+                        .is_some_and(|content| !content.trim().is_empty())
+            });
+            if let Some(row) = row {
+                material.files.entry(id.to_owned()).or_insert_with(|| {
+                    MethodFile {
+                        path: PathBuf::from(&row.path),
+                        content: row.content.clone().unwrap_or_default(),
+                    }
+                });
+            } else {
+                stale = true;
+            }
+        }
+        if stale {
+            material
+                .stale
+                .insert(identifier(&node["nodeId"])?.to_owned());
+        }
+    }
+    Ok(material)
 }
 
 // A stale link must not prevent saving other edits or exporting the questions.

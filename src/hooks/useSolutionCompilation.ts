@@ -94,12 +94,10 @@ export function useSolutionCompilation(tabs: AppTab[], sourceId: string | null, 
     let count = 0;
     const entries = result.entries.filter((item) =>
       item.type !== "error" || ++count <= compilation.maxErrors);
+    const hasLogError = entries.some((item) => item.type === "error");
     const message = error && (entries.find((item) => item.type === "error")?.message || error);
-    if (message) {
-      notifications.show({
-        color: "red", title: `${t("solution.buildError")} · ${sourceId.split(/[\\/]/).pop()}`,
-        message: message.slice(0, 500),
-      });
+    if (error && !hasLogError) {
+      entries.unshift({ type: "error", line: 0, message: error });
     }
     if (texPath && previous?.preview) release(previous.preview.id);
     publish(solutionId, {

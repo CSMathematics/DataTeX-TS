@@ -118,6 +118,7 @@ export interface PdfViewLink {
 
 interface PdfViewerContainerProps {
   pdfPath?: string | null;
+  onPageCount?: (pages: number) => void;
   /** Logical document identity when each preview revision has a new path. */
   documentKey?: string;
   /** Owned by the preview, so switching documents can release the native viewer. */
@@ -806,6 +807,7 @@ PdfToolbar.displayName = "PdfToolbar";
 export const PdfViewerContainer = memo(
   ({
     pdfPath,
+    onPageCount,
     documentKey = pdfPath ?? undefined,
     viewMemory,
     comparison,
@@ -1193,6 +1195,7 @@ export const PdfViewerContainer = memo(
             );
           }
           setNumPages(document.numPages);
+          onPageCount?.(document.numPages);
           setCurrentPage(currentPageRef.current);
           setError(null);
           setLoading(false);
@@ -1253,6 +1256,7 @@ export const PdfViewerContainer = memo(
       documentGeneration,
       documentKey,
       openRetryKey,
+      onPageCount,
       pdfPath,
       pdfUrl,
       pdfiumStatus,

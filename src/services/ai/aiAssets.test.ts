@@ -111,7 +111,87 @@ describe("buildAiAssetCatalog", () => {
       template: "Explain $ARGUMENTS.",
     });
     expect(catalog.warnings).toEqual([
+      {
+        path: "/user/skills/table-builder/SKILL.md",
+        reason: "duplicate",
+        duplicateOf: "/project/.agents/skills/table-builder/SKILL.md",
+      },
       { path: "/project/.agents/commands/empty.md", reason: "empty" },
+    ]);
+  });
+
+  it("skips skills whose folder name or frontmatter name collides", () => {
+    const catalog = buildAiAssetCatalog({
+      files: [
+        {
+          path: "/project/.claude/skills/alpha/SKILL.md",
+          scope: "project",
+          sourceRoot: "/project",
+          kind: "skill",
+          raw: "---\nname: beta\n---\nFirst instructions.",
+        },
+        {
+          path: "/project/.opencode/skills/beta/SKILL.md",
+          scope: "project",
+          sourceRoot: "/project",
+          kind: "skill",
+          raw: "---\ndescription: Same name as folder\n---\nSecond instructions.",
+        },
+        {
+          path: "/home/user/.claude/skills/alpha/SKILL.md",
+          scope: "global",
+          sourceRoot: "/home/user/.claude",
+          kind: "skill",
+          raw: "---\ndescription: Same folder name\n---\nThird instructions.",
+        },
+      ],
+    });
+
+    expect(catalog.skills).toHaveLength(1);
+    expect(catalog.skills[0]).toMatchObject({
+      id: "beta",
+      path: "/project/.claude/skills/alpha/SKILL.md",
+    });
+    expect(catalog.warnings).toEqual([
+      {
+        path: "/project/.opencode/skills/beta/SKILL.md",
+        reason: "duplicate",
+        duplicateOf: "/project/.claude/skills/alpha/SKILL.md",
+      },
+      {
+        path: "/home/user/.claude/skills/alpha/SKILL.md",
+        reason: "duplicate",
+        duplicateOf: "/project/.claude/skills/alpha/SKILL.md",
+      },
+    ]);
+  });
+
+  it("reports duplicate paths found by the backend", () => {
+    const catalog = buildAiAssetCatalog({
+      files: [
+        {
+          path: "/home/user/.claude/skills/real/SKILL.md",
+          scope: "global",
+          sourceRoot: "/home/user/.claude",
+          kind: "skill",
+          raw: "---\nname: real\n---\nBody.",
+        },
+      ],
+      duplicates: [
+        {
+          path: "/home/user/.codex/skills/link/SKILL.md",
+          keptPath: "/home/user/.claude/skills/real/SKILL.md",
+        },
+      ],
+    });
+
+    expect(catalog.skills).toHaveLength(1);
+    expect(catalog.warnings).toEqual([
+      {
+        path: "/home/user/.codex/skills/link/SKILL.md",
+        reason: "duplicate",
+        duplicateOf: "/home/user/.claude/skills/real/SKILL.md",
+      },
     ]);
   });
 });
@@ -169,6 +249,12 @@ describe("loadAiAssetCatalog", () => {
           raw: "---\ndescription: Tables\n---\nBuild tables.",
         },
       ],
+      duplicates: [
+        {
+          path: "/home/user/.claude/skills/table-builder/SKILL.md",
+          keptPath: "/project/.agents/skills/table-builder/SKILL.md",
+        },
+      ],
       globalRoot: "/home/user/.config/datatex",
       projectRoots: ["/project", "/other"],
     });
@@ -180,6 +266,13 @@ describe("loadAiAssetCatalog", () => {
     expect(loaded.globalRoot).toBe("/home/user/.config/datatex");
     expect(loaded.catalog.skills.map((skill) => skill.id)).toEqual([
       "table-builder",
+    ]);
+    expect(loaded.catalog.warnings).toEqual([
+      {
+        path: "/home/user/.claude/skills/table-builder/SKILL.md",
+        reason: "duplicate",
+        duplicateOf: "/project/.agents/skills/table-builder/SKILL.md",
+      },
     ]);
   });
 });

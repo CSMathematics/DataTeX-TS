@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { ActionIcon, Alert, Button, Checkbox, Group, Modal, Stack, Text, Textarea, Tooltip } from "@mantine/core";
+import { ActionIcon, Alert, Button, Checkbox, Group, Modal, SimpleGrid, Stack, Text, Textarea, Tooltip } from "@mantine/core";
 import { IconArrowDown, IconArrowUp, IconArrowsJoin } from "@tabler/icons-react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import type { DocumentNode } from "./documentDraft";
+import { ExamLabelField, QuestionTypeField } from "./ExamWorkspace";
 import {
   canToggle, mark, mergeNext, movePart, sourceOrder, validRange, whole,
   type Mark, type Parts, type QuestionPart, type Questions, type QuestionSource,
@@ -11,11 +12,12 @@ import {
 import styles from "./CreatorWorkspace.module.css";
 
 type Props = {
+  exam?: boolean;
   scope: string;
   node: DocumentNode;
   disabled: boolean;
   onCancel: () => void;
-  onApply: (questions?: Questions) => void;
+  onApply: (questions?: Questions, mergedPoints?: number, mergedLock?: boolean) => void;
 };
 
 export function QuestionEditor(props: Props) {
@@ -39,10 +41,11 @@ export function QuestionEditor(props: Props) {
   </Modal>;
 }
 
-function Partition({ node, disabled, source: { body, fingerprint }, onCancel, onApply }: Props & { source: QuestionSource }) {
+function Partition({ node, disabled, exam, source: { body, fingerprint }, onCancel, onApply }: Props & { source: QuestionSource }) {
   const { t } = useTranslation();
   const input = useRef<HTMLTextAreaElement>(null);
   const saved = node.questions;
+  const [numberParts, setNumberParts] = useState(saved?.numberParts ?? false);
   const [stale] = useState(() => !!saved && (saved.fingerprint !== fingerprint
     || saved.parts.some(p => !validRange(body, p.start, p.end))));
   const [parts, setParts] = useState<Parts>(() => saved?.parts ?? whole(body));
@@ -130,6 +133,8 @@ function Partition({ node, disabled, source: { body, fingerprint }, onCancel, on
           {review ? `${t("questions.mapped")} ${mapped.length}/${parts.length}`
             : `${t("questions.order")} · ${included.length}/${parts.length}`}
         </Text>
+        {exam && !review && !single && <Checkbox label={t("exam.numberParts")} description={t("exam.partHelp")}
+          checked={numberParts} onChange={e => setNumberParts(e.currentTarget.checked)}/>}
         <div className={styles.questionList}>
           {review ? mapped.map(p => <div key={p.partId}>
             {excerpt(partName(p), p.start, p.end)}
@@ -150,6 +155,12 @@ function Partition({ node, disabled, source: { body, fingerprint }, onCancel, on
                   {action(`${t("questions.merge")} · ${label}`, IconArrowsJoin, () => update(mergeNext(parts, index)),
                     mergeNext(parts, index) === parts)}
                 </Group>
+                {exam && !single && <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs" mt="xs">
+                  <QuestionTypeField part={label} value={p.questionType ?? node.questionType ?? "extended"}
+                    onChange={questionType => change(p, { questionType })}/>
+                  {numberParts && <ExamLabelField part={label} value={p.examLabel}
+                    onChange={examLabel => change(p, { examLabel: examLabel.trim() ? examLabel : undefined })}/>}
+                </SimpleGrid>}
                 {!!index && <div className={styles.requires}>
                   <button type="button" aria-expanded={expanded === p.partId}
                     onClick={() => setExpanded(expanded === p.partId ? undefined : p.partId)}>
@@ -185,8 +196,10 @@ function Partition({ node, disabled, source: { body, fingerprint }, onCancel, on
       </div>
       <Group gap="xs">
         <Button variant="default" onClick={onCancel}>{t("common.cancel")}</Button>
-        <Button disabled={disabled || review || reset || (!saved && single) || saved?.parts === parts}
-          onClick={() => onApply(single ? undefined : { fingerprint, parts })}>
+        <Button disabled={disabled || review || reset || (!saved && single)
+          || (saved?.parts === parts && numberParts === !!saved?.numberParts)}
+          onClick={() => single ? onApply(undefined, first.pointHundredths, first.pointsLocked)
+            : onApply({ fingerprint, parts, numberParts: numberParts || undefined })}>
           {t(stale ? "questions.approve" : "common.save")}
         </Button>
       </Group>

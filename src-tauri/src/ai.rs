@@ -90,6 +90,94 @@ pub struct ProviderQuota {
     pub message: Option<String>,
 }
 
+/// Structured provider error so the agent loop can decide whether to retry.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChatError {
+    pub message: String,
+    pub status: Option<u16>,
+    pub retryable: bool,
+    pub retry_after_ms: Option<u64>,
+}
+
+impl ChatError {
+    pub fn new(message: impl Into<String>) -> Self {
+        let message = message.into();
+        let mut error = Self {
+            message,
+            status: None,
+            retryable: false,
+            retry_after_ms: None,
+        };
+        if let Some(status) = parse_http_status(&error.message) {
+            error.status = Some(status);
+            error.retryable = is_retryable_status(status);
+        } else if is_transient_message(&error.message) {
+            error.retryable = true;
+        }
+        error
+    }
+}
+
+impl std::fmt::Display for ChatError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.message)
+    }
+}
+
+impl Error for ChatError {}
+
+impl From<String> for ChatError {
+    fn from(message: String) -> Self {
+        ChatError::new(message)
+    }
+}
+
+fn parse_http_status(message: &str) -> Option<u16> {
+    if let Some(idx) = message.find("HTTP ") {
+        let rest = &message[idx + 5..];
+        let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+        if !digits.is_empty() {
+            return digits.parse::<u16>().ok();
+        }
+    }
+    None
+}
+
+fn is_retryable_status(status: u16) -> bool {
+    status == 408 || status == 429 || (500..=599).contains(&status)
+}
+
+fn is_transient_message(message: &str) -> bool {
+    let lower = message.to_lowercase();
+    if lower.contains("api key is missing")
+        || lower.contains("not supported")
+        || lower.contains("context length")
+        || lower.contains("maximum context")
+        || lower.contains("invalid api key")
+    {
+        return false;
+    }
+    [
+        "could not reach",
+        "timed out",
+        "timeout",
+        "error sending request",
+        "connection refused",
+        "connection reset",
+        "temporarily unavailable",
+        "service unavailable",
+        "unexpected eof",
+        "invalid provider response",
+        "invalid anthropic response",
+        "invalid gemini response",
+        "invalid ollama response",
+        "unexpected response",
+        "error decoding response body",
+    ]
+    .iter()
+    .any(|pattern| lower.contains(pattern))
+}
+
 fn effort_level(config: &ProviderConfig) -> Option<String> {
     config
         .effort
@@ -413,6 +501,36 @@ async fn error_body(response: reqwest::Response) -> String {
     let body = response.text().await.unwrap_or_default();
     let body: String = body.chars().take(500).collect();
     format!("HTTP {status}: {body}")
+}
+
+fn parse_retry_after_ms(headers: &reqwest::header::HeaderMap) -> Option<u64> {
+    if let Some(ms) = header_u64(headers, &["retry-after-ms"]) {
+        return Some(ms);
+    }
+    let raw = header_string(headers, &["retry-after"])?;
+    if let Ok(seconds) = raw.parse::<u64>() {
+        return Some(seconds.saturating_mul(1000));
+    }
+    if let Ok(seconds) = raw.parse::<f64>() {
+        if seconds.is_finite() && seconds >= 0.0 {
+            return Some((seconds * 1000.0) as u64);
+        }
+    }
+    None
+}
+
+async fn http_error(response: reqwest::Response) -> ChatError {
+    let status = response.status();
+    let retry_after_ms = parse_retry_after_ms(response.headers());
+    let body = response.text().await.unwrap_or_default();
+    let body: String = body.chars().take(500).collect();
+    let code = status.as_u16();
+    ChatError {
+        message: format!("HTTP {status}: {body}"),
+        status: Some(code),
+        retryable: is_retryable_status(code),
+        retry_after_ms,
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -937,11 +1055,11 @@ async fn chat_openai_compatible(
     messages: &[crate::agent::AgentMessage],
     tools: &[ToolDefinition],
     config: &ProviderConfig,
-) -> Result<crate::agent::AgentMessage, String> {
+) -> Result<crate::agent::AgentMessage, ChatError> {
     let started = Instant::now();
     let key = resolve_api_key(config)?;
     if key.is_none() && !allows_missing_key(config) {
-        return Err("Provider API key is missing. Add it in AI Settings.".to_string());
+        return Err("Provider API key is missing. Add it in AI Settings.".to_string().into());
     }
     let url = openai_chat_url(config);
 
@@ -985,7 +1103,7 @@ async fn chat_openai_compatible(
         .map_err(|e| format!("Could not reach provider: {e}"))?;
 
     if !response.status().is_success() {
-        return Err(error_body(response).await);
+        return Err(http_error(response).await);
     }
     let rate_limits = rate_limits_from_headers(response.headers());
 
@@ -995,7 +1113,7 @@ async fn chat_openai_compatible(
         .map_err(|e| format!("Invalid provider response: {e}"))?;
     let choice = &data["choices"][0]["message"];
     if choice.is_null() {
-        return Err(format!("Provider returned an unexpected response: {data}"));
+        return Err(format!("Provider returned an unexpected response: {data}").into());
     }
 
     let content = choice["content"].as_str().map(str::to_string);
@@ -1042,7 +1160,7 @@ async fn chat_anthropic(
     messages: &[crate::agent::AgentMessage],
     tools: &[ToolDefinition],
     config: &ProviderConfig,
-) -> Result<crate::agent::AgentMessage, String> {
+) -> Result<crate::agent::AgentMessage, ChatError> {
     let started = Instant::now();
     let key = require_api_key(config, "Anthropic")?;
     let base = resolved_protocol_base(config);
@@ -1167,7 +1285,7 @@ async fn chat_anthropic(
         .map_err(|e| format!("Could not reach Anthropic: {e}"))?;
 
     if !response.status().is_success() {
-        return Err(error_body(response).await);
+        return Err(http_error(response).await);
     }
     let rate_limits = rate_limits_from_headers(response.headers());
 
@@ -1251,7 +1369,7 @@ async fn chat_gemini(
     messages: &[crate::agent::AgentMessage],
     tools: &[ToolDefinition],
     config: &ProviderConfig,
-) -> Result<crate::agent::AgentMessage, String> {
+) -> Result<crate::agent::AgentMessage, ChatError> {
     let started = Instant::now();
     let key = require_api_key(config, "Gemini")?;
     let base = resolved_protocol_base(config);
@@ -1368,7 +1486,7 @@ async fn chat_gemini(
         .map_err(|e| format!("Could not reach Gemini: {e}"))?;
 
     if !response.status().is_success() {
-        return Err(error_body(response).await);
+        return Err(http_error(response).await);
     }
     let rate_limits = rate_limits_from_headers(response.headers());
 
@@ -1448,7 +1566,7 @@ async fn chat_ollama(
     messages: &[crate::agent::AgentMessage],
     tools: &[ToolDefinition],
     config: &ProviderConfig,
-) -> Result<crate::agent::AgentMessage, String> {
+) -> Result<crate::agent::AgentMessage, ChatError> {
     let started = Instant::now();
     let base = resolved_protocol_base(config);
     let url = format!("{base}/api/chat");
@@ -1487,7 +1605,7 @@ async fn chat_ollama(
         .map_err(|e| format!("Could not reach Ollama: {e}"))?;
 
     if !response.status().is_success() {
-        return Err(error_body(response).await);
+        return Err(http_error(response).await);
     }
 
     let data: serde_json::Value = response
@@ -1546,7 +1664,7 @@ async fn chat_inner(
     messages: &[crate::agent::AgentMessage],
     tools: &[ToolDefinition],
     config: &ProviderConfig,
-) -> Result<crate::agent::AgentMessage, String> {
+) -> Result<crate::agent::AgentMessage, ChatError> {
     match protocol_for(config).as_str() {
         "openai" => chat_openai_compatible(messages, tools, config).await,
         "anthropic" => chat_anthropic(messages, tools, config).await,
@@ -1572,7 +1690,8 @@ async fn chat_inner(
         other => Err(format!(
             "Provider '{}' (protocol '{}') is not supported yet",
             config.provider, other
-        )),
+        )
+        .into()),
     }
 }
 
@@ -1580,10 +1699,8 @@ pub async fn chat(
     messages: &[crate::agent::AgentMessage],
     tools: &[ToolDefinition],
     config: &ProviderConfig,
-) -> Result<crate::agent::AgentMessage, Box<dyn Error>> {
-    chat_inner(messages, tools, config)
-        .await
-        .map_err(|e| -> Box<dyn Error> { e.into() })
+) -> Result<crate::agent::AgentMessage, ChatError> {
+    chat_inner(messages, tools, config).await
 }
 
 #[tauri::command]
@@ -2164,5 +2281,56 @@ mod tests {
         assert_eq!(max_tokens, 4096);
         assert!(thinking.is_none());
         assert!(output_effort.is_none());
+    }
+
+    #[test]
+    fn chat_error_classifies_retryable_failures() {
+        let rate_limited = ChatError::new("HTTP 429 Too Many Requests: slow down");
+        assert_eq!(rate_limited.status, Some(429));
+        assert!(rate_limited.retryable);
+
+        let timeout = ChatError::new("HTTP 408 Request Timeout");
+        assert!(timeout.retryable);
+
+        for status in [500u16, 502, 503, 504, 529] {
+            let error = ChatError::new(format!("HTTP {status}: upstream error"));
+            assert_eq!(error.status, Some(status));
+            assert!(error.retryable, "status {status}");
+        }
+
+        let network = ChatError::new("Could not reach provider: connection reset by peer");
+        assert!(network.retryable);
+
+        let malformed = ChatError::new("Invalid provider response: error decoding response body");
+        assert!(malformed.retryable);
+    }
+
+    #[test]
+    fn chat_error_does_not_retry_permanent_failures() {
+        for message in [
+            "HTTP 400 Bad Request: invalid request",
+            "HTTP 401 Unauthorized",
+            "HTTP 403 Forbidden",
+            "HTTP 404 Not Found",
+            "Provider API key is missing. Add it in AI Settings.",
+            "Provider 'x' (protocol 'x') is not supported yet",
+            "context length exceeded",
+        ] {
+            let error = ChatError::new(message);
+            assert!(!error.retryable, "{message}");
+        }
+    }
+
+    #[test]
+    fn retry_after_header_parsing() {
+        let mut headers = reqwest::header::HeaderMap::new();
+        headers.insert("retry-after", "3".parse().unwrap());
+        assert_eq!(parse_retry_after_ms(&headers), Some(3000));
+
+        headers.insert("retry-after", "1.5".parse().unwrap());
+        assert_eq!(parse_retry_after_ms(&headers), Some(1500));
+
+        headers.insert("retry-after-ms", "250".parse().unwrap());
+        assert_eq!(parse_retry_after_ms(&headers), Some(250));
     }
 }

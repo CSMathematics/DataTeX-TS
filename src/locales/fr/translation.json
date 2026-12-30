@@ -747,6 +747,7 @@
       "filterColumn": "Filtre : {{label}}",
       "noResults": "Aucun fichier ne correspond à ces filtres.",
       "removeConfirm": "Retirer de la base de données ? Le fichier ne sera pas supprimé du disque.",
+      "rowActions": "Actions sur le fichier",
       "selectCollectionFirst": "Sélectionnez d'abord une base de données.",
       "loadingGraph": "Chargement du graphe…",
       "kinds": {
@@ -1206,7 +1207,14 @@
     "agentPrefix": "Agent:",
     "fetchModelsTooltip": "Récupérer modèles disponibles depuis API",
     "fetch": "Récupérer",
-    "model": "Modèle"
+    "model": "Modèle",
+    "typing": "L’assistant réfléchit…",
+    "retrying": "Nouvelle tentative ({{attempt}}/{{maxRetries}})…",
+    "continueRun": "Continuer",
+    "runFailed": "L’exécution s’est arrêtée après les tentatives. La progression est enregistrée.",
+    "runInterrupted": "L’exécution a été interrompue. La progression est enregistrée.",
+    "runInProgress": "Exécution en cours",
+    "stopRun": "Arrêter"
   },
   "tags": {
     "filter": {

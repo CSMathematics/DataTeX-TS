@@ -1,7 +1,11 @@
 import { v4 as uuid } from "uuid";
+import { validAssessment, type Assessment } from "./assessment";
+import { questionTypes, validExamFields, type ExamFields } from "./examStructure";
+import { gradeTree, isTopic, validPoints, type Score } from "./points";
+import { validRules, type GradingRules } from "./gradingRules";
 import type { InsertBasketItem } from "../../stores/insertBasketStore";
 import { validSettings, type Layout, type DocumentSettings } from "./documentSettings";
-import { copyQuestions, validQuestions, type Questions } from "./questionParts";
+import { copyQuestions, sameQuestions, validQuestions, type Questions } from "./questionParts";
 import { reviewAnswers, validAnswers, type Answers } from "./answers";
 import { copyHints, reviewHints, validHintOutput, validHints, type HintOutput, type Hints } from "./hints";
 import { copyMistakes, reviewMistakes, validMistakes, type Mistakes } from "./mistakes";
@@ -20,7 +24,7 @@ export const nodeKinds = [
   "theorem", "proof", "example", "figure", "table", "pageBreak", "answerSpace",
 ] as const;
 
-export interface DocumentNode {
+export interface DocumentNode extends ExamFields {
   readonly nodeId: string;
   readonly kind: typeof nodeKinds[number];
   readonly title: string;
@@ -38,7 +42,10 @@ export interface DocumentNode {
   readonly answers?: Answers;
   readonly hints?: Hints;
   readonly mistakes?: Mistakes;
+  readonly estimatedMinutes?: number;
   readonly pointHundredths?: number;
+  readonly pointsLocked?: boolean;
+  readonly targetHundredths?: number;
   readonly children: readonly DocumentNode[];
 }
 
@@ -53,7 +60,8 @@ export interface DocumentDraft {
   readonly template: string;
   readonly engine: "auto" | "pdflatex" | "xelatex" | "lualatex";
   readonly preamble: string;
-  readonly assessment?: { readonly totalPoints: number; readonly step: number };
+  readonly assessment?: Assessment;
+  readonly gradingRules?: GradingRules;
   readonly hintOutput?: HintOutput;
   // Nesting and array order are the single source of truth for parent and position.
   readonly root: readonly DocumentNode[];
@@ -62,10 +70,18 @@ export interface DocumentDraft {
 export type NewNode = Pick<DocumentNode, "kind"> & Partial<Omit<DocumentNode, "kind" | "nodeId" | "children">>;
 export type NodeChanges = Omit<NewNode, "kind" | "resource">;
 type Position = { parentId?: string; index?: number };
+export interface ScoreChange {
+  readonly nodeId: string;
+  readonly pointHundredths?: number;
+  readonly pointsLocked?: boolean;
+  readonly parts?: readonly { readonly partId: string; readonly pointHundredths?: number; readonly pointsLocked?: boolean }[];
+}
 export type DraftAction =
   | { type: "configure"; title: string; layout: Layout; settings?: DocumentSettings;
-      engine: DocumentDraft["engine"]; hintOutput?: HintOutput }
-  | { type: "append"; nodes: readonly DocumentNode[] }
+      engine: DocumentDraft["engine"]; hintOutput?: HintOutput; assessment?: Assessment }
+  | { type: "scores"; changes: readonly ScoreChange[]; scale?: { total: number; step: number } }
+  | { type: "rules"; rules?: GradingRules }
+  | { type: "append"; nodes: readonly DocumentNode[]; parentId?: string }
   | ({ type: "add"; node: NewNode } & Position)
   | ({ type: "move"; nodeId: string } & Position)
   | { type: "duplicate" | "remove"; nodeId: string }
@@ -83,11 +99,12 @@ function createNode(input: NewNode): DocumentNode {
   };
 }
 
-type ExerciseItem = InsertBasketItem & { content_hash?: string | null };
+type ExerciseItem = InsertBasketItem & { content_hash?: string | null; metadata?: { questionType?: unknown } | null };
 
 function exerciseSource(scope: string, item: ExerciseItem) {
   return {
     title: item.title || item.path.split(/[/\\]/).pop() || item.id,
+    questionType: questionTypes.find(type => type === item.metadata?.questionType),
     resource: {
       database: scope, id: item.id, path: item.path,
       kind: item.kind ?? "file", fingerprint: item.content_hash ?? undefined,
@@ -182,14 +199,56 @@ export function applyDraftAction(history: DraftHistory, action: DraftAction): Dr
   }
   if (action.type === "configure") {
     const hintOutput = action.layout === "exam" ? undefined : action.hintOutput;
+    const assessment = action.assessment ?? current.assessment;
+    if (assessment && !validAssessment(assessment)) throw Error("Invalid assessment");
     if (action.title === current.title && action.layout === current.type && action.engine === current.engine
       && action.settings === current.settings
+      && JSON.stringify(assessment) === JSON.stringify(current.assessment)
       && JSON.stringify(hintOutput) === JSON.stringify(current.hintOutput)) return history;
     return commit({ ...current, title: action.title, type: action.layout, template: action.layout,
-      engine: action.engine, settings: action.settings, hintOutput }, [...past, current]);
+      engine: action.engine, settings: action.settings, hintOutput, assessment }, [...past, current]);
+  }
+  if (action.type === "rules") {
+    if (action.rules !== undefined && !validRules(action.rules)) throw Error("Invalid grading rules");
+    if (JSON.stringify(action.rules) === JSON.stringify(current.gradingRules)) return history;
+    return commit({ ...current, gradingRules: action.rules }, [...past, current]);
   }
   const change = (next: Nodes) => commit({ ...current, root: next }, [...past, current]);
-  if (action.type === "append") return action.nodes.length ? change([...root, ...action.nodes.map(duplicate)]) : history;
+  if (action.type === "scores") {
+    let assessment = current.assessment;
+    if (action.scale) {
+      const { total, step } = action.scale;
+      if (!total || !step || !validPoints(total) || !validPoints(step) || total % step) {
+        throw Error("Invalid grading scale");
+      }
+      if (assessment?.totalPoints !== total / 100 || assessment.step !== step / 100) {
+        assessment = { ...assessment, totalPoints: total / 100, step: step / 100 };
+      }
+    }
+    const updates = new Map(action.changes.map(update => [update.nodeId, update]));
+    for (const update of action.changes) {
+      if (!identifier(update.nodeId) || updates.size !== action.changes.length
+        || update.pointHundredths !== undefined && !validPoints(update.pointHundredths)
+        || update.pointsLocked !== undefined && typeof update.pointsLocked !== "boolean"
+        || update.parts?.some(p => !identifier(p.partId) || p.pointHundredths !== undefined && !validPoints(p.pointHundredths)
+          || p.pointsLocked !== undefined && typeof p.pointsLocked !== "boolean")
+        || update.parts && new Set(update.parts.map(p => p.partId)).size !== update.parts.length) {
+        throw Error("Invalid score update");
+      }
+    }
+    const nextRoot = patchScores(current.root, updates, gradeTree(current.root, null).scores);
+    if (updates.size) throw Error("Unknown or hidden score target");
+    if (nextRoot === current.root && assessment === current.assessment) return history;
+    return commit({ ...current, root: nextRoot, assessment }, [...past, current]);
+  }
+  if (action.type === "append") {
+    if (!action.nodes.length) return history;
+    const added = action.nodes.map(duplicate);
+    if (!action.parentId) return change([...root, ...added]);
+    const parent = find(root, action.parentId);
+    if (!parent) throw Error("Missing document group");
+    return change(replace(root, parent, { ...parent, children: [...parent.children, ...added] }));
+  }
   if (action.type === "add") return change(insert(root, createNode(action.node), action));
   const node = find(root, action.nodeId);
   if (!node) throw Error("Unknown document node");
@@ -201,7 +260,7 @@ export function applyDraftAction(history: DraftHistory, action: DraftAction): Dr
       // Keep the slot, layout, points and children. Never carry the previous answer into a new exercise.
       return change(replace(root, node, {
         ...node, ...exerciseSource(action.scope, action.item),
-        latex: undefined, questions: undefined, answers: undefined, hints: undefined, mistakes: undefined,
+        latex: undefined, questions: undefined, answers: undefined, hints: undefined, mistakes: undefined, estimatedMinutes: undefined,
       }));
     }
     case "relink":
@@ -218,7 +277,8 @@ export function applyDraftAction(history: DraftHistory, action: DraftAction): Dr
       const keys = Object.keys(action.changes) as (keyof NodeChanges)[];
       if (keys.every(key => node[key] === action.changes[key])) return history;
       const next = { ...node, ...action.changes };
-      if (next.latex !== node.latex || next.questions !== node.questions) {
+      if (next.latex !== node.latex || !sameQuestions(next.questions, node.questions)
+        || (next.questionType ?? "extended") !== (node.questionType ?? "extended")) {
         next.answers = reviewAnswers(node.answers, next.questions);
         next.mistakes = reviewMistakes(node.mistakes, next.questions);
         if (!("hints" in action.changes)) next.hints = reviewHints(node.hints, next.questions);
@@ -234,6 +294,53 @@ export function applyDraftAction(history: DraftHistory, action: DraftAction): Dr
   }
 }
 
+type ScoreValue = Pick<ScoreChange, "pointHundredths" | "pointsLocked">;
+
+function patchValue<T extends ScoreValue>(original: T, update: ScoreValue): T {
+  const points = update.pointHundredths ?? original.pointHundredths;
+  const locked = update.pointsLocked ?? original.pointsLocked;
+  if (original.pointsLocked && locked && points !== original.pointHundredths) throw Error("Locked score");
+  if (locked && points === undefined) throw Error("Invalid score lock");
+  if (points === original.pointHundredths && !!locked === !!original.pointsLocked) return original;
+  return { ...original, pointHundredths: points, pointsLocked: locked || undefined };
+}
+
+function patchScores(nodes: Nodes, updates: Map<string, ScoreChange>, scores: ReadonlyMap<string, Score>): Nodes {
+  let any = false;
+  const next = nodes.map(node => {
+    if (!node.visible || !updates.size) return node;
+    let current = node;
+    const update = updates.get(node.nodeId);
+    if (update) {
+      updates.delete(node.nodeId);
+      if (update.pointHundredths !== undefined || "pointsLocked" in update) {
+        if (!scores.get(node.nodeId)?.leaf) throw Error("Invalid score update");
+        current = patchValue(node, update);
+      }
+      if (update.parts) {
+        if (!node.questions) throw Error("Score update targets missing questions");
+        const byId = new Map(update.parts.map(part => [part.partId, part]));
+        let partChanged = false;
+        const parts = node.questions.parts.map(part => {
+          const change = byId.get(part.partId);
+          if (!change || !part.included) return part;
+          byId.delete(part.partId);
+          const nextPart = patchValue(part, change);
+          if (nextPart !== part) partChanged = true;
+          return nextPart;
+        });
+        if (byId.size) throw Error("Unknown or excluded question part");
+        if (partChanged) current = { ...current, questions: { ...node.questions, parts } };
+      }
+    }
+    const children = patchScores(node.children, updates, scores);
+    if (children !== node.children) current = { ...current, children };
+    if (current !== node) any = true;
+    return current;
+  });
+  return any ? next : nodes;
+}
+
 export function serializeDraft(draft: DocumentDraft, savedAt = Date.now()): string {
   return JSON.stringify({ ...draft, savedAt });
 }
@@ -242,7 +349,6 @@ const record = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 const identifier = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
 const counter = (value: unknown) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-const positive = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value > 0;
 
 export function parseDraft(json: string): DocumentDraft {
   const draft: unknown = JSON.parse(json);
@@ -253,6 +359,7 @@ export function parseDraft(json: string): DocumentDraft {
     ids.add(node.nodeId);
     const ref = node.resource;
     return nodeKinds.some(kind => node.kind === kind) && typeof node.title === "string"
+      && validExamFields(node, node.kind as string)
       && typeof node.numbered === "boolean" && typeof node.visible === "boolean"
       && ["showTitle", "newPage", "keepWithNext"].every(key => node[key] === undefined || typeof node[key] === "boolean")
       && (node.answerStyle === undefined || node.kind === "answerSpace" &&
@@ -260,8 +367,12 @@ export function parseDraft(json: string): DocumentDraft {
       && (node.answerRows === undefined || node.kind === "answerSpace" && typeof node.answerRows === "number" &&
         Number.isInteger(node.answerRows) && node.answerRows >= 1 && node.answerRows <= 60)
       && (node.latex === undefined || typeof node.latex === "string")
-      && (node.pointHundredths === undefined || node.kind === "exercise" && typeof node.pointHundredths === "number"
-        && counter(node.pointHundredths) && node.pointHundredths <= 1_000_000)
+      && (node.estimatedMinutes === undefined || node.kind === "exercise" && typeof node.estimatedMinutes === "number"
+        && counter(node.estimatedMinutes) && node.estimatedMinutes <= 10080)
+      && (node.pointHundredths === undefined || node.kind === "exercise" && validPoints(node.pointHundredths))
+      && (node.pointsLocked === undefined || node.kind === "exercise" && typeof node.pointsLocked === "boolean"
+        && (!node.pointsLocked || typeof node.pointHundredths === "number"))
+      && (node.targetHundredths === undefined || isTopic(node.kind as string) && validPoints(node.targetHundredths))
       && (node.questions === undefined || node.kind === "exercise" && validQuestions(node.questions, ids))
       && (node.answers === undefined || (node.kind === "exercise" || node.kind === "theorem")
         && validAnswers(node.answers, node.questions as Questions | undefined))
@@ -279,7 +390,8 @@ export function parseDraft(json: string): DocumentDraft {
     || (draft.settings !== undefined && (!validSettings(draft.settings) || draft.type !== draft.template || !identifier(draft.title)))
     || !["worksheet", "notes", "exam"].some(type => draft.type === type)
     || !["auto", "pdflatex", "xelatex", "lualatex"].some(engine => draft.engine === engine)
-    || (assessment !== undefined && (!record(assessment) || !positive(assessment.totalPoints) || !positive(assessment.step)))
+    || (assessment !== undefined && !validAssessment(assessment))
+    || (draft.gradingRules !== undefined && !validRules(draft.gradingRules))
     || (draft.hintOutput !== undefined && (!["worksheet", "notes", "exam"].includes(draft.type as string)
       || !validHintOutput(draft.hintOutput, draft.type as Layout, draft.template as string)))
     || !Array.isArray(draft.root) || !draft.root.every(validNode)) {

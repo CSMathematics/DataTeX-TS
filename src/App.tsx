@@ -1576,15 +1576,7 @@ export default function App() {
     isTexFile,
     onSave: (id) => handleSave(id, { skipCompileOnSave: true }),
     setCompileError: (msg) => {
-      console.error("Compile Error:", msg);
-      if (msg) {
-        notifications.show({
-          title: "Compile Error",
-          message: String(msg),
-          color: "red",
-          autoClose: 10000,
-        });
-      }
+      if (msg) console.error("Compile Error:", msg);
     },
   });
 
@@ -2079,11 +2071,11 @@ export default function App() {
       setActiveTab(newId);
       latestEditorSourceRef.current = null;
 
-      // Update outline source for new tab
+      // Update outline source for new tab (clearing stale outline on empty/non-editor tabs)
       const newTab = tabs.find((t) => t.id === newId);
-      if (newTab && newTab.content) {
-        setOutlineSource(newTab.content);
-      }
+      setOutlineSource(
+        newTab?.type === "editor" ? (newTab.content ?? "") : "",
+      );
     },
     [activeTabId, tabs, updateTabContent, setActiveTab],
   );
@@ -2607,21 +2599,17 @@ export default function App() {
   // button that silently does nothing. Pass a real handler here once it ships.
 
   useEffect(() => {
-    if (activeActivity === "outline") {
-      const tab = tabs.find((t) => t.id === activeTabId);
-      if (tab && tab.content) {
-        setOutlineSource(tab.content);
-      } else {
-        // Also try to get from editor ref if content is stale in store
-        if (editorRef.current) {
-          try {
-            setOutlineSource(editorRef.current.getValue());
-          } catch (e) {
-            /* ignore */
-          }
-        }
-      }
+    if (activeActivity !== "outline") return;
+    const tab = tabs.find((t) => t.id === activeTabId);
+    if (!tab || tab.type !== "editor") {
+      setOutlineSource("");
+      return;
     }
+    if (latestEditorSourceRef.current?.documentId === activeTabId) {
+      setOutlineSource(latestEditorSourceRef.current.source);
+      return;
+    }
+    setOutlineSource(tab.content ?? "");
   }, [activeActivity, activeTabId, tabs]);
 
   // Global keyboard shortcuts configured in Settings.
@@ -2766,14 +2754,32 @@ export default function App() {
     }
   }, [activeTab?.id, pdfRefreshTrigger, settings.pdfViewer.scrollSync, handleCursorChange]);
 
-  const handleRevealLine = useCallback((line: number) => {
-    if (managed) revealPane("source");
-    if (editorRef.current) {
-      editorRef.current.revealLine(line);
-      editorRef.current.setPosition({ column: 1, lineNumber: line });
-      editorRef.current.focus();
-    }
-  }, [managed, revealPane]);
+  const handleRevealLine = useCallback(
+    (line: number) => {
+      if (!Number.isFinite(line)) return;
+      const targetLine = Math.max(1, Math.floor(line));
+      if (activeView !== "editor" && activeView !== "database") {
+        setActiveView("editor");
+      }
+      if (managed) revealPane("source");
+      const jump = () => {
+        const editor = editorRef.current;
+        if (!editor) return false;
+        const maxLine = editor.getModel?.()?.getLineCount?.() ?? targetLine;
+        const clampedLine = Math.max(1, Math.min(targetLine, maxLine));
+        editor.revealLineInCenter(clampedLine);
+        editor.setPosition({ column: 1, lineNumber: clampedLine });
+        editor.focus();
+        return true;
+      };
+      if (!jump()) {
+        window.requestAnimationFrame(() => {
+          jump();
+        });
+      }
+    },
+    [activeView, managed, revealPane],
+  );
 
   const handleInsertSnippet = useCallback((code: string) => {
     const editor = commandEditor();
@@ -3409,11 +3415,61 @@ export default function App() {
       handleOpenFileNode(node);
 
       // Then scroll to the line after a short delay to ensure editor is ready
-      setTimeout(() => {
-        handleRevealLine(lineNumber);
-      }, 150);
+      if (lineNumber > 0) {
+        setTimeout(() => {
+          handleRevealLine(lineNumber);
+        }, 150);
+      }
     },
     [handleOpenFileNode, handleRevealLine],
+  );
+
+  const handleJumpToLogEntry = useCallback(
+    (line: number, file?: string | null) => {
+      const normalizedActive = activeTab?.id?.replace(/\\/g, "/") ?? "";
+      const rawFile = file?.trim().replace(/^["']|["']$/g, "") ?? "";
+      const rawBaseName = rawFile.split(/[\\/]/).pop() ?? "";
+      const isGeneratedTemp =
+        /_preview_[0-9a-f]{32}\.tex$/i.test(rawFile) ||
+        /^solution-[0-9a-f]{32}\.tex$/i.test(rawBaseName) ||
+        /datatex-solution-/i.test(rawFile);
+
+      let resolvedTarget: string | null = null;
+      if (rawFile && !isGeneratedTemp) {
+        const clean = rawFile.replace(/\\/g, "/");
+        if (clean.startsWith("/") || /^[A-Za-z]:\//.test(clean)) {
+          resolvedTarget = clean;
+        } else if (normalizedActive) {
+          const lastSlash = normalizedActive.lastIndexOf("/");
+          const baseDir = lastSlash >= 0 ? normalizedActive.slice(0, lastSlash) : "";
+          const parts = `${baseDir}/${clean}`.split("/");
+          const resolved: string[] = [];
+          for (const part of parts) {
+            if (!part || part === ".") continue;
+            if (part === ".." && resolved.length > 0 && !/^[A-Za-z]:$/.test(resolved[resolved.length - 1])) {
+              resolved.pop();
+            } else {
+              resolved.push(part);
+            }
+          }
+          resolvedTarget = (normalizedActive.startsWith("/") ? "/" : "") + resolved.join("/");
+        }
+      }
+
+      if (resolvedTarget && resolvedTarget !== normalizedActive) {
+        handleOpenFileAtLine(resolvedTarget, line > 0 ? line : 1);
+        return;
+      }
+
+      if (line > 0) {
+        if (targetSolution) {
+          solutionPdf.jump(line);
+        } else {
+          handleRevealLine(line);
+        }
+      }
+    },
+    [activeTab?.id, handleOpenFileAtLine, handleRevealLine, targetSolution, solutionPdf.jump],
   );
 
   const handleExportToTex = useCallback(
@@ -4828,7 +4884,7 @@ export default function App() {
                       logEntries={targetSolution ? solutionBuild.entries : logEntries}
                       showLogPanel={targetSolution ? solutionBuild.showLog : showLogPanel}
                       onCloseLogPanel={targetSolution ? solutionBuild.closeLog : handleCloseLogPanel}
-                      onJumpToLine={targetSolution ? solutionPdf.jump : handleRevealLine}
+                      onJumpToLine={handleJumpToLogEntry}
                       onCursorChange={handleCursorChange}
                       onSyncTexForward={handleSyncTexForward}
                       spellCheckEnabled={spellCheckEnabled}

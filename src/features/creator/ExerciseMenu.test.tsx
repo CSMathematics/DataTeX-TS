@@ -112,3 +112,43 @@ it("does not fetch data or mount previews for 200 closed menus", () => {
   expect(screen.queryByText(/^(pdf|code):/)).toBeNull();
   expect(ipc).not.toHaveBeenCalled();
 });
+
+it("shows only unified fileActions when isExercise is false", async () => {
+  const openFile = vi.fn(), reveal = vi.fn(), onMove = vi.fn(), onRemove = vi.fn();
+  render(<MantineProvider env="test">
+    <ExerciseMenu title="refs.bib" scope="db" isExercise={false} menuPosition="bottom-end"
+      resources={[]} add={vi.fn()}
+      fileActions={{ open: openFile, reveal, collections: ["Geometry"], onMove, onRemove }}/>
+  </MantineProvider>);
+  fireEvent.click(screen.getByLabelText("database.table.rowActions · refs.bib"));
+  const menu = within(await screen.findByRole("menu"));
+  expect(menu.queryByText("exerciseMenu.check")).toBeNull();
+  expect(menu.queryByText("hints.title")).toBeNull();
+  fireEvent.click(menu.getByText("database.actions.openInEditor"));
+  expect(openFile).toHaveBeenCalledTimes(1);
+
+  fireEvent.click(screen.getByLabelText("database.table.rowActions · refs.bib"));
+  const menu2 = within(await screen.findByRole("menu"));
+  fireEvent.click(menu2.getByText("database.actions.revealInExplorer"));
+  expect(reveal).toHaveBeenCalledTimes(1);
+
+  fireEvent.click(screen.getByLabelText("database.table.rowActions · refs.bib"));
+  const menu3 = within(await screen.findByRole("menu"));
+  fireEvent.click(menu3.getByText("database.actions.removeFromDatabase"));
+  expect(onRemove).toHaveBeenCalledTimes(1);
+});
+
+it("includes both file and exercise sections when isExercise is true with fileActions", async () => {
+  const onRemove = vi.fn();
+  render(<MantineProvider env="test">
+    <ExerciseMenu title="A" resource={a} resources={[a, b]} scope="db" add={vi.fn()}
+      fileActions={{ open: vi.fn(), reveal: vi.fn(), collections: ["Geometry"], onMove: vi.fn(), onRemove }}/>
+  </MantineProvider>);
+  fireEvent.click(screen.getByLabelText("exerciseMenu.actions · A"));
+  const menu = within(await screen.findByRole("menu"));
+  expect(menu.getByText("database.actions.openInEditor")).toBeVisible();
+  expect(menu.getByText("database.actions.moveToCollection")).toBeVisible();
+  expect(menu.getByText("exerciseMenu.check")).toBeVisible();
+  fireEvent.click(menu.getByText("database.actions.removeFromDatabase"));
+  expect(onRemove).toHaveBeenCalledTimes(1);
+});

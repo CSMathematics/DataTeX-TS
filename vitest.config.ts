@@ -14,6 +14,8 @@ export default defineConfig({
       "src/stores/**/*.test.{ts,tsx}",
       "src/features/stoicheia/**/*.test.{ts,tsx}",
       "src/components/history/**/*.test.{ts,tsx}",
+      "src/components/git/**/*.test.{ts,tsx}",
+      "src/components/ui/**/*.test.{ts,tsx}",
       "src/hooks/**/*.test.{ts,tsx}",
       "src/components/database/**/*.test.{ts,tsx}",
       "src/components/layout/**/*.test.{ts,tsx}",

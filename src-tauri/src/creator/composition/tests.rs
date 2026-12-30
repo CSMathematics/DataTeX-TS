@@ -1,4 +1,5 @@
 use super::*;
+use crate::creator::answers::{AnswerMaterial, MethodFile};
 use crate::database::manager::DatabaseManager;
 
 #[tokio::test]
@@ -212,7 +213,7 @@ fn question_parts_follow_body_offsets_and_guard_dependencies() {
     let valid = |q: &Value| questions::validate(q, &mut HashSet::new()).is_ok();
     assert!(valid(&q));
     let body = "Λ😀\r\nΑ\nΒ\nΓ\nΩ";
-    assert_eq!(questions::arrange(body, &q).unwrap(), body);
+    assert_eq!(questions::arrange(body, &q, &HashMap::new()).unwrap(), body);
     q["parts"][0]["included"] = json!(false);
     assert!(!valid(&q));
     q["parts"][0]["included"] = json!(true);
@@ -220,7 +221,10 @@ fn question_parts_follow_body_offsets_and_guard_dependencies() {
     assert!(!valid(&q));
     q["parts"].as_array_mut().unwrap().swap(0, 2);
     assert!(valid(&q));
-    assert_eq!(questions::arrange(body, &q).unwrap(), "Λ😀\nΓ\nΑ\nΒ\nΩ");
+    assert_eq!(
+        questions::arrange(body, &q, &HashMap::new()).unwrap(),
+        "Λ😀\nΓ\nΑ\nΒ\nΩ"
+    );
     for (key, bad) in [
         ("partId", json!("a")),
         ("start", json!(7)),
@@ -233,7 +237,7 @@ fn question_parts_follow_body_offsets_and_guard_dependencies() {
         assert!(!valid(&copy));
     }
     q["parts"][1]["start"] = json!(2);
-    assert!(questions::arrange(body, &q).is_none());
+    assert!(questions::arrange(body, &q, &HashMap::new()).is_none());
 }
 
 #[test]
@@ -275,6 +279,47 @@ fn question_parts_filter_before_analysis_and_block_stale_mappings() {
     node["visible"] = json!(false);
     assert!(!compose(&node).blocked);
     assert_eq!(fs::read_to_string(path).unwrap(), text.replace('Α', "Β"));
+}
+
+#[test]
+fn exam_labels_follow_print_order_across_shared_prompts_and_part_reordering() {
+    let text = "Intro\nFirst\nSecond\nHidden\n";
+    let mut d = draft(json!([
+        {"nodeId":"s","kind":"section","title":"Όρια","numbered":true,"visible":true,"latex":"Shared","children":[
+          {"nodeId":"hidden","kind":"exercise","visible":false,"numbered":true},
+          {"nodeId":"prompt","kind":"prompt","visible":true,"latex":"Common","children":[
+            {"nodeId":"q","kind":"exercise","numbered":true,"visible":true,"latex":text,"questions":{
+              "numberParts":true,"fingerprint":hash_content(text),"parts":[
+                {"partId":"second","start":12,"end":19,"included":true,"requires":[]},
+                {"partId":"first","start":6,"end":12,"included":true,"requires":[],"examLabel":"B & 1"},
+                {"partId":"last","start":19,"end":26,"included":false,"requires":[]}
+              ]}}
+          ]},
+          {"nodeId":"manual","kind":"exercise","numbered":true,"visible":true,"examLabel":"50% \\input{bad}","latex":"Manual"},
+          {"nodeId":"next","kind":"exercise","numbered":true,"visible":true,"latex":"Next"}
+        ]},
+        {"nodeId":"b","kind":"exercise","numbered":true,"visible":true,"latex":"Other"}
+    ]));
+    d["type"] = json!("exam");
+    let plan = analyze(&d, &HashMap::new(), "xelatex", "auto").unwrap();
+    assert!(!plan.blocked);
+    let parts = &plan.parts;
+    assert_eq!(parts.len(), 6);
+    assert!(parts[0].prefix.contains(r"\section*{Α Όρια}"));
+    assert_eq!(parts[1].body, "Common");
+    assert!(parts[2].prefix.contains(r"\textbf{Α1}"));
+    assert!(parts[2].body.contains(r"\textbf{α)}\enspace Second"));
+    assert!(parts[2].body.contains(r"\textbf{B \& 1}\enspace First"));
+    assert!(!parts[2].body.contains("Hidden"));
+    assert!(parts[3]
+        .prefix
+        .contains(r"50\% \textbackslash{}input\{bad\}"));
+    assert!(parts[4].prefix.contains(r"\textbf{Α3}"));
+    assert!(parts[5].prefix.contains(r"\textbf{Β}"));
+    d["type"] = json!("worksheet");
+    let plain = analyze(&d, &HashMap::new(), "xelatex", "auto").unwrap();
+    assert_eq!(plain.parts[2].body, "Intro\nSecond\nFirst\n");
+    assert!(plain.parts[2].prefix.contains(r"\textbf{1.}"));
 }
 
 #[test]
@@ -659,4 +704,286 @@ pub(super) fn issues_for_test(plan: &Composition) -> Vec<(&str, &str, usize)> {
         .iter()
         .map(|d| (d.code, d.origin.node_id.as_str(), d.origin.line))
         .collect()
+}
+
+fn answer_exam() -> Value {
+    json!({
+        "schemaVersion":1,"revision":4,"engine":"xelatex","preamble":"builtin:article",
+        "type":"exam","template":"exam","title":"Δοκιμαστικό",
+        "assessment":{"totalPoints":20,"step":0.25,"profile":{
+            "kind":"hourly","language":"el","topic":"Έλεγχος","questionCount":2,"minutes":45
+        }},
+        "root":[
+            {"nodeId":"topic","kind":"section","title":"Θέμα Α","numbered":true,"visible":true,"children":[
+                {"nodeId":"first","kind":"exercise","title":"Πρώτη","numbered":true,"visible":true,
+                 "pointHundredths":875,"latex":"Question A",
+                 "answers":{"sourceHash":hash_content("Question A"),"methods":[
+                    {"id":"m1","kind":"short","partId":null,"solutionMethod":"","solutionGrade":"",
+                     "solutionExtent":"","estimatedMinutes":0,"requiredConcepts":[],"text":"42"},
+                    {"id":"proof","kind":"proof","ownerId":"first","hash":"a".repeat(64),
+                     "solutionMethod":"Επαγωγή","solutionGrade":"","solutionExtent":"","requiredConcepts":[]}
+                 ]}},
+                {"nodeId":"second","kind":"exercise","title":"Δεύτερη","numbered":true,"visible":true,
+                 "pointHundredths":1125,"latex":"Question B",
+                 "answers":{"sourceHash":hash_content("Question B"),"methods":[
+                    {"id":"m2","kind":"short","solutionMethod":"","solutionGrade":"",
+                     "solutionExtent":"","estimatedMinutes":0,"requiredConcepts":[],"text":"B answer"}
+                 ]}}
+            ]}
+        ]
+    })
+}
+
+#[test]
+fn editions_separate_public_questions_solutions_keys_and_blank_sheets() {
+    let temp = tempfile::tempdir().unwrap();
+    let solution = temp.path().join("solution.tex");
+    fs::write(
+        &solution,
+        "\\documentclass{article}\n\\begin{document}\nSECRET SOLUTION\n\\end{document}",
+    )
+    .unwrap();
+    let draft = answer_exam();
+    let library = HashMap::new();
+    let student = analyze(&draft, &library, "xelatex", "builtin:article").unwrap();
+    assert!(!student.blocked && student.diagnostics.is_empty());
+    assert_eq!(student.edition, Edition::Student);
+    assert!(!student
+        .parts
+        .iter()
+        .any(|p| p.body.contains("SECRET") || p.body.contains("B answer")));
+
+    let proof = MethodFile {
+        path: solution.clone(),
+        content: fs::read_to_string(&solution).unwrap(),
+    };
+    let material = AnswerMaterial {
+        files: HashMap::from([("proof".into(), proof)]),
+        stale: HashSet::new(),
+    };
+    let teacher = analyze_with_edition(
+        &draft,
+        &library,
+        "xelatex",
+        "builtin:article",
+        Edition::Teacher,
+        Some(material),
+    )
+    .unwrap();
+    assert!(!teacher.blocked, "{:?}", issues_for_test(&teacher));
+    assert_ne!(teacher.fingerprint, student.fingerprint);
+    let text = teacher
+        .parts
+        .iter()
+        .map(|p| format!("{}{}", p.prefix, p.body))
+        .collect::<Vec<_>>()
+        .join("\n");
+    for expected in ["Question A", "SECRET SOLUTION", "42", "B answer", "Επαγωγή"] {
+        assert!(text.contains(expected), "{expected}: {text}");
+    }
+    assert!(teacher.parts.iter().any(|p| p.path.as_ref() == Some(&solution)));
+
+    let key = analyze_with_edition(
+        &draft,
+        &library,
+        "xelatex",
+        "builtin:article",
+        Edition::Answers,
+        None,
+    )
+    .unwrap();
+    assert!(!key.blocked, "{:?}", issues_for_test(&key));
+    let key_text = key.parts.iter().map(|p| p.body.as_str()).collect::<String>();
+    assert!(key_text.contains("42") && key_text.contains("B answer"));
+    assert!(!key_text.contains("Question A") && !key_text.contains("SECRET"));
+
+    let sheet = analyze_with_edition(
+        &draft,
+        &library,
+        "xelatex",
+        "builtin:article",
+        Edition::AnswerSheet,
+        None,
+    )
+    .unwrap();
+    assert!(!sheet.blocked, "{:?}", issues_for_test(&sheet));
+    let sheet_text = sheet.parts.iter().map(|p| p.body.as_str()).collect::<String>();
+    assert!(sheet_text.contains("\\vskip8mm") || sheet_text.contains("\\vbox"));
+    assert!(!sheet_text.contains("Question A") && !sheet_text.contains("SECRET"));
+
+    let grades = analyze_with_edition(
+        &draft,
+        &library,
+        "xelatex",
+        "builtin:article",
+        Edition::ScoreSheet,
+        None,
+    )
+    .unwrap();
+    assert!(!grades.blocked, "{:?}", issues_for_test(&grades));
+    assert_eq!(grades.parts.len(), 1);
+    let table = &grades.parts[0].body;
+    assert!(table.contains("\\begin{longtable}") && table.contains("Άσκηση") == false);
+    assert!(table.contains("Πρώτη") && table.contains("Δεύτερη"));
+    assert!(table.contains("8,75") && table.contains("11,25") && table.contains("20"));
+    assert!(!table.contains("SECRET") && !table.contains("42"));
+    let guide = analyze_with_edition(
+        &draft,
+        &library,
+        "xelatex",
+        "builtin:article",
+        Edition::Guide,
+        None,
+    )
+    .unwrap();
+    assert!(guide.blocked);
+    assert!(guide
+        .diagnostics
+        .iter()
+        .any(|d| d.code == "rubric" && d.detail == "missing"));
+}
+
+#[test]
+fn teacher_edition_blocks_stale_or_missing_answers_without_blocking_students() {
+    let draft = answer_exam();
+    let library = HashMap::new();
+    let mut stale = HashSet::new();
+    stale.insert("first".to_owned());
+    let blocked = analyze_with_edition(
+        &draft,
+        &library,
+        "xelatex",
+        "builtin:article",
+        Edition::Teacher,
+        Some(AnswerMaterial {
+            files: HashMap::new(),
+            stale,
+        }),
+    )
+    .unwrap();
+    assert!(blocked.blocked);
+    assert!(blocked
+        .diagnostics
+        .iter()
+        .any(|d| d.code == "answers" && d.detail == "stale" && d.origin.node_id == "first"));
+    assert!(!blocked
+        .parts
+        .iter()
+        .any(|p| p.prefix.contains("πρώτη") || p.body.contains("SECRET")));
+    let student = analyze(&draft, &library, "xelatex", "builtin:article").unwrap();
+    assert!(!student.blocked && !student.diagnostics.iter().any(|d| d.code == "answers"));
+
+    let mut empty = answer_exam();
+    empty["root"][0]["children"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("answers");
+    empty["root"][0]["children"][1]
+        .as_object_mut()
+        .unwrap()
+        .remove("answers");
+    let missing = analyze_with_edition(
+        &empty,
+        &library,
+        "xelatex",
+        "builtin:article",
+        Edition::Teacher,
+        Some(AnswerMaterial::default()),
+    )
+    .unwrap();
+    assert!(missing.blocked);
+    assert!(missing
+        .diagnostics
+        .iter()
+        .any(|d| d.code == "answers" && d.detail == "missing"));
+    let key = analyze_with_edition(
+        &empty,
+        &library,
+        "xelatex",
+        "builtin:article",
+        Edition::Answers,
+        None,
+    )
+    .unwrap();
+    assert!(key.blocked);
+    assert!(key
+        .diagnostics
+        .iter()
+        .any(|d| d.code == "answers" && d.detail == "missing"));
+    assert!(!analyze(&empty, &library, "xelatex", "builtin:article")
+        .unwrap()
+        .blocked);
+}
+
+#[test]
+fn answer_key_and_teacher_preserve_subquestion_order_and_labels() {
+    let body = "Fragment\n\\begin{enumerate}\n\\item ONE\n\\item TWO\n\\end{enumerate}";
+    let one = body.find("\\item ONE").unwrap();
+    let two = body.find("\\item TWO").unwrap();
+    let end = body.find("\\end{enumerate}").unwrap();
+    let draft = json!({
+        "schemaVersion":1,"revision":0,"engine":"xelatex","preamble":"builtin:article",
+        "type":"exam","template":"exam","title":"Parts",
+        "assessment":{"totalPoints":10,"step":0.25,"profile":{
+            "kind":"hourly","language":"el","topic":"Parts","questionCount":2,"minutes":45
+        }},
+        "root":[{"nodeId":"topic","kind":"section","title":"Topic","numbered":true,"visible":true,
+            "children":[{"nodeId":"q","kind":"exercise","title":"Split","numbered":true,"visible":true,
+            "pointHundredths":1000,"latex":body,
+            "questions":{"fingerprint":hash_content(body),"numberParts":true,"parts":[
+                {"partId":"p1","start":one,"end":two,"included":true,"requires":["p2"],
+                 "pointHundredths":400,"questionType":"short"},
+                {"partId":"p2","start":two,"end":end,"included":true,"requires":[],
+                 "pointHundredths":600,"questionType":"extended"}
+            ]},
+            "answers":{"sourceHash":hash_content(body),"methods":[
+                {"id":"a2","kind":"short","partId":"p2","solutionMethod":"","solutionGrade":"",
+                 "solutionExtent":"","requiredConcepts":[],"text":"Second answer"},
+                {"id":"a1","kind":"short","partId":"p1","solutionMethod":"","solutionGrade":"",
+                 "solutionExtent":"","requiredConcepts":[],"text":"First answer"}
+            ]}}]}
+        ]
+    });
+    let library = HashMap::new();
+    let key = analyze_with_edition(
+        &draft,
+        &library,
+        "xelatex",
+        "builtin:article",
+        Edition::Answers,
+        None,
+    )
+    .unwrap();
+    assert!(!key.blocked, "{:?}", issues_for_test(&key));
+    let text = key
+        .parts
+        .iter()
+        .map(|p| p.body.as_str())
+        .collect::<String>();
+    assert!(text.find("First answer").unwrap() < text.find("Second answer").unwrap());
+    assert!(text.contains("α)") && text.contains("β)"));
+    let sheet = analyze_with_edition(
+        &draft,
+        &library,
+        "xelatex",
+        "builtin:article",
+        Edition::AnswerSheet,
+        None,
+    )
+    .unwrap();
+    assert!(!sheet.blocked, "{:?}", issues_for_test(&sheet));
+    let sheet_text = sheet.parts.iter().map(|p| p.body.as_str()).collect::<String>();
+    assert!(sheet_text.contains("α)") && sheet_text.contains("β)"));
+    assert!(!sheet_text.contains("First answer"));
+    let grades = analyze_with_edition(
+        &draft,
+        &library,
+        "xelatex",
+        "builtin:article",
+        Edition::ScoreSheet,
+        None,
+    )
+    .unwrap();
+    assert!(grades.parts[0].body.contains("α)") && grades.parts[0].body.contains("β)"));
+    assert!(!grades.parts[0].body.contains("First answer"));
 }

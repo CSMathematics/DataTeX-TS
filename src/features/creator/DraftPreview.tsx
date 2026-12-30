@@ -9,24 +9,34 @@ import type { PdfViewMemory } from "../../components/database/PdfViewerContainer
 import { localPdfUrl } from "../../hooks/usePdfState";
 import type { DraftTarget } from "../../services/basketEditor";
 import { useTabsStore } from "../../stores/useTabsStore";
-import { composeDraft, compositionInputs, draftRequest, inputSummary } from "./CompositionReport";
+import { composeDraft, compositionInputs, draftRequest, inputSummary, withCompileError, type Composition } from "./CompositionReport";
 import type { DocumentDraft, DocumentNode } from "./documentDraft";
 import type { OutputHost, OutputMode } from "./DraftOutput";
+import { ExamEditionSelect } from "./ExamEditionSelect";
+import { activeEdition as editionOf, type ExamEdition } from "./examOutputs";
 import styles from "./CreatorWorkspace.module.css";
 
 export const CreatorPdfViewer = lazy(() => import("../../components/database/PdfViewerContainer")
   .then(module => ({ default: module.PdfViewerContainer })));
 
+export type LastPdf = {
+  revision: number; fingerprint: string; pages?: number; stale?: boolean;
+  previewId?: string; exportedPath?: string; edition?: ExamEdition;
+};
 export type PreviewOptions = Pick<OutputHost, "targetTitle" | "captureTarget"> & {
   mode: OutputMode;
+  edition?: ExamEdition;
   onMode: (value: OutputMode) => void;
+  onEdition?: (edition: ExamEdition) => void;
+  setLastPdf?: React.Dispatch<React.SetStateAction<LastPdf | undefined>>;
+  showReport?: (plan?: Composition) => void;
 };
 type Props = PreviewOptions & {
   scope: string; draft: DocumentDraft; nodes: readonly DocumentNode[]; visible: boolean; disabled: boolean;
   onSelect: (id: string) => void;
 };
 type Result = {
-  pdfPath: string | null; engine: string; error: string | null; log: string; nodeId: string | null;
+  pdfPath: string | null; engine: string; error: string | null; log: string; nodeId: string | null; line: number | null;
 };
 type Pdf = { id: string; path: string; revision: number; stamp: string; engine: string };
 type Feedback = { stamp: string; error?: string | null; log?: string; nodeId?: string | null; dirty?: boolean };
@@ -34,8 +44,15 @@ type Job = { id: string; started: boolean };
 const release = (compilationId: string) =>
   void invoke("release_draft_preview_cmd", { compilationId }).catch(() => undefined);
 
-export function DraftPreview({ scope, draft, nodes, visible, disabled, mode, onMode, captureTarget, targetTitle, onSelect }: Props) {
+export function DraftPreview({ scope, draft, nodes, visible, disabled, mode, edition, onMode, onEdition,
+  captureTarget, targetTitle, onSelect, setLastPdf, showReport }: Props) {
   const { t } = useTranslation();
+  const [localEdition, setLocalEdition] = useState<ExamEdition>("student");
+  const currentEdition = editionOf(draft, edition ?? localEdition);
+  const selectEdition = (value: ExamEdition) => {
+    if (edition === undefined) setLocalEdition(value);
+    onEdition?.(value);
+  };
   const [pdf, setPdf] = useState<Pdf>();
   const [feedback, setFeedback] = useState<Feedback>();
   const [busy, setBusy] = useState(false);
@@ -47,6 +64,13 @@ export function DraftPreview({ scope, draft, nodes, visible, disabled, mode, onM
   const verified = useRef<{ stamp: string; fingerprint: string; target: DraftTarget; fresh: boolean } | null>(null);
   const approved = useRef<Set<string> | null>(null);
   const enabled = visible && !disabled && !!nodes.length && draft.savedAt !== null;
+  const previewId = pdf?.id;
+  const recordPages = useCallback((pages: number) => {
+    setLastPdf?.(last => last && last.previewId === previewId && pages !== last.pages ? { ...last, pages } : last);
+  }, [setLastPdf, previewId]);
+  const markStale = useCallback(() => {
+    setLastPdf?.(last => last?.previewId && !last.stale ? { ...last, stale: true } : last);
+  }, [setLastPdf]);
 
   const cancel = useCallback(() => {
     const job = active.current;
@@ -67,13 +91,15 @@ export function DraftPreview({ scope, draft, nodes, visible, disabled, mode, onM
     const invalidate = () => {
       if (!disposed && verified.current === last) {
         verified.current = null;
+        markStale();
+        showReport?.(undefined);
         setGeneration(n => n + 1);
       }
     };
     const check = () => {
       if (active.current) return;
       if (last.target && !last.target.current()) return invalidate();
-      void composeDraft(scope, draft).then(plan => {
+      void composeDraft(scope, draft, currentEdition).then(plan => {
         if (plan.fingerprint !== last.fingerprint) invalidate();
       }).catch(invalidate);
     };
@@ -87,7 +113,7 @@ export function DraftPreview({ scope, draft, nodes, visible, disabled, mode, onM
       unwatch?.();
       window.removeEventListener("focus", check);
     };
-  }, [visible, scope, draft, stamp, feedback, captureTarget]);
+  }, [visible, scope, draft, stamp, feedback, captureTarget, markStale, showReport, currentEdition]);
 
   const refresh = useCallback(async (auto: boolean) => {
     if (!enabled || active.current) return;
@@ -98,13 +124,18 @@ export function DraftPreview({ scope, draft, nodes, visible, disabled, mode, onM
     try {
       const target = mode === "insert" ? captureTarget?.() : undefined;
       if (mode === "insert" && !target) throw "draft_target";
-      const plan = await composeDraft(scope, draft);
+      const plan = await composeDraft(scope, draft, currentEdition);
       if (!current()) return;
+      showReport?.(plan);
       const paths = compositionInputs(plan);
       const dirty = paths.some(path => useTabsStore.getState().getTabById(path)?.isDirty);
       if (plan.blocked) {
+        markStale();
         verified.current = { stamp, fingerprint: plan.fingerprint, target, fresh: true };
-        const issues = plan.diagnostics.map(d => `${t(`composition.problem.${d.code}`)}: ${d.detail}`);
+        const issues = plan.diagnostics.map(d => d.code === "gradingRules" ? t(`rules.issue.${d.detail}`)
+          : d.code === "answers" ? `${t("composition.problem.answers")}: ${t(`answers.outputIssue.${d.detail}`, { defaultValue: d.detail })}`
+          : d.code === "rubric" ? t("composition.problem.rubric")
+          : `${t(`composition.problem.${d.code}`)}: ${d.detail}`);
         const index = plan.firstError ?? -1;
         setFeedback({ stamp, error: issues[index] ?? t("draftOutput.errors.draft_blocked"),
           log: issues.join("\n"), nodeId: plan.diagnostics[index]?.origin.nodeId, dirty });
@@ -125,7 +156,7 @@ export function DraftPreview({ scope, draft, nodes, visible, disabled, mode, onM
       if (target && !target.current()) throw "draft_target";
       job.started = true;
       const result = await invoke<Result>("draft_preview_cmd", {
-        compilationId: job.id, request: { ...draftRequest(scope, draft), trusted: true,
+        compilationId: job.id, request: { ...draftRequest(scope, draft, currentEdition), trusted: true,
           fingerprint: plan.fingerprint, target: target?.destination, multiple: mode === "multiple" },
       });
       if (!current() || target && !target.current()) {
@@ -135,17 +166,25 @@ export function DraftPreview({ scope, draft, nodes, visible, disabled, mode, onM
       }
       verified.current = { stamp, fingerprint: plan.fingerprint, target, fresh: true };
       setFeedback({ stamp, error: result.error, log: result.log, nodeId: result.nodeId, dirty });
-      if (result.pdfPath) setPdf({ id: job.id, path: result.pdfPath, revision: draft.revision, stamp, engine: result.engine });
+      if (result.pdfPath) {
+        setLastPdf?.({ previewId: job.id, revision: draft.revision, fingerprint: plan.fingerprint,
+          ...(currentEdition ? { edition: currentEdition } : {}) });
+        setPdf({ id: job.id, path: result.pdfPath, revision: draft.revision, stamp, engine: result.engine });
+      } else {
+        markStale();
+        if (result.error) showReport?.(withCompileError(plan, result.error, result.nodeId, result.line));
+      }
     } catch (cause) {
       if (!current()) return;
       verified.current = null;
+      markStale();
       const [code, ...details] = String(cause).split(": ");
       const key = ["draft_database_changed", "draft_conflict"].includes(code) ? "draftPreview.changed" : `draftOutput.errors.${code}`;
       setFeedback({ stamp, error: [t(key, { defaultValue: code }), ...details].join(": ") });
     } finally {
       if (current()) { active.current = null; setBusy(false); }
     }
-  }, [captureTarget, draft, enabled, mode, scope, stamp, t]);
+  }, [captureTarget, draft, enabled, mode, scope, stamp, t, setLastPdf, showReport, markStale, currentEdition]);
 
   useEffect(() => {
     if (!enabled || !automatic || busy || feedback?.stamp === stamp) return;
@@ -173,9 +212,10 @@ export function DraftPreview({ scope, draft, nodes, visible, disabled, mode, onM
         {busy ? <Button size="xs" variant="default" onClick={() => {
           setAutomatic(false); approved.current = null; cancel();
         }}>{t("common.cancel")}</Button> :
-          <Button size="xs" leftSection={<IconRefresh size={15}/>} disabled={!enabled}
+          <Button data-exam-focus="pages" size="xs" leftSection={<IconRefresh size={15}/>} disabled={!enabled}
             onClick={() => void refresh(automatic)}>{t("draftPreview.refresh")}</Button>}
       </Group>
+      {currentEdition && <ExamEditionSelect draft={draft} edition={currentEdition} onChange={selectEdition} disabled={busy}/>}
       <Group gap="xs" justify="space-between">
         <Text size="xs" role="status" fw={stale ? 600 : 400}>
           {busy && `${t("draftPreview.busy")} `}
@@ -198,7 +238,7 @@ export function DraftPreview({ scope, draft, nodes, visible, disabled, mode, onM
     {pdf && <div className={styles.pdf}>
       <Suspense fallback={<Text size="sm">{t("common.loading")}</Text>}>
         <CreatorPdfViewer pdfPath={pdf.path} documentKey={`creator:${scope}:${draft.id}:${mode}`}
-          viewMemory={memory.current} pdfUrl={localPdfUrl(pdf.path, pdf.revision)}/>
+          viewMemory={memory.current} onPageCount={recordPages} pdfUrl={localPdfUrl(pdf.path, pdf.revision)}/>
       </Suspense>
     </div>}
   </>;

@@ -9,9 +9,11 @@ import type { DraftTarget } from "../../services/basketEditor";
 import type { TextEdit } from "../../services/packageStudioService";
 import type { Collection } from "../../stores/databaseStore";
 import { useTabsStore } from "../../stores/useTabsStore";
-import { composeDraft, compositionInputs, draftRequest, inputSummary, type Composition } from "./CompositionReport";
+import { composeDraft, compositionInputs, draftRequest, inputSummary, withCompileError, type Composition } from "./CompositionReport";
 import type { DocumentDraft } from "./documentDraft";
-import { CreatorPdfViewer } from "./DraftPreview";
+import { CreatorPdfViewer, type LastPdf } from "./DraftPreview";
+import { ExamEditionSelect } from "./ExamEditionSelect";
+import { activeEdition as editionOf, defaultOutputName, type ExamEdition } from "./examOutputs";
 
 export type OutputHost = {
   collections?: Collection[];
@@ -23,26 +25,53 @@ export type OutputHost = {
 
 type Props = OutputHost & {
   mode?: OutputMode;
+  edition?: ExamEdition;
   onMode?: (value: OutputMode) => void;
+  onEdition?: (edition: ExamEdition) => void;
   scope: string;
   draft: DocumentDraft;
   disabled: boolean;
   run: (task: () => Promise<void>) => Promise<void>;
   showReport: (report?: Composition) => void;
+  onPdf?: (pdf: LastPdf) => void;
   onClose: () => void;
 };
 
 export type OutputMode = "insert" | "single" | "multiple" | "pdf";
 type Result = { mode: "insert"; setup: TextEdit | null; body: string } | { mode: "saved"; path: string }
-  | { mode: "pdf"; path: string | null; error: string | null; log: string };
+  | { mode: "pdf"; path: string | null; pages?: number; error: string | null; log: string };
 const join = (dir: string, name: string) => dir.replace(/[/\\]$/, "") + (dir.includes("\\") ? "\\" : "/") + name;
 
-export function DraftOutput({ scope, draft, disabled, run, showReport, onClose, collections = [],
-  targetTitle, captureTarget, onCreated, onRegistered, mode: selectedMode, onMode }: Props) {
+export function SavedPdf({ path, revision, onClose }: { path: string; revision: number; onClose: () => void }) {
+  const { t } = useTranslation();
+  return <Modal opened fullScreen title={path} onClose={onClose}
+    closeButtonProps={{ "aria-label": t("common.close") }} styles={{ title: { overflowWrap: "anywhere" } }}>
+    <div style={{ position: "relative", height: "calc(100dvh - 100px)", overflow: "hidden" }}>
+      <Suspense fallback={<Text>{t("common.loading")}</Text>}>
+        <CreatorPdfViewer pdfPath={path} pdfUrl={localPdfUrl(path, revision)}/>
+      </Suspense>
+    </div>
+  </Modal>;
+}
+
+export function DraftOutput({ scope, draft, disabled, run, showReport, onPdf, onClose, collections = [],
+  targetTitle, captureTarget, onCreated, onRegistered, mode: selectedMode, onMode,
+  edition, onEdition }: Props) {
   const { t } = useTranslation();
   const [localMode, setMode] = useState<OutputMode>(captureTarget ? "insert" : "single");
   const mode = selectedMode ?? localMode;
-  const [name, setName] = useState(draft.title.replace(/[\\/:*?"<>|\r\n]/g, "-"));
+  const [localEdition, setLocalEdition] = useState<ExamEdition>("student");
+  const currentEdition = editionOf(draft, edition ?? localEdition);
+  function changeEdition(value: ExamEdition) {
+    if (edition === undefined) setLocalEdition(value);
+    onEdition?.(value);
+  }
+  const defaultName = defaultOutputName(draft, currentEdition, t);
+  const [name, setName] = useState(defaultName);
+  const editedName = useRef(false);
+  useEffect(() => {
+    if (!editedName.current) setName(defaultName);
+  }, [defaultName]);
   const [selected, setSelected] = useState<string | null>(collections.length === 1 ? collections[0].name : null);
   const [error, setError] = useState("");
   const [openEditor, setOpenEditor] = useState(true);
@@ -69,7 +98,7 @@ export function DraftOutput({ scope, draft, disabled, run, showReport, onClose, 
     reset();
     const target = mode === "insert" ? captureTarget?.() : undefined;
     if (mode === "insert" && !target) throw "draft_target";
-    const plan = await composeDraft(scope, draft);
+    const plan = await composeDraft(scope, draft, currentEdition);
     showReport(plan);
     if (plan.blocked) throw "draft_blocked";
     const tabs = useTabsStore.getState();
@@ -113,7 +142,7 @@ export function DraftOutput({ scope, draft, disabled, run, showReport, onClose, 
     let result: Result;
     try {
       result = await invoke<Result>("draft_output_cmd", {
-        request: { ...draftRequest(scope, draft), fingerprint: plan.fingerprint, destination, rightsConfirmed },
+        request: { ...draftRequest(scope, draft, currentEdition), fingerprint: plan.fingerprint, destination, rightsConfirmed },
       });
     } finally {
       active.current = null;
@@ -123,14 +152,21 @@ export function DraftOutput({ scope, draft, disabled, run, showReport, onClose, 
       if (result.setup || target.destination.start !== target.destination.end) {
         const changes = result.setup ? `\n\n${t("draftOutput.setup")}\n${result.setup.replacement}` : "";
         if (!await ask(t("draftOutput.confirm", { path: target.destination.path }) + changes, { kind: "warning" })) return;
-        if ((await composeDraft(scope, draft)).fingerprint !== plan.fingerprint) throw "draft_sources_changed";
+        if ((await composeDraft(scope, draft, currentEdition)).fingerprint !== plan.fingerprint) throw "draft_sources_changed";
       }
       if (!target.apply(result.body, result.setup)) throw "draft_target";
       onClose();
     } else if (result.mode === "pdf") {
       setLog(result.log);
-      if (result.path) setSavedPath(result.path);
-      else setError(result.error || t("draftOutput.errors.draft_incomplete"));
+      if (result.path) {
+        setSavedPath(result.path);
+        onPdf?.({ exportedPath: result.path, pages: result.pages, revision: draft.revision, fingerprint: plan.fingerprint,
+          ...(currentEdition ? { edition: currentEdition } : {}) });
+      } else {
+        const message = result.error || t("draftOutput.errors.draft_incomplete");
+        setError(message);
+        if (draft.type === "exam") showReport(withCompileError(plan, message));
+      }
     } else if (result.mode === "saved") {
       onRegistered?.();
       if (openEditor && onCreated) {
@@ -141,6 +177,7 @@ export function DraftOutput({ scope, draft, disabled, run, showReport, onClose, 
   }
 
   return <Stack gap="xs">
+    <ExamEditionSelect draft={draft} edition={currentEdition} onChange={changeEdition} disabled={disabled}/>
     <Select label={t("draftOutput.destination")} value={mode} disabled={disabled} allowDeselect={false}
       data={[
         { value: "insert", label: t("draftOutput.insert"), disabled: !captureTarget },
@@ -157,7 +194,7 @@ export function DraftOutput({ scope, draft, disabled, run, showReport, onClose, 
     </Text> : <>
       <Group gap="xs" align="end">
         <TextInput style={{ flex: "1 1 210px" }} label={t(mode === "multiple" ? "draftOutput.folder" : "database.basket.newDoc.name")}
-            value={name} disabled={disabled} onChange={e => { setName(e.currentTarget.value); reset(); }}/>
+            value={name} disabled={disabled} onChange={e => { editedName.current = true; setName(e.currentTarget.value); reset(); }}/>
         {mode !== "pdf" && <Select style={{ flex: "1 1 210px" }} label={t("draftOutput.collection")} data={collections.map(c => c.name)} searchable
           value={collection?.name ?? null} onChange={value => { setSelected(value); reset(); }} disabled={disabled} allowDeselect={false}/>}
       </Group>
@@ -173,14 +210,7 @@ export function DraftOutput({ scope, draft, disabled, run, showReport, onClose, 
         {t("draftOutput.openPdf")}
       </Button>}
     </Alert>}
-    {viewPdf && savedPath && <Modal opened fullScreen title={savedPath} onClose={() => setViewPdf(false)}
-      closeButtonProps={{ "aria-label": t("common.close") }} styles={{ title: { overflowWrap: "anywhere" } }}>
-      <div style={{ position: "relative", height: "calc(100dvh - 100px)", overflow: "hidden" }}>
-        <Suspense fallback={<Text>{t("common.loading")}</Text>}>
-          <CreatorPdfViewer pdfPath={savedPath} pdfUrl={localPdfUrl(savedPath, draft.revision)}/>
-        </Suspense>
-      </div>
-    </Modal>}
+    {viewPdf && savedPath && <SavedPdf path={savedPath} revision={draft.revision} onClose={() => setViewPdf(false)}/>}
     {error && <Alert color="red" role="alert" style={{ overflowWrap: "anywhere" }}>{error}</Alert>}
     {log && <details><summary style={{ cursor: "pointer" }}>{t("draftPreview.log")}</summary>
       <Text component="pre" size="xs" mah={220} tabIndex={0} style={{ overflow: "auto", whiteSpace: "pre-wrap" }}>{log}</Text>

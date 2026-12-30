@@ -1,5 +1,4 @@
 import React, { useState, useCallback, useEffect } from "react";
-import { invoke } from "@tauri-apps/api/core";
 import {
   Stack,
   ActionIcon,
@@ -8,8 +7,6 @@ import {
   Group,
   ScrollArea,
   Box,
-  UnstyledButton,
-  Button,
 } from "@mantine/core";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import type { IconDefinition } from "@fortawesome/fontawesome-svg-core";
@@ -30,6 +27,7 @@ import { useTranslation } from "react-i18next";
 import { useDatabaseStore } from "../../stores/databaseStore";
 import { PackageStudioSidebarPanel } from "../packages/PackageStudioEntries";
 import { ResizerHandle } from "../ui/ResizerHandle";
+import { OutlineView } from "./OutlineView";
 
 const DatabaseSidebar = React.lazy(() =>
   import("../database/DatabaseSidebar").then((module) => ({
@@ -144,14 +142,6 @@ interface SidebarProps {
 
 export { getFileIcon } from "../shared/tree";
 
-interface OutlineNode {
-  id: string;
-  title: string;
-  level: number;
-  lineNumber: number;
-  children: OutlineNode[];
-}
-
 const NOOP = () => {};
 
 const getSidebarResizeRange = (handle: HTMLElement) => {
@@ -191,111 +181,6 @@ const resizeSidebarFromKeyboard = (
   document.documentElement.style.setProperty("--sidebar-width", `${nextValue}px`);
   return nextValue;
 };
-
-const OutlineView = React.memo<{
-  content: string;
-  onNavigate: (line: number) => void;
-}>(({ content, onNavigate }) => {
-  const { t } = useTranslation();
-  const [outline, setOutline] = useState<OutlineNode[]>([]);
-  const [status, setStatus] = useState<"loading" | "ready" | "error">(
-    "loading",
-  );
-  const [requestVersion, setRequestVersion] = useState(0);
-
-  useEffect(() => {
-    let isMounted = true;
-    setOutline([]);
-    setStatus("loading");
-
-    const fetchOutline = async () => {
-      try {
-        // The Rust outline command returns preformatted display titles.
-        const result = await invoke<OutlineNode[]>("get_outline", { content });
-        if (isMounted) {
-          setOutline(result);
-          setStatus("ready");
-        }
-      } catch (err) {
-        console.error("Failed to parse outline:", err);
-        if (isMounted) setStatus("error");
-      }
-    };
-
-    const timeoutId = setTimeout(fetchOutline, 300);
-
-    return () => {
-      isMounted = false;
-      clearTimeout(timeoutId);
-    };
-  }, [content, requestVersion]);
-
-  if (status === "loading") {
-    return (
-      <Box p="md" role="status" aria-live="polite">
-        <Text size="sm" c="dimmed">
-          {t("sidebar.outlineLoading", { defaultValue: "Loading outline..." })}
-        </Text>
-      </Box>
-    );
-  }
-
-  if (status === "error") {
-    return (
-      <Stack gap="xs" p="md" role="alert">
-        <Text size="sm">
-          {t("sidebar.outlineError", {
-            defaultValue: "Could not load the outline. Try again.",
-          })}
-        </Text>
-        <Button
-          type="button"
-          variant="subtle"
-          size="xs"
-          onClick={() => setRequestVersion((version) => version + 1)}
-        >
-          {t("sidebar.retry", { defaultValue: "Retry" })}
-        </Button>
-      </Stack>
-    );
-  }
-
-  if (outline.length === 0) {
-    return (
-      <Box p="md">
-        <Text size="sm" c="dimmed">
-          {t("sidebar.noStructure")}
-        </Text>
-      </Box>
-    );
-  }
-
-  return (
-    <ScrollArea h="100%">
-      <Stack gap={2} p="xs">
-        {outline.map((node) => (
-          <Tooltip key={node.id} label={node.title} position="right">
-            <UnstyledButton
-              type="button"
-              className="sidebar-outline-item"
-              aria-label={node.title}
-              onClick={() => onNavigate(node.lineNumber)}
-              style={
-                {
-                  "--outline-depth": Math.max(0, node.level - 1),
-                } as React.CSSProperties
-              }
-            >
-              <Text size="sm" truncate>
-                {node.title}
-              </Text>
-            </UnstyledButton>
-          </Tooltip>
-        ))}
-      </Stack>
-    </ScrollArea>
-  );
-});
 
 const GitPanelWithDbFallback = React.memo<{
   projectPath?: string;
@@ -582,21 +467,16 @@ export const Sidebar = React.memo<SidebarProps>(
                 <ScrollArea
                   style={{
                     flex: 1,
-                    // The database and Git panels manage their own scrolling.
-                    // Hide this outer scroll area while either panel is active.
+                    // The database, Git, and outline panels manage their own scrolling.
+                    // Hide this outer scroll area while any of those panels is active.
                     display:
-                      activeSection === "database" || activeSection === "git"
+                      activeSection === "database" ||
+                      activeSection === "git" ||
+                      activeSection === "outline"
                         ? "none"
                         : "flex",
                   }}
                 >
-                  {activeSection === "outline" && (
-                    <OutlineView
-                      content={outlineSource || ""}
-                      onNavigate={onScrollToLine || NOOP}
-                    />
-                  )}
-
                   {activeSection === "bibliography" && (
                     <BibliographySidebarPanel
                       activeFilePath={activeFilePath}
@@ -668,6 +548,16 @@ export const Sidebar = React.memo<SidebarProps>(
                     />
                   )}
                 </ScrollArea>
+
+                {activeSection === "outline" && (
+                  <Box className="sidebar-panel-slot">
+                    <OutlineView
+                      content={outlineSource || ""}
+                      documentKey={activeDocumentPath ?? activeFilePath ?? ""}
+                      onNavigate={onScrollToLine || NOOP}
+                    />
+                  </Box>
+                )}
 
                 {activeSection === "git" && (
                   <Box className="sidebar-panel-slot">

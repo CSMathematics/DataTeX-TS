@@ -133,30 +133,90 @@ impl Drop for TempWorkspace {
     }
 }
 
-fn tex_runtime_path() -> Option<OsString> {
-    let mut paths: Vec<PathBuf> = env::var_os("PATH")
-        .map(|path| env::split_paths(&path).collect())
-        .unwrap_or_default();
+fn collect_texlive_bin_dirs(roots: &[PathBuf]) -> Vec<PathBuf> {
+    let mut year_bins: Vec<(u32, PathBuf)> = Vec::new();
+    for root in roots {
+        let Ok(years) = std::fs::read_dir(root) else {
+            continue;
+        };
+        for year_entry in years.flatten() {
+            let Some(year) = year_entry
+                .file_name()
+                .to_str()
+                .and_then(|name| name.parse::<u32>().ok())
+            else {
+                continue;
+            };
+            let bin_root = year_entry.path().join("bin");
+            let Ok(arches) = std::fs::read_dir(&bin_root) else {
+                continue;
+            };
+            for arch_entry in arches.flatten() {
+                let candidate = arch_entry.path();
+                if candidate.is_dir() {
+                    year_bins.push((year, candidate));
+                }
+            }
+        }
+    }
+    year_bins.sort_by(|(year_a, path_a), (year_b, path_b)| {
+        year_b.cmp(year_a).then_with(|| path_a.cmp(path_b))
+    });
+    year_bins.into_iter().map(|(_, path)| path).collect()
+}
 
-    // Desktop-launched AppImages often do not inherit the interactive shell PATH.
-    // Add common TeX Live locations so a full TeX installation is still found.
-    for path in [
-        "/usr/local/texlive/2026/bin/x86_64-linux",
-        "/usr/local/texlive/2025/bin/x86_64-linux",
-        "/usr/local/texlive/2024/bin/x86_64-linux",
-        "/usr/local/texlive/2023/bin/x86_64-linux",
-        "/opt/texlive/2026/bin/x86_64-linux",
-        "/opt/texlive/2025/bin/x86_64-linux",
-        "/opt/texlive/2024/bin/x86_64-linux",
-        "/Library/TeX/texbin",
-    ] {
-        let candidate = PathBuf::from(path);
-        if candidate.is_dir() && !paths.iter().any(|existing| existing == &candidate) {
-            paths.push(candidate);
+fn discover_texlive_bin_dirs() -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    if cfg!(target_os = "macos") {
+        let texbin = PathBuf::from("/Library/TeX/texbin");
+        if texbin.is_dir() {
+            dirs.push(texbin);
+        }
+        dirs.extend(collect_texlive_bin_dirs(&[PathBuf::from(
+            "/usr/local/texlive",
+        )]));
+    } else if cfg!(target_os = "linux") {
+        let mut roots = vec![
+            PathBuf::from("/usr/local/texlive"),
+            PathBuf::from("/opt/texlive"),
+        ];
+        if let Some(home) = env::var_os("HOME").filter(|value| !value.is_empty()) {
+            roots.push(PathBuf::from(home).join("texlive"));
+        }
+        dirs.extend(collect_texlive_bin_dirs(&roots));
+    }
+    dirs
+}
+
+fn build_tex_runtime_path(current_path: &std::ffi::OsStr, texlive_dirs: &[PathBuf]) -> Option<OsString> {
+    let mut paths: Vec<PathBuf> = env::split_paths(current_path)
+        .filter(|entry| !entry.as_os_str().is_empty())
+        .collect();
+
+    // Desktop-launched AppImages often do not inherit the interactive shell PATH
+    // and can otherwise hit a minimal /usr/bin TeX package before full TeX Live.
+    let has_texlive = paths.iter().any(|existing| texlive_dirs.contains(existing));
+    if !has_texlive && !texlive_dirs.is_empty() {
+        let mut unique_texlive = Vec::new();
+        for dir in texlive_dirs {
+            if !paths.contains(dir) && !unique_texlive.contains(dir) {
+                unique_texlive.push(dir.clone());
+            }
+        }
+        if let Some(usr_bin_index) = paths.iter().position(|entry| entry == Path::new("/usr/bin")) {
+            paths.splice(usr_bin_index..usr_bin_index, unique_texlive);
+        } else {
+            paths.extend(unique_texlive);
         }
     }
 
     env::join_paths(paths).ok()
+}
+
+fn tex_runtime_path() -> Option<OsString> {
+    let current_path = env::var_os("PATH").unwrap_or_default();
+    let texlive_dirs = discover_texlive_bin_dirs();
+    build_tex_runtime_path(&current_path, &texlive_dirs)
 }
 
 #[cfg(windows)]

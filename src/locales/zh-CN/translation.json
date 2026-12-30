@@ -828,6 +828,7 @@
       "filterColumn": "筛选：{{label}}",
       "noResults": "没有文件符合这些筛选条件。",
       "removeConfirm": "从数据库中移除？磁盘上的文件不会被删除。",
+      "rowActions": "文件操作",
       "selectCollectionFirst": "请先选择一个数据库。",
       "loadingGraph": "正在加载图形…",
       "kinds": {
@@ -1204,7 +1205,14 @@
     "agentPrefix": "Agent:",
     "fetchModelsTooltip": "从 API 获取可用模型",
     "fetch": "获取",
-    "model": "模型"
+    "model": "模型",
+    "typing": "助手正在思考…",
+    "retrying": "正在重试请求 ({{attempt}}/{{maxRetries}})…",
+    "continueRun": "继续",
+    "runFailed": "重试后运行已停止。进度已保存。",
+    "runInterrupted": "运行已中断。进度已保存。",
+    "runInProgress": "运行进行中",
+    "stopRun": "停止"
   },
   "tags": {
     "filter": {

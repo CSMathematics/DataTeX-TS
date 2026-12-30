@@ -1,3 +1,5 @@
+import { validAssessment, type Assessment } from "./assessment";
+
 export const layouts = ["worksheet", "notes", "exam"] as const;
 export type Layout = typeof layouts[number];
 export const papers = ["A4", "A5", "Letter"] as const;
@@ -12,7 +14,7 @@ export type DocumentSettings = Record<typeof textFields[number], string> & {
   fontSize: number;
 };
 export const engines = ["auto", "pdflatex", "xelatex", "lualatex"] as const;
-export type Preset = { layout: Layout; settings: DocumentSettings; engine: typeof engines[number] };
+export type Preset = { layout: Layout; settings: DocumentSettings; engine: typeof engines[number]; assessment?: Assessment };
 export type PersonalTemplate = Preset & { name: string };
 
 export function defaults(layout: Layout, studentName: string): DocumentSettings {
@@ -42,7 +44,8 @@ const storageKey = (scope: string) => `datatex:creator:templates:v1:${scope}`;
 export function personalTemplates(scope: string): PersonalTemplate[] {
   const items = JSON.parse(localStorage.getItem(storageKey(scope)) ?? "[]");
   if (!Array.isArray(items) || !items.every(item => typeof item?.name === "string" && item.name.trim()
-    && layouts.includes(item.layout) && engines.includes(item.engine) && validSettings(item.settings))) throw Error("invalid_templates");
+    && layouts.includes(item.layout) && engines.includes(item.engine) && validSettings(item.settings)
+    && (item.assessment === undefined || item.layout === "exam" && validAssessment(item.assessment)))) throw Error("invalid_templates");
   return items;
 }
 
@@ -50,9 +53,10 @@ export function saveTemplate(scope: string, preset: PersonalTemplate) {
   const items = personalTemplates(scope);
   const name = preset.name.trim();
   if (!name || !layouts.includes(preset.layout) || !engines.includes(preset.engine)
-    || !validSettings(preset.settings)) throw Error("invalid_template");
+    || !validSettings(preset.settings) || (preset.assessment !== undefined &&
+      (preset.layout !== "exam" || !validAssessment(preset.assessment)))) throw Error("invalid_template");
   if (items.some(item => item.name.toLowerCase() === name.toLowerCase())) return false;
-  items.push({ name, layout: preset.layout, settings: preset.settings, engine: preset.engine });
+  items.push({ name, layout: preset.layout, settings: preset.settings, engine: preset.engine, assessment: preset.assessment });
   localStorage.setItem(storageKey(scope), JSON.stringify(items));
   return true;
 }

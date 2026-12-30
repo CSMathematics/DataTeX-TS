@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import { useSettingsStore } from "../../stores/settingsStore";
 import type { DocumentDraft, DocumentNode } from "./documentDraft";
+import type { ExamEdition } from "./examOutputs";
 
 type Origin = { nodeId: string; path: string | null; line: number };
 type Reference = { origin: Origin; name: string };
@@ -24,6 +25,7 @@ export type Composition = {
   labels: Record<string, Origin>;
   references: Reference[];
   citations: Reference[];
+  edition?: string;
   diagnostics: Array<{ origin: Origin; code: string; detail: string }>;
 };
 
@@ -34,12 +36,13 @@ export function compositionDefaults() {
   };
 }
 
-export function draftRequest(scope: string, draft: DocumentDraft) {
-  return { scope, id: draft.id, revision: draft.revision, ...compositionDefaults() };
+export function draftRequest(scope: string, draft: DocumentDraft, edition?: ExamEdition) {
+  return { scope, id: draft.id, revision: draft.revision, ...compositionDefaults(),
+    ...(edition ? { edition } : {}) };
 }
 
-export async function composeDraft(scope: string, draft: DocumentDraft) {
-  const plan = await invoke<Composition>("compose_draft_cmd", draftRequest(scope, draft));
+export async function composeDraft(scope: string, draft: DocumentDraft, edition?: ExamEdition) {
+  const plan = await invoke<Composition>("compose_draft_cmd", draftRequest(scope, draft, edition));
   if (plan.revision !== draft.revision) throw "draft_conflict";
   return plan;
 }
@@ -51,6 +54,11 @@ export function compositionInputs(plan: Composition) {
 
 export function inputSummary(paths: string[]) {
   return paths.slice(0, 12).join("\n") + (paths.length > 12 ? `\n+${paths.length - 12}` : "");
+}
+
+export function withCompileError(plan: Composition, detail: string, nodeId?: string | null, line?: number | null): Composition {
+  const origin = { nodeId: nodeId ?? "", line: line ?? 1, path: null };
+  return { ...plan, diagnostics: [...plan.diagnostics, { origin, code: "compile", detail }] };
 }
 
 export function CompositionReport({ plan, nodes, onSelect, source }: {
@@ -78,7 +86,12 @@ export function CompositionReport({ plan, nodes, onSelect, source }: {
               onClick={() => onSelect ? onSelect(origin.nodeId) : document.getElementById(`draft-node-${origin.nodeId}`)?.focus()}>
               {title}
             </Anchor> : <Text size="sm" fw={500}>{source ?? t("composition.document")}</Text>}
-            <Text size="sm">{t(`composition.problem.${code}`)}{detail && `: ${detail}`}</Text>
+            <Text size="sm">{code === "gradingRules" ? `${t("rules.blocked")} ${t(`rules.issue.${detail}`)}`
+              : code === "answers"
+                ? `${t("composition.problem.answers")}: ${t(`answers.outputIssue.${detail}`, { defaultValue: detail })}`
+                : code === "rubric"
+                  ? t("composition.problem.rubric")
+                  : t(`composition.problem.${code}`) + (detail ? `: ${detail}` : "")}</Text>
             <Text size="xs">{origin.path && `${origin.path} · `}{t("composition.line", { n: origin.line })}</Text>
           </div>;
         })}

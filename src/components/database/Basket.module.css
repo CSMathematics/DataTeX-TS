@@ -108,6 +108,7 @@
 
 /* DatabaseView table basket column (Hybrid B+C: label + insertion order). */
 .basketTable {
+  --row-actions-width: 44px;
   --basket-accent: var(--app-success);
   --basket-accent-fg: var(--app-success-contrast);
   --basket-order-bg: color-mix(in srgb, var(--app-success-contrast) 22%, transparent);
@@ -124,9 +125,129 @@
   --basket-mixed-bg: color-mix(in srgb, var(--app-success) 14%, transparent);
 }
 
+.basketTable[data-has-preview="true"] {
+  --row-actions-width: 76px;
+}
+
+.tableScrollViewport {
+  scroll-padding-inline-end: var(--row-actions-width, 76px);
+}
+
+.basketTable tbody tr {
+  --row-bg: var(--mantine-color-body);
+  background-color: var(--row-bg);
+}
+
+.basketTable tbody tr:where([data-striped="odd"]:nth-of-type(odd)) {
+  --row-bg: var(--table-striped-color);
+}
+
 .basketTable tbody tr.basketRow {
-  background-color: var(--basket-row-bg);
+  --row-bg: var(--basket-row-bg);
   box-shadow: inset 3px 0 0 var(--basket-accent);
+}
+
+.basketTable tbody tr[data-selected="true"] {
+  --row-bg: var(--mantine-color-default-hover);
+}
+
+.basketTable tbody tr[data-active="true"] {
+  --row-bg: var(--app-accent-color-dimmed);
+  box-shadow: inset 3px 0 0 var(--app-accent-color);
+}
+
+@media (hover: hover) {
+  .basketTable tbody tr[data-hover]:hover {
+    --row-bg: var(--table-highlight-on-hover-color, var(--table-hover-color));
+  }
+
+  .basketTable tbody tr.basketRow[data-hover]:hover {
+    --row-bg: color-mix(in srgb, var(--app-success) 13%, var(--mantine-color-body));
+  }
+
+  .basketTable tbody tr[data-active="true"][data-hover]:hover {
+    --row-bg: color-mix(in srgb, var(--app-accent-color) 20%, var(--mantine-color-body));
+  }
+}
+
+.basketTable thead th.rowActionsHeader {
+  position: sticky;
+  top: var(--table-sticky-header-offset, 0);
+  inset-inline-end: 0;
+  z-index: 6;
+  width: var(--row-actions-width);
+  min-width: var(--row-actions-width);
+  max-width: var(--row-actions-width);
+  padding-inline: 6px;
+  background-color: var(--mantine-color-body);
+  box-shadow: inset 1px 0 0 var(--mantine-color-default-border);
+}
+
+.basketTable tbody td.rowActionsCell {
+  position: sticky;
+  inset-inline-end: 0;
+  z-index: 1;
+  width: var(--row-actions-width);
+  min-width: var(--row-actions-width);
+  max-width: var(--row-actions-width);
+  padding-inline: 6px;
+  white-space: nowrap;
+  background-color: var(--mantine-color-body);
+  background-image: linear-gradient(var(--row-bg, transparent), var(--row-bg, transparent));
+  box-shadow: inset 1px 0 0 var(--mantine-color-default-border);
+}
+
+.rowActions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  width: 100%;
+  opacity: 0.72;
+  transition: opacity 140ms ease;
+}
+
+.rowActions button {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
+}
+
+.rowActionBtn {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--mantine-radius-sm);
+  background-color: transparent;
+  color: var(--mantine-color-text);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.rowActionBtn:focus-visible {
+  outline: 2px solid var(--app-focus-ring);
+  outline-offset: -2px;
+}
+
+@media (hover: hover) {
+  .rowActionBtn:hover {
+    background-color: var(--mantine-color-default-hover);
+  }
+
+  .basketTable tbody tr:hover .rowActions {
+    opacity: 1;
+  }
+}
+
+.basketTable tbody tr[data-active="true"] .rowActions,
+.basketTable tbody tr[data-selected="true"] .rowActions,
+.basketTable tbody tr:focus-within .rowActions,
+.rowActions:has([aria-expanded="true"]) {
+  opacity: 1;
 }
 
 .basketColHeader {
@@ -302,14 +423,14 @@
 .favoriteBtn {
   display: inline-grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  width: 26px;
+  height: 26px;
   padding: 0;
   border: 0;
   border-radius: 5px;
   background-color: transparent;
   color: var(--mantine-color-dimmed);
-  opacity: 0.3;
+  opacity: 0.55;
   cursor: pointer;
   transition: opacity 140ms ease, color 140ms ease, background-color 140ms ease;
 }
@@ -350,7 +471,9 @@
   .basketAllBtn,
   .basketBtn,
   .basketBtnLayer,
-  .favoriteBtn {
+  .favoriteBtn,
+  .rowActions,
+  .rowActionBtn {
     transition: none;
   }
 }

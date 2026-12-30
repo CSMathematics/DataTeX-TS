@@ -7,9 +7,13 @@ import type { Resource } from "../../stores/databaseStore";
 import type { InsertBasketItem } from "../../stores/insertBasketStore";
 import { composeDraft, CompositionReport, type Composition } from "./CompositionReport";
 import { DraftOutput, type OutputHost, type OutputMode } from "./DraftOutput";
+import type { LastPdf } from "./DraftPreview";
 import type { DraftGuard } from "./DraftHost";
+import type { ExamEdition } from "./examOutputs";
 import { CreatorWorkspace, type WorkspaceEditor } from "./CreatorWorkspace";
 import { TemplatePicker } from "./DocumentSettingsDialog";
+import { AssessmentSummary, ProfilePicker } from "./AssessmentFields";
+import { assessmentForm, changeProfile, presetAssessment, readAssessment } from "./assessment";
 import type { Preset } from "./documentSettings";
 import { isImage } from "./NodeEditor";
 import { answerReviews } from "./answers";
@@ -53,6 +57,7 @@ function useDraftSession({ scope, resources, onClose, workspace, guard, changed 
   const [recent, setRecent] = useState<DraftSummary[]>([]);
   const [versions, setVersions] = useState<DraftSummary[]>();
   const [plan, setPlan] = useState<Composition>();
+  const [lastPdf, setLastPdf] = useState<LastPdf>();
   const [sources, setSources] = useState<Awaited<ReturnType<typeof draftSources>>>();
   const [reviews, setReviews] = useState<string[]>([]);
   const [questionReviews, setQuestionReviews] = useState<string[]>([]);
@@ -66,6 +71,7 @@ function useDraftSession({ scope, resources, onClose, workspace, guard, changed 
   const [editor, setEditor] = useState<WorkspaceEditor>();
   const [preset, setPreset] = useState<Preset>();
   const [outputMode, setOutputMode] = useState<OutputMode>();
+  const [edition, setEdition] = useState<ExamEdition>();
   const titleInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (workspace && !busy && !draft) titleInput.current?.focus();
@@ -106,8 +112,10 @@ function useDraftSession({ scope, resources, onClose, workspace, guard, changed 
     setHistory(previous ? { ...previous, current: saved } : startDraft(saved));
     setVersions(undefined);
     if (!previous) {
+      setLastPdf(undefined);
       setName("");
       setOutputMode(undefined);
+      setEdition(undefined);
       setPreset(undefined);
       setSources(undefined);
     }
@@ -133,14 +141,19 @@ function useDraftSession({ scope, resources, onClose, workspace, guard, changed 
     void run(() => persist(next));
     return next.current;
   }
+  function fromBasket(rows: InsertBasketItem[]) {
+    // Stored baskets only carry IDs and paths. Capture the suggested type once.
+    const profiles = new Map(resources.map(r => [r.id, r.metadata]));
+    return { scope, items: rows.map(row => ({ ...row, metadata: profiles.get(row.id) })) };
+  }
   function create(initial?: InsertBasketItem[]) {
     void run(async () => {
       expected.current = null;
-      const fresh = createDocumentDraft(name.trim(), initial ? { scope, items: initial } : undefined);
+      const fresh = createDocumentDraft(name.trim(), initial && fromBasket(initial));
       setName("");
       setPreset(undefined);
       await persist(startDraft(preset ? { ...fresh, type: preset.layout, template: preset.layout,
-        settings: preset.settings, engine: preset.engine } : fresh));
+        settings: preset.settings, engine: preset.engine, assessment: preset.assessment } : fresh));
     });
   }
   function leave(close: boolean) {
@@ -154,6 +167,7 @@ function useDraftSession({ scope, resources, onClose, workspace, guard, changed 
       setRecent(rows);
       setHistory(undefined);
       setOutputMode(undefined);
+      setEdition(undefined);
       setVersions(undefined);
       setSources(undefined);
       setName("");
@@ -161,9 +175,10 @@ function useDraftSession({ scope, resources, onClose, workspace, guard, changed 
   }
   const disabled = busy || pending || changed;
   const copy = (title: string) => draft && run(async () => open(await copyDraft(scope, draft, title)));
-  const append = (rows: InsertBasketItem[]) => {
-    const root = edit({ type: "append", nodes: createDocumentDraft("", { scope, items: rows }).root })?.root;
-    return root?.[root.length - 1]?.nodeId;
+  const append = (rows: InsertBasketItem[], parentId?: string) => {
+    const root = edit({ type: "append", parentId, nodes: createDocumentDraft("", fromBasket(rows)).root })?.root;
+    const group = root && parentId ? flattenDraft(root).find(n => n.nodeId === parentId)?.children : root;
+    return group?.[group.length - 1]?.nodeId;
   };
   function check(compose: boolean) {
     if (!draft) return;
@@ -196,20 +211,22 @@ function useDraftSession({ scope, resources, onClose, workspace, guard, changed 
     });
   }
   return {
+    lastPdf, setLastPdf,
     titleInput, history, draft, pending, busy, disabled, recent, versions, setVersions, sources, candidates,
     name, setName, error, plan, setPlan, nodes, date, run, persist, open, create, leave, copy, edit, append,
-    check, relink, recover, editor, setEditor, preset, setPreset, outputMode, setOutputMode, reviews, questionReviews, staleMistakes,
+    check, relink, recover, editor, setEditor, preset, setPreset, outputMode, setOutputMode, edition, setEdition, reviews, questionReviews, staleMistakes,
   };
 }
 
 export default function DraftsModal(props: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { scope, items, resources, onClose, workspace, selection, onExpand, changed = false,
     collections, targetTitle, captureTarget, onCreated, onRegistered } = props;
   const {
+    lastPdf, setLastPdf,
     titleInput, history, draft, pending, busy, disabled, recent, versions, setVersions, sources, candidates,
     name, setName, error, plan, setPlan, nodes, date, run, persist, open, create, leave, copy, edit, append,
-    check, relink, recover, editor, setEditor, preset, setPreset, outputMode, setOutputMode, reviews, questionReviews, staleMistakes,
+    check, relink, recover, editor, setEditor, preset, setPreset, outputMode, setOutputMode, edition, setEdition, reviews, questionReviews, staleMistakes,
   } = useDraftSession(props);
 
   const alert = changed ? <Alert color="red" role="alert">{t("creatorDrafts.changed")}</Alert> :
@@ -225,6 +242,16 @@ export default function DraftsModal(props: Props) {
         <TextInput ref={titleInput} data-autofocus label={t("creatorDrafts.name")} value={name} disabled={busy}
           onChange={event => setName(event.currentTarget.value)}/>
         {workspace && <TemplatePicker scope={scope} value={preset} onChange={setPreset} disabled={disabled}/>}
+        {workspace && preset?.layout === "exam" && <>
+          <ProfilePicker kind={preset.assessment?.profile?.kind} disabled={disabled} onChange={kind => {
+            const greek = i18n.language.startsWith("el");
+            setPreset({ ...preset, assessment: preset.assessment
+              ? readAssessment(changeProfile(assessmentForm(preset.assessment, greek), kind, greek))
+              : presetAssessment(kind, greek) });
+          }}/>
+          {preset.assessment && <AssessmentSummary assessment={preset.assessment}/>}
+          <Text size="xs" c="dimmed">{t("assessment.presetHelp")}</Text>
+        </>}
         <Group gap="xs">
           <Button disabled={disabled || !name.trim() || !(selection ?? items).length} onClick={() => create(selection ?? items)}>
             {t(selection ? "creator.fromSelection" : "creatorDrafts.fromBasket", { count: (selection ?? items).length })}
@@ -275,8 +302,20 @@ export default function DraftsModal(props: Props) {
         </Group>
       </>;
   const mode = outputMode ?? (captureTarget ? "insert" : "single");
+  const currentEdition = draft?.type === "exam" ? edition : undefined;
+  function changeMode(value: OutputMode) {
+    if (value !== mode && lastPdf?.previewId) setLastPdf({ ...lastPdf, stale: true });
+    setOutputMode(value);
+  }
+  function changeEdition(value: ExamEdition) {
+    if ((value ?? "student") !== (edition ?? "student") && lastPdf?.previewId) {
+      setLastPdf({ ...lastPdf, stale: true });
+    }
+    setEdition(value);
+  }
   const destination = draft && nodes.length > 0 && <DraftOutput key={`${draft.id}:${draft.revision}`} scope={scope}
-    mode={mode} onMode={setOutputMode}
+    mode={mode} onMode={changeMode} onPdf={setLastPdf}
+    edition={currentEdition} onEdition={changeEdition}
     collections={collections} targetTitle={targetTitle} captureTarget={captureTarget} onCreated={onCreated} onRegistered={onRegistered}
     draft={draft} disabled={disabled} run={run} showReport={setPlan} onClose={onClose}/>;
   const basket = <Button variant="light" size="xs" disabled={disabled || !items.length} onClick={() => append(items)}>
@@ -308,10 +347,11 @@ export default function DraftsModal(props: Props) {
   }
   if (workspace) return <main className={styles.workspace} aria-label="Document Creator">
     {draft && history ? <CreatorWorkspace key={draft.id} scope={scope} editor={editor} setEditor={setEditor}
-      mode={mode} onMode={setOutputMode} captureTarget={captureTarget} targetTitle={targetTitle}
+      mode={mode} onMode={changeMode} edition={currentEdition} onEdition={changeEdition} captureTarget={captureTarget} targetTitle={targetTitle}
+      lastPdf={lastPdf} setLastPdf={setLastPdf} showReport={setPlan}
       history={history} nodes={nodes} resources={resources} staleMistakes={staleMistakes}
       sources={sources} reviews={reviews} questionReviews={questionReviews} sourceInfo={sourceInfo} edit={edit} append={append} disabled={disabled} busy={busy}
-      status={status} alert={alert} basket={basket} manage={manage} checks={checks} plan={plan}
+      status={status} alert={alert} basket={basket} basketItems={items} manage={manage} checks={checks} plan={plan}
       onCheck={() => check(true)} onHistory={() => run(async () => setVersions(await listDrafts(scope, draft.id)))}
       destination={destination} onClose={close} onRecent={() => leave(false)} changed={changed}/>
       : <div className={styles.home}><Stack gap="md">

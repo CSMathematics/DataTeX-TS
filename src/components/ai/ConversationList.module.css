@@ -78,6 +78,19 @@
   );
 }
 
+.itemRunSpinner {
+  animation: itemRunSpin 1.2s linear infinite;
+}
+
+@keyframes itemRunSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .itemMain {
   flex: 1;
   min-width: 0;

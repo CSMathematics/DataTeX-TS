@@ -5,6 +5,8 @@ import {
 } from "@mantine/core";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
+import { AssessmentFields, AssessmentSummary } from "./AssessmentFields";
+import { assessmentForm, presetAssessment, readAssessment } from "./assessment";
 import type { Resource } from "../../stores/databaseStore";
 import type { DocumentDraft, DraftAction } from "./documentDraft";
 import {
@@ -20,7 +22,7 @@ type Choice = Preset & { name?: string };
 export function TemplatePicker({ scope, value, disabled, onChange }: {
   scope: string; value?: Choice; disabled?: boolean; onChange: (choice?: Choice) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   let personal: PersonalTemplate[] = [];
   let failed = false;
   try { personal = personalTemplates(scope); } catch { failed = true; }
@@ -34,12 +36,14 @@ export function TemplatePicker({ scope, value, disabled, onChange }: {
     value={value?.name ? `personal:${value.name}` : value?.layout ?? ""} onChange={event => {
       const key = event.currentTarget.value;
       const layout = layouts.find(l => l === key);
-      onChange(layout ? { layout, settings: defaults(layout, t("creator.page.studentName")), engine: "auto" }
+      onChange(layout ? { layout, settings: defaults(layout, t("creator.page.studentName")), engine: "auto",
+        assessment: layout === "exam" ? presetAssessment("hourly", i18n.language.startsWith("el")) : undefined }
         : personal.find(p => `personal:${p.name}` === key));
     }}/>;
 }
 
-export function DocumentSettingsDialog({ draft, scope, resources, disabled, onCancel, onApply }: {
+export function DocumentSettingsDialog({ draft, scope, resources, disabled, onCancel, onApply, focus }: {
+  focus?: "total" | "duration";
   draft: DocumentDraft; scope: string; resources: Resource[]; disabled: boolean; onCancel: () => void;
   onApply: (action: Extract<DraftAction, { type: "configure" }>) => void;
 }) {
@@ -48,6 +52,9 @@ export function DocumentSettingsDialog({ draft, scope, resources, disabled, onCa
   const [title, setTitle] = useState(draft.title);
   const [layout, setLayout] = useState(draft.type);
   const [enabled, setEnabled] = useState(!!draft.settings);
+  const greek = i18n.language.startsWith("el");
+  const [edited, setForm] = useState<ReturnType<typeof assessmentForm>>();
+  const form = edited ?? (draft.assessment && assessmentForm(draft.assessment, greek));
   const [personalName, setPersonalName] = useState<string>();
   const [settings, setSettings] = useState(() => draft.settings ?? defaults(layout, label("studentName")));
   const [engine, setEngine] = useState(draft.engine);
@@ -75,6 +82,9 @@ export function DocumentSettingsDialog({ draft, scope, resources, disabled, onCa
     setPersonalName(preset?.name);
     setMessage("");
     if (!preset) return;
+    if (preset.layout === "exam" && preset.assessment && (preset.name || !form)) {
+      setForm(assessmentForm(preset.assessment, greek));
+    }
     if (preset.name) {
       setSettings(preset.settings);
       setEngine(preset.engine);
@@ -89,8 +99,10 @@ export function DocumentSettingsDialog({ draft, scope, resources, disabled, onCa
   }
   const valid = validSettings(settings);
   const incompatible = !!settings.font.trim() && engine === "pdflatex";
-  const activeLayout = enabled ? layout : draft.type;
+  const activeLayout = enabled ? layout : draft.settings ? "worksheet" : draft.type;
   const exam = activeLayout === "exam";
+  const assessment = edited ? readAssessment(edited) : draft.assessment;
+  const invalidProfile = !!edited && !assessment;
   const deductionCents = parseDeduction(deduction);
   const hintInvalid = hintMode !== "none" && !exam && useDeduction && deductionCents === null;
   const hintOutput: HintOutput | undefined = hintMode === "none" || exam || hintInvalid ? undefined : {
@@ -105,7 +117,7 @@ export function DocumentSettingsDialog({ draft, scope, resources, disabled, onCa
     <TextInput key={key} label={label(key)} value={settings[key]} onChange={e => update({ [key]: e.currentTarget.value })}/>;
   function save() {
     try {
-      const saved = saveTemplate(scope, { name, layout, settings, engine });
+      const saved = saveTemplate(scope, { name, layout, settings, engine, assessment: exam ? assessment : undefined });
       setMessage(saved ? "saved" : "duplicate");
       if (saved) {
         setPersonalName(name.trim());
@@ -118,7 +130,13 @@ export function DocumentSettingsDialog({ draft, scope, resources, disabled, onCa
     <Stack gap="sm">
       <TemplatePicker scope={scope} value={enabled ? { layout, settings, engine, name: personalName } : undefined} onChange={choose}/>
       {!enabled && <Text size="sm" c="dimmed">{label("plainHint")}</Text>}
-      <TextInput data-autofocus required label={label("title")} value={title} onChange={e => setTitle(e.currentTarget.value)}/>
+      <TextInput data-autofocus={!focus || undefined} required label={label("title")} value={title} onChange={e => setTitle(e.currentTarget.value)}/>
+      {exam && <>
+        <AssessmentFields focus={focus} form={form ?? assessmentForm({ totalPoints: 20, step: 0.25 }, greek)}
+          onChange={next => { setForm(next); setMessage(""); }}/>
+        {assessment && <AssessmentSummary assessment={assessment}/>}
+      </>}
+      {invalidProfile && <Alert role="alert" color="red">{t("assessment.invalid")}</Alert>}
       <Stack gap="xs">
         <Text fw={500} size="sm">{label("hintOutput")}</Text>
         {exam ? <Text size="xs" c="dimmed">{label("hintsExam")}</Text> : <>
@@ -199,15 +217,15 @@ export function DocumentSettingsDialog({ draft, scope, resources, disabled, onCa
           <Group align="end" gap="xs">
             <TextInput style={{ flex: "1 1 180px" }} label={label("name")} value={name}
               onChange={e => { setName(e.currentTarget.value); setMessage(""); }}/>
-            <Button variant="default" disabled={disabled || !name.trim() || !valid || incompatible} onClick={save}>{label("store")}</Button>
+            <Button variant="default" disabled={disabled || !name.trim() || !valid || incompatible || invalidProfile} onClick={save}>{label("store")}</Button>
           </Group>
           {message && <Text size="sm" role="status" c={message === "saved" ? undefined : "red"}>{label(message)}</Text>}
         </details>
       </>}
       <Group justify="end" className={styles.settingsActions}>
         <Button variant="default" onClick={onCancel}>{t("common.cancel")}</Button>
-        <Button disabled={disabled || !title.trim() || enabled && (!valid || incompatible) || hintInvalid}
-          onClick={() => onApply({ type: "configure", title: title.trim(), layout: enabled ? layout : draft.type,
+        <Button disabled={disabled || !title.trim() || enabled && (!valid || incompatible) || hintInvalid || invalidProfile}
+          onClick={() => onApply({ type: "configure", title: title.trim(), layout: activeLayout, assessment,
             engine: enabled ? engine : draft.engine, settings: enabled ? settings : undefined, hintOutput })}>
           {t("common.save")}
         </Button>

@@ -1,4 +1,9 @@
-import { useAIStore, Message } from "../stores/aiStore";
+import {
+  useAIStore,
+  Message,
+  ConversationRunState,
+  ToolCallTrace,
+} from "../stores/aiStore";
 import { buildRuntimeProviderConfig } from "./providerService";
 import { getProviderDefinition } from "./aiProviders";
 import { modelOverrideKey, resolveModelInfo } from "./modelCatalog";
@@ -16,6 +21,8 @@ import {
 
 export interface AIChatRunOptions {
   conversationId?: string;
+  /** Resume from the backend checkpoint instead of rebuilding history. */
+  resume?: boolean;
 }
 
 export interface AIProvider {
@@ -67,6 +74,24 @@ function createRunId(): string {
     return `run-${crypto.randomUUID()}`;
   }
   return `run-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+function updateRunState(
+  conversationId: string | undefined,
+  updater: (run: ConversationRunState) => ConversationRunState,
+) {
+  if (!conversationId) return;
+  useAIStore.getState().updateConversationRun(conversationId, updater);
+}
+
+function redactArgumentsPreview(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  return value
+    .replace(
+      /("?(?:api[_-]?key|token|password|secret|sessionKey)"?\s*[:=]\s*"?)([^",\s}]+)/gi,
+      "$1[redacted]",
+    )
+    .slice(0, 300);
 }
 
 function payloadMatchesRun(payload: any, runId: string): boolean {
@@ -272,7 +297,192 @@ export const aiProxy = {
           }
         });
 
-        await Promise.all([response, finished, errorListener, toolCall, proposal]);
+        const retryListener = register("agent-retry", (event: any) => {
+          const payload = event?.payload;
+          if (!payloadMatchesRun(payload, runId)) return;
+          if (!payload || typeof payload !== "object") return;
+          const attempt = Number(payload.attempt ?? 0);
+          const maxRetries = Number(payload.maxRetries ?? 0);
+          const error = String(payload.error ?? "Retrying request");
+          updateRunState(conversationId, (run) => ({
+            ...run,
+            status: "retrying",
+            runId,
+            retryAttempt: attempt,
+            maxRetries,
+            error,
+            updatedAt: Date.now(),
+            thoughts: [
+              ...run.thoughts,
+              {
+                kind: "thought",
+                text: `Retrying ${attempt}/${maxRetries}…`,
+              },
+            ],
+          }));
+        });
+
+        const runStateListeners: Array<Promise<void>> = [];
+        if (conversationId) {
+          runStateListeners.push(
+            register("agent-thought", (event: any) => {
+              const payload = event?.payload;
+              if (!payloadMatchesRun(payload, runId)) return;
+              const text =
+                typeof payload === "string"
+                  ? payload
+                  : String(payload?.text ?? "");
+              if (!text) return;
+              updateRunState(conversationId, (run) => ({
+                ...run,
+                status: run.status === "retrying" ? "running" : run.status,
+                updatedAt: Date.now(),
+                thoughts: [...run.thoughts, { kind: "thought", text }],
+              }));
+            }),
+            register("agent-observation", (event: any) => {
+              const payload = event?.payload;
+              if (!payloadMatchesRun(payload, runId)) return;
+              const observation =
+                typeof payload === "string"
+                  ? payload
+                  : String(payload?.text ?? "");
+              if (!observation) return;
+              const abbreviated =
+                observation.length > 400
+                  ? `${observation.substring(0, 400)}…`
+                  : observation;
+              updateRunState(conversationId, (run) => ({
+                ...run,
+                updatedAt: Date.now(),
+                thoughts: [
+                  ...run.thoughts,
+                  { kind: "observation", text: abbreviated },
+                ],
+              }));
+            }),
+            register("agent-reasoning", (event: any) => {
+              const payload = event?.payload;
+              if (!payloadMatchesRun(payload, runId)) return;
+              if (!useAIStore.getState().generation.showReasoning) return;
+              const reasoning =
+                typeof payload === "string"
+                  ? payload
+                  : String(payload?.text ?? "");
+              if (!reasoning.trim()) return;
+              updateRunState(conversationId, (run) => ({
+                ...run,
+                updatedAt: Date.now(),
+                thoughts: [...run.thoughts, { kind: "thought", text: reasoning }],
+              }));
+            }),
+            register("agent-usage", (event: any) => {
+              const payload = event?.payload;
+              if (!payloadMatchesRun(payload, runId)) return;
+              const usage =
+                payload && typeof payload === "object" && "usage" in payload
+                  ? payload.usage
+                  : payload;
+              if (!usage || typeof usage !== "object") return;
+              updateRunState(conversationId, (run) => ({
+                ...run,
+                updatedAt: Date.now(),
+                usageEvents: [...(run.usageEvents ?? []), usage],
+              }));
+            }),
+            register("agent-tool-call", (event: any) => {
+              const payload = event?.payload;
+              if (!payloadMatchesRun(payload, runId)) return;
+              if (!payload || typeof payload !== "object") return;
+              const trace: ToolCallTrace = {
+                callId:
+                  typeof payload.callId === "string"
+                    ? payload.callId
+                    : undefined,
+                name: String(payload.name ?? "tool"),
+                status: "running",
+                argumentsPreview: redactArgumentsPreview(payload.arguments),
+              };
+              updateRunState(conversationId, (run) => ({
+                ...run,
+                status: run.status === "retrying" ? "running" : run.status,
+                updatedAt: Date.now(),
+                toolTrace: [...run.toolTrace, trace],
+                thoughts: [
+                  ...run.thoughts,
+                  { kind: "tool", text: `Calling ${trace.name}` },
+                ],
+              }));
+            }),
+            register("agent-tool-result", (event: any) => {
+              const payload = event?.payload;
+              if (!payloadMatchesRun(payload, runId)) return;
+              if (!payload || typeof payload !== "object") return;
+              const callId =
+                typeof payload.callId === "string" ? payload.callId : undefined;
+              const name = String(payload.name ?? "tool");
+              const content = String(payload.content ?? "");
+              let rejected = false;
+              let resultOk = !payload.isError;
+              try {
+                const parsed = JSON.parse(content);
+                if (parsed && typeof parsed === "object") {
+                  rejected = Boolean(parsed.rejected);
+                  resultOk = Boolean(parsed.ok) && !payload.isError;
+                }
+              } catch {
+                // Non-JSON tool output uses the backend isError flag.
+              }
+              const status: ToolCallTrace["status"] = rejected
+                ? "rejected"
+                : resultOk
+                  ? "success"
+                  : "error";
+              updateRunState(conversationId, (run) => {
+                let matched = false;
+                const nextTrace = run.toolTrace.map((entry) => {
+                  if (matched) return entry;
+                  if (callId ? entry.callId === callId : entry.name === name) {
+                    matched = true;
+                    return {
+                      ...entry,
+                      status,
+                      resultPreview: content.slice(0, 2000),
+                    };
+                  }
+                  return entry;
+                });
+                if (!matched) {
+                  nextTrace.push({
+                    callId,
+                    name,
+                    status,
+                    resultPreview: content.slice(0, 2000),
+                  });
+                }
+                return {
+                  ...run,
+                  updatedAt: Date.now(),
+                  toolTrace: nextTrace,
+                  thoughts: [
+                    ...run.thoughts,
+                    { kind: "tool", text: `${name}: ${status}` },
+                  ],
+                };
+              });
+            }),
+          );
+        }
+
+        await Promise.all([
+          response,
+          finished,
+          errorListener,
+          toolCall,
+          proposal,
+          retryListener,
+          ...runStateListeners,
+        ]);
         if (!runStillActive()) return;
 
         // Map frontend messages to backend AgentMessage format.
@@ -289,6 +499,8 @@ export const aiProxy = {
           runId,
           systemPrompt,
           tools,
+          conversationId: conversationId ?? null,
+          resume: options?.resume ?? false,
         });
       } catch (e: any) {
         if (cleanupDone) return;

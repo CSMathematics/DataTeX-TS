@@ -1,6 +1,9 @@
 //! Read-only preparation of a specific draft revision. No TeX execution or writes.
+mod assessment;
+mod editions;
+mod grading;
 pub(crate) mod hints;
-mod layout;
+pub(super) mod layout;
 pub(crate) mod mistakes;
 pub(crate) mod output;
 mod page;
@@ -9,7 +12,11 @@ pub(super) mod questions;
 mod tests;
 mod tex;
 
-use super::{identifier, load, message, project, validate_nodes, INVALID};
+use super::{
+    answers::{self, AnswerMaterial},
+    identifier, load, message, project, validate_nodes, INVALID,
+};
+pub(crate) use editions::Edition;
 use crate::{
     bibliography::parser::parse_bibliography,
     history::hash_content,
@@ -35,6 +42,7 @@ pub(crate) struct Composition {
     blocked: bool,
     first_error: Option<usize>,
     fingerprint: String,
+    edition: Edition,
     #[serde(skip)]
     files: BTreeMap<PathBuf, Arc<str>>,
     #[serde(skip)]
@@ -246,6 +254,7 @@ pub(crate) async fn compose_draft_cmd(
     revision: i64,
     default_engine: String,
     default_preamble: String,
+    edition: Option<Edition>,
 ) -> Result<Composition, String> {
     checked_plan(
         &state,
@@ -254,6 +263,7 @@ pub(crate) async fn compose_draft_cmd(
         revision,
         &default_engine,
         &default_preamble,
+        edition.unwrap_or_default(),
     )
     .await
 }
@@ -265,6 +275,7 @@ async fn checked_plan(
     revision: i64,
     default_engine: &str,
     default_preamble: &str,
+    edition: Edition,
 ) -> Result<Composition, String> {
     let pool = project(state, scope).await?;
     let payload = load(&pool, id, None).await?;
@@ -274,7 +285,14 @@ async fn checked_plan(
     }
     let mut refs = vec![];
     validate_nodes(&mut draft["root"], scope, &mut HashSet::new(), &mut refs)?;
-    let plan = prepare(&pool, draft, default_engine, default_preamble).await?;
+    let plan = prepare_with(
+        &pool,
+        draft,
+        default_engine,
+        default_preamble,
+        edition,
+    )
+    .await?;
     project(state, scope).await?;
     if load(&pool, id, None).await? != payload {
         return Err("draft_conflict".into());
@@ -297,7 +315,27 @@ async fn prepare(
     default_engine: &str,
     default_preamble: &str,
 ) -> Result<Composition, String> {
+    prepare_with(
+        pool,
+        draft,
+        default_engine,
+        default_preamble,
+        Edition::Student,
+    )
+    .await
+}
+
+async fn prepare_with(
+    pool: &SqlitePool,
+    draft: Value,
+    default_engine: &str,
+    default_preamble: &str,
+    edition: Edition,
+) -> Result<Composition, String> {
     if draft["schemaVersion"] != 1 {
+        return Err(INVALID.into());
+    }
+    if edition != Edition::Student && draft["type"] != "exam" {
         return Err(INVALID.into());
     }
     let mut nodes = Vec::new();
@@ -324,14 +362,29 @@ async fn prepare(
         library.extend(resources(pool, &preambles).await?);
     }
     let defaults = (default_engine.to_owned(), default_preamble.to_owned());
-    tokio::task::spawn_blocking(move || analyze(&draft, &library, &defaults.0, &defaults.1))
-        .await
-        .map_err(|e| e.to_string())?
+    let answer_material = if edition == Edition::Teacher {
+        Some(answers::teacher_material(pool, &draft["root"]).await?)
+    } else {
+        None
+    };
+    tokio::task::spawn_blocking(move || {
+        analyze_with_edition(
+            &draft,
+            &library,
+            &defaults.0,
+            &defaults.1,
+            edition,
+            answer_material,
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[derive(Default)]
 struct Analyzer {
     plan: Composition,
+    answer_material: Option<AnswerMaterial>,
     stack: Vec<PathBuf>,
     images: Vec<PathBuf>,
     bibliography: HashSet<String>,
@@ -350,6 +403,7 @@ fn engine_name(value: &str) -> Option<&str> {
 }
 
 pub(super) fn validate_settings(draft: &Value) -> Result<(), &'static str> {
+    grading::read(draft)?;
     hints::output(draft)?;
     page::settings(draft).map(|_| ())
 }
@@ -360,10 +414,34 @@ fn analyze(
     default_engine: &str,
     default_pre: &str,
 ) -> Result<Composition, String> {
-    let mut a = Analyzer::default();
+    analyze_with_edition(
+        draft,
+        library,
+        default_engine,
+        default_pre,
+        Edition::Student,
+        None,
+    )
+}
+
+fn analyze_with_edition(
+    draft: &Value,
+    library: &HashMap<String, Resource>,
+    default_engine: &str,
+    default_pre: &str,
+    edition: Edition,
+    answer_material: Option<AnswerMaterial>,
+) -> Result<Composition, String> {
+    let mut a = Analyzer {
+        answer_material,
+        ..Default::default()
+    };
+    a.plan.edition = edition;
     a.plan.revision = super::counter(&draft["revision"])?;
     let mut nodes = vec![];
     visible(&draft["root"], &mut nodes);
+    let greek = Edition::greek(draft);
+    let mut printed_answers = false;
     let document = Origin {
         node_id: String::new(),
         path: None,
@@ -398,7 +476,16 @@ fn analyze(
     }
     let document_images = a.images.clone();
     let mut numbers = HashMap::new();
-    for node in nodes {
+    let exam_labels = layout::exam_labels(draft);
+    let instructions =
+        grading::read(draft)?.and_then(|rules| match rules.instructions(draft, &exam_labels) {
+            Ok(text) => Some(text),
+            Err(reason) => {
+                a.issue(&document, "gradingRules", reason);
+                None
+            }
+        });
+    for node in nodes.iter().copied() {
         let row = node["resource"]["id"]
             .as_str()
             .and_then(|id| library.get(id));
@@ -410,7 +497,7 @@ fn analyze(
         let local = node["latex"].as_str();
         let kind = node["kind"].as_str().unwrap_or_default();
         let section = matches!(kind, "section" | "subsection");
-        let heading = layout::heading(node, &mut numbers);
+        let heading = layout::heading(node, &mut numbers, exam_labels.get(origin.node_id.as_str()));
         if booklet && node.get("hints").is_none() {
             continue;
         }
@@ -533,7 +620,7 @@ fn analyze(
         let body_line = line_at(&text, start);
         let original = &text[start..end];
         let mut body = if let Some(questions) = node.get("questions") {
-            let Some(arranged) = questions::arrange(original, questions) else {
+            let Some(arranged) = questions::arrange(original, questions, &exam_labels) else {
                 a.issue(&origin.at(body_line), "questions", "");
                 continue;
             };
@@ -541,37 +628,75 @@ fn analyze(
         } else {
             original.to_owned()
         };
-        if !booklet && node["mistakes"].get("activity").is_some() {
-            let Some(content) = mistakes::render(node, original, draft) else {
-                a.issue(&origin, "mistakes", "");
-                continue;
-            };
-            if !content.is_empty() {
-                if !a.accept_text(&origin, content.len(), "mistakes") {
-                    continue;
+        if edition == Edition::ScoreSheet {
+            continue;
+        }
+        if edition == Edition::Answers {
+            match kind {
+                "section" | "subsection" => {
+                    if !heading.is_empty() {
+                        body = std::mem::take(&mut heading);
+                    }
                 }
-                body.push_str("\n\n");
-                body.push_str(&content);
+                "pageBreak" => {}
+                "exercise" if editions::is_final_exercise(node) => {
+                    if let Some(content) = editions::short_key_body(node, &exam_labels, greek) {
+                        body = content;
+                        printed_answers = true;
+                    } else {
+                        continue;
+                    }
+                }
+                _ => continue,
             }
         }
-        if let Some(policy) = hint_output.as_ref().filter(|_| node.get("hints").is_some()) {
-            let Some(content) = policy.render(node, original) else {
-                a.issue(&origin, "hints", "");
-                continue;
-            };
-            if booklet && content.is_empty() {
-                continue;
-            }
-            if !content.is_empty() {
-                if !a.accept_text(&origin, content.len(), "hints") {
-                    continue;
+        if edition == Edition::AnswerSheet {
+            match kind {
+                "section" | "subsection" => {
+                    if !heading.is_empty() {
+                        body = std::mem::take(&mut heading);
+                    }
                 }
-                printed_hints = true;
-                if booklet {
-                    body = content;
-                } else {
+                "pageBreak" => {}
+                "exercise" if editions::is_final_exercise(node) => {
+                    body = editions::answer_sheet_body(node, &exam_labels, greek).unwrap_or_default();
+                }
+                _ => continue,
+            }
+        }
+        if matches!(edition, Edition::Student | Edition::Teacher) {
+            if !booklet && node["mistakes"].get("activity").is_some() {
+                let Some(content) = mistakes::render(node, original, draft) else {
+                    a.issue(&origin, "mistakes", "");
+                    continue;
+                };
+                if !content.is_empty() {
+                    if !a.accept_text(&origin, content.len(), "mistakes") {
+                        continue;
+                    }
                     body.push_str("\n\n");
                     body.push_str(&content);
+                }
+            }
+            if let Some(policy) = hint_output.as_ref().filter(|_| node.get("hints").is_some()) {
+                let Some(content) = policy.render(node, original) else {
+                    a.issue(&origin, "hints", "");
+                    continue;
+                };
+                if booklet && content.is_empty() {
+                    continue;
+                }
+                if !content.is_empty() {
+                    if !a.accept_text(&origin, content.len(), "hints") {
+                        continue;
+                    }
+                    printed_hints = true;
+                    if booklet {
+                        body = content;
+                    } else {
+                        body.push_str("\n\n");
+                        body.push_str(&content);
+                    }
                 }
             }
         }
@@ -630,15 +755,42 @@ fn analyze(
         }
         a.scan(&origin.at(body_line), &body, root.as_deref(), false);
         a.stack.clear();
+        let node_id = origin.node_id.clone();
         a.plan.parts.push(Part {
-            node_id: origin.node_id,
-            path: origin.path,
+            node_id,
+            path: origin.path.clone(),
             prefix,
             body,
             body_line,
             preamble,
             preamble_path,
         });
+        if edition == Edition::Teacher
+            && a.append_teacher_answers(node, &origin, &exam_labels, greek)
+        {
+            printed_answers = true;
+        }
+    }
+    if edition == Edition::ScoreSheet {
+        let table = editions::score_sheet_table(draft, &nodes, &exam_labels, greek);
+        a.scan(&document, &table, None, false);
+        a.plan.parts.push(Part {
+            node_id: String::new(),
+            path: None,
+            prefix: String::new(),
+            body: table,
+            body_line: 1,
+            preamble: String::new(),
+            preamble_path: None,
+        });
+    }
+    if edition == Edition::Guide {
+        a.issue(&document, "rubric", "missing");
+    } else if matches!(edition, Edition::Teacher | Edition::Answers)
+        && !printed_answers
+        && !a.plan.diagnostics.iter().any(|d| d.code == "answers")
+    {
+        a.issue(&document, "answers", "missing");
     }
     if let Some(policy) = hint_output {
         if printed_hints {
@@ -716,7 +868,16 @@ fn analyze(
         a.plan.preamble = content;
     }
     if let Some(settings) = settings {
-        settings.apply(draft, &mut a, library, &document)?;
+        settings.apply(
+            draft,
+            &mut a,
+            library,
+            &document,
+            instructions.as_deref().unwrap_or_default(),
+            edition,
+        )?;
+    } else if let (Some(text), Some(first)) = (instructions, a.plan.parts.first_mut()) {
+        first.prefix.insert_str(0, &text);
     }
     for reference in a
         .plan
@@ -784,6 +945,180 @@ fn allowed_root(row: &Resource) -> Option<PathBuf> {
 }
 
 impl Analyzer {
+    fn scan_solution_preamble(&mut self, origin: &Origin, text: &str) {
+        let masked = tex::masked(text);
+        let analysis = analyze_latex_packages(&masked, 0);
+        for declaration in analysis.declarations {
+            let loc = origin.at(declaration.range.start.line);
+            match declaration.kind {
+                PackageDeclarationKind::UsePackage
+                | PackageDeclarationKind::RequirePackage => {
+                    self.package(&loc, &declaration.name, &declaration.options);
+                }
+                PackageDeclarationKind::TikzLibrary => {
+                    self.package(&loc, "tikz", &[]);
+                    self.plan
+                        .definitions
+                        .insert(format!("tikz:{}", declaration.name), declaration.raw);
+                }
+                _ => {}
+            }
+        }
+        for command in tex::commands(&masked, text) {
+            let loc = origin.at(command.line);
+            let value = command.value.trim();
+            let name = command.name;
+            if !tex::definition(name) && name != "setmainfont" {
+                continue;
+            }
+            let key = if name == "setmainfont" {
+                self.native.get_or_insert_with(|| loc.clone());
+                name.into()
+            } else if matches!(name, "definecolor" | "colorlet") {
+                format!("color:{value}")
+            } else {
+                value.to_string()
+            };
+            if self
+                .plan
+                .definitions
+                .get(&key)
+                .is_some_and(|existing| existing != command.code)
+            {
+                self.issue(&loc, "definition", key);
+            } else {
+                self.plan.definitions.insert(key, command.code.into());
+            }
+        }
+    }
+
+    fn append_teacher_answers(
+        &mut self,
+        node: &Value,
+        origin: &Origin,
+        labels: &HashMap<&str, String>,
+        greek: bool,
+    ) -> bool {
+        if !node["answers"]["methods"]
+            .as_array()
+            .is_some_and(|methods| !methods.is_empty())
+        {
+            return false;
+        }
+        let material = self.answer_material.take();
+        if material
+            .as_ref()
+            .is_some_and(|material| material.stale.contains(&origin.node_id))
+        {
+            self.issue(origin, "answers", "stale");
+            self.answer_material = material;
+            return false;
+        }
+        let ordered = editions::ordered_methods(node, labels, greek);
+        let mut printed = false;
+        for (label, method) in ordered {
+            let kind = method["kind"].as_str().unwrap_or_default();
+            let heading = editions::teacher_heading(label.as_deref(), method, greek);
+            let prefix = format!(
+                "\\par\\medskip\\noindent\\textbf{{{heading}}}\\par\\smallskip\n"
+            );
+            if kind == "short" {
+                let Some(text) = method["text"]
+                    .as_str()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                else {
+                    continue;
+                };
+                if !self.accept_text(origin, text.len(), "answers") {
+                    continue;
+                }
+                let body = text.to_owned();
+                let sol_origin = Origin {
+                    node_id: origin.node_id.clone(),
+                    path: origin.path.clone(),
+                    line: 1,
+                };
+                self.scan(&sol_origin, &body, None, false);
+                self.plan.parts.push(Part {
+                    node_id: origin.node_id.clone(),
+                    path: origin.path.clone(),
+                    prefix,
+                    body,
+                    body_line: 1,
+                    preamble: String::new(),
+                    preamble_path: None,
+                });
+                printed = true;
+                continue;
+            }
+            let id = method["id"].as_str().unwrap_or_default();
+            let Some(file) = material.as_ref().and_then(|m| m.files.get(id)).cloned() else {
+                self.issue(origin, "answers", "stale");
+                continue;
+            };
+            if !self.accept_text(origin, file.content.len(), "answers") {
+                continue;
+            }
+            let masked = tex::masked(&file.content);
+            let bounds = match document_bounds(&masked) {
+                Ok(bounds) => bounds,
+                Err(_) => {
+                    self.issue(origin, "answers", "invalid");
+                    continue;
+                }
+            };
+            let (preamble, body) = match bounds {
+                Some([pre, from, to]) => (
+                    file.content[..pre].to_owned(),
+                    file.content[from..to].to_owned(),
+                ),
+                None => (String::new(), file.content.clone()),
+            };
+            if body.trim().is_empty() {
+                self.issue(origin, "answers", "empty");
+                continue;
+            }
+            let path = match file.path.canonicalize() {
+                Ok(path) if path.is_file() => path,
+                _ => {
+                    self.issue(origin, "answers", "missing");
+                    continue;
+                }
+            };
+            if !self.plan.files.contains_key(&path) {
+                self.plan
+                    .files
+                    .insert(path.clone(), Arc::from(file.content.as_str()));
+            }
+            let root = path.parent().filter(|parent| parent.parent().is_some());
+            let sol_origin = Origin {
+                node_id: origin.node_id.clone(),
+                path: Some(path.clone()),
+                line: 1,
+            };
+            self.stack.push(path.clone());
+            if !preamble.trim().is_empty() {
+                self.scan_solution_preamble(&sol_origin, &preamble);
+            }
+            self.scan(&sol_origin, &body, root, false);
+            self.stack.clear();
+            let preamble_path = (!preamble.trim().is_empty()).then(|| path.clone());
+            self.plan.parts.push(Part {
+                node_id: origin.node_id.clone(),
+                path: Some(path),
+                prefix,
+                body,
+                body_line: 1,
+                preamble,
+                preamble_path,
+            });
+            printed = true;
+        }
+        self.answer_material = material;
+        printed
+    }
+
     fn issue(&mut self, origin: &Origin, code: &'static str, detail: impl Into<String>) {
         self.plan.diagnostics.push(Issue {
             origin: origin.clone(),

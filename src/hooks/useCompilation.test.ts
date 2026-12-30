@@ -123,6 +123,10 @@ describe("compiled PDF refresh", () => {
     });
     await act(async () => notice());
     expect(setCompileError).toHaveBeenCalledWith("Error: Compilation stopped by user");
+    expect(result.current.showLogPanel).toBe(true);
+    expect(result.current.logEntries).toEqual([
+      { type: "error", line: 0, message: "Error: Compilation stopped by user" },
+    ]);
     expect(result.current.pdfRefreshTrigger).toBe(1);
   });
 

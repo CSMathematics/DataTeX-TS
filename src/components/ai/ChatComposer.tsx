@@ -21,6 +21,7 @@ import {
   IconChevronDown,
   IconGauge,
   IconPlugConnected,
+  IconPlayerStop,
   IconPlus,
   IconRefresh,
   IconRobot,
@@ -97,6 +98,7 @@ interface ChatComposerProps {
   input: string;
   onInputChange: (value: string) => void;
   onSend: () => void;
+  onStop?: () => void;
   loading: boolean;
   modelValue: string;
   modelOptions: ModelOptionGroup[];
@@ -1220,6 +1222,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   input,
   onInputChange,
   onSend,
+  onStop,
   loading,
   modelValue,
   modelOptions,
@@ -1694,24 +1697,32 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
           )}
 
           <span className={styles.composerHint}>{t("ai.sendHint")}</span>
-          <Tooltip label={t("ai.send")}>
-            <ActionIcon
-              className={`${styles.sendButton}`}
-              variant="filled"
-              radius="xl"
-              size="md"
-              onClick={onSend}
-              disabled={!canSend}
-              aria-label={t("ai.send")}
-              aria-busy={loading}
-            >
-              {loading ? (
-                <Loader size={14} color="var(--app-text-on-accent)" />
-              ) : (
-                <IconArrowUp size={16} />
-              )}
-            </ActionIcon>
-          </Tooltip>
+          {(() => {
+            const stopMode = Boolean(onStop) && loading;
+            const actionLabel = stopMode ? t("ai.stopRun") : t("ai.send");
+            return (
+              <Tooltip label={actionLabel}>
+                <ActionIcon
+                  className={`${styles.sendButton}`}
+                  variant="filled"
+                  radius="xl"
+                  size="md"
+                  onClick={stopMode ? onStop : onSend}
+                  disabled={stopMode ? false : !canSend}
+                  aria-label={actionLabel}
+                  aria-busy={loading && !stopMode}
+                >
+                  {stopMode ? (
+                    <IconPlayerStop size={16} />
+                  ) : loading ? (
+                    <Loader size={14} color="var(--app-text-on-accent)" />
+                  ) : (
+                    <IconArrowUp size={16} />
+                  )}
+                </ActionIcon>
+              </Tooltip>
+            );
+          })()}
         </div>
       </div>
       {permissionMode === "plan" && (

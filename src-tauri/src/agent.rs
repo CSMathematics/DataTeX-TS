@@ -1,11 +1,13 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use tauri::Emitter;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use tauri::{Emitter, Manager};
 use tokio::sync::{oneshot, watch, Mutex};
 
-use crate::ai::{self, ProviderConfig};
+use crate::ai::{self, ChatError, ProviderConfig};
 use crate::database::DatabaseManager;
 use crate::tools::{ToolDefinition, ToolRegistry};
 use crate::vectors::VectorStoreState;
@@ -40,6 +42,14 @@ pub struct ToolCallFunction {
 pub struct ToolResultPayload {
     pub content: String,
     pub is_error: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AgentCheckpoint {
+    pub conversation_id: String,
+    pub run_id: String,
+    pub messages: Vec<AgentMessage>,
+    pub updated_at_ms: u64,
 }
 
 pub struct AgentState {
@@ -96,10 +106,262 @@ CRITICAL RULES:
 4. When a tool returns rejected/cancelled/error, report that honestly and do not retry destructively without the user's request.
 5. Keep responses concise and reply in the user's language.";
 
+pub const MAX_CHAT_RETRIES: u32 = 5;
+const RETRY_BASE_DELAY_MS: u64 = 1_000;
+const RETRY_MAX_DELAY_MS: u64 = 16_000;
+const RETRY_MAX_RETRY_AFTER_MS: u64 = 60_000;
+
+pub const INTERRUPTED_TOOL_RESULT: &str = "Error: Tool call was interrupted before a result was returned. The outcome is unknown; do not assume it succeeded.";
+
 fn cancelled_payload() -> ToolResultPayload {
     ToolResultPayload {
         content: "Error: Cancelled by user".to_string(),
         is_error: true,
+    }
+}
+
+fn system_message(content: String) -> AgentMessage {
+    AgentMessage {
+        role: "system".to_string(),
+        content: Some(content),
+        tool_calls: None,
+        tool_call_id: None,
+        raw_content: None,
+        reasoning: None,
+        usage: None,
+    }
+}
+
+/// Exponential backoff (1s, 2s, 4s, 8s, 16s) with deterministic jitter.
+/// A provider Retry-After value takes precedence, capped at 60s.
+pub fn retry_delay_ms(retry_index: u32, seed: u64, retry_after_ms: Option<u64>) -> u64 {
+    if let Some(ms) = retry_after_ms {
+        return ms.min(RETRY_MAX_RETRY_AFTER_MS);
+    }
+    let multiplier = 1u64.checked_shl(retry_index.min(20)).unwrap_or(u64::MAX);
+    let base = RETRY_BASE_DELAY_MS
+        .saturating_mul(multiplier)
+        .min(RETRY_MAX_DELAY_MS);
+    let jitter_span = (base / 5).max(1);
+    let mixed = seed
+        .wrapping_mul(6364136223846793005)
+        .wrapping_add((retry_index as u64 + 1).wrapping_mul(1442695040888963407));
+    let offset = mixed % (jitter_span * 2 + 1);
+    base.saturating_sub(jitter_span)
+        .saturating_add(offset)
+        .clamp(1, RETRY_MAX_DELAY_MS)
+}
+
+fn retry_seed() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_nanos() as u64)
+        .unwrap_or(0)
+}
+
+enum RetryOutcome {
+    Response(AgentMessage),
+    Cancelled(&'static str),
+    Failed(ChatError),
+}
+
+async fn call_with_retries<F, Fut, D, R>(
+    mut attempt: F,
+    cancel_rx: &mut watch::Receiver<bool>,
+    delay_for: D,
+    max_retries: u32,
+    mut on_retry: R,
+) -> RetryOutcome
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = Result<AgentMessage, ChatError>>,
+    D: Fn(u32, Option<u64>) -> u64,
+    R: FnMut(u32, u64, &ChatError),
+{
+    let mut retries = 0u32;
+    loop {
+        if *cancel_rx.borrow() {
+            return RetryOutcome::Cancelled("Stopped");
+        }
+        let result = tokio::select! {
+            biased;
+            changed = cancel_rx.changed() => {
+                if changed.is_err() {
+                    return RetryOutcome::Cancelled("Superseded");
+                }
+                let reason = if *cancel_rx.borrow() { "Stopped" } else { "Superseded" };
+                return RetryOutcome::Cancelled(reason);
+            }
+            result = attempt() => result,
+        };
+        match result {
+            Ok(message) => return RetryOutcome::Response(message),
+            Err(error) => {
+                if !error.retryable || retries >= max_retries {
+                    return RetryOutcome::Failed(error);
+                }
+                retries += 1;
+                let delay = delay_for(retries - 1, error.retry_after_ms);
+                on_retry(retries, delay, &error);
+                let sleep = tokio::time::sleep(Duration::from_millis(delay));
+                tokio::pin!(sleep);
+                tokio::select! {
+                    biased;
+                    changed = cancel_rx.changed() => {
+                        if changed.is_err() {
+                            return RetryOutcome::Cancelled("Superseded");
+                        }
+                        let reason = if *cancel_rx.borrow() { "Stopped" } else { "Superseded" };
+                        return RetryOutcome::Cancelled(reason);
+                    }
+                    _ = &mut sleep => {}
+                }
+            }
+        }
+    }
+}
+
+fn sanitize_conversation_id(id: &str) -> String {
+    let safe: String = id
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    if safe.is_empty() {
+        "conversation".to_string()
+    } else {
+        safe
+    }
+}
+
+fn checkpoint_dir(app_handle: &tauri::AppHandle) -> Option<PathBuf> {
+    app_handle
+        .path()
+        .app_data_dir()
+        .ok()
+        .map(|dir| dir.join("agent-checkpoints"))
+}
+
+fn checkpoint_path_in(dir: &Path, conversation_id: &str) -> PathBuf {
+    dir.join(format!("{}.json", sanitize_conversation_id(conversation_id)))
+}
+
+fn save_checkpoint_in(
+    dir: &Path,
+    conversation_id: &str,
+    run_id: &str,
+    messages: &[AgentMessage],
+) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let checkpoint = AgentCheckpoint {
+        conversation_id: conversation_id.to_string(),
+        run_id: run_id.to_string(),
+        messages: messages.to_vec(),
+        updated_at_ms: SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|duration| duration.as_millis() as u64)
+            .unwrap_or(0),
+    };
+    let json = serde_json::to_string_pretty(&checkpoint).map_err(|e| e.to_string())?;
+    let path = checkpoint_path_in(dir, conversation_id);
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, json).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+fn load_checkpoint_in(dir: &Path, conversation_id: &str) -> Option<AgentCheckpoint> {
+    let raw = std::fs::read_to_string(checkpoint_path_in(dir, conversation_id)).ok()?;
+    serde_json::from_str(&raw).ok()
+}
+
+fn clear_checkpoint_in(dir: &Path, conversation_id: &str) {
+    let _ = std::fs::remove_file(checkpoint_path_in(dir, conversation_id));
+}
+
+fn save_checkpoint(
+    app_handle: &tauri::AppHandle,
+    conversation_id: Option<&str>,
+    run_id: &str,
+    messages: &[AgentMessage],
+) {
+    let Some(conversation_id) = conversation_id else {
+        return;
+    };
+    let Some(dir) = checkpoint_dir(app_handle) else {
+        return;
+    };
+    if let Err(error) = save_checkpoint_in(&dir, conversation_id, run_id, messages) {
+        println!(
+            "[AGENT] Could not save checkpoint for {}: {}",
+            conversation_id, error
+        );
+    }
+}
+
+fn load_checkpoint(app_handle: &tauri::AppHandle, conversation_id: &str) -> Option<AgentCheckpoint> {
+    let dir = checkpoint_dir(app_handle)?;
+    load_checkpoint_in(&dir, conversation_id)
+}
+
+fn clear_checkpoint(app_handle: &tauri::AppHandle, conversation_id: Option<&str>) {
+    let Some(conversation_id) = conversation_id else {
+        return;
+    };
+    let Some(dir) = checkpoint_dir(app_handle) else {
+        return;
+    };
+    clear_checkpoint_in(&dir, conversation_id);
+}
+
+/// Add "interrupted/unknown" tool results for assistant tool calls that never
+/// received a result, so a resumed run does not execute them blindly again.
+pub fn repair_dangling_tool_calls(messages: &mut Vec<AgentMessage>) {
+    let mut i = 0;
+    while i < messages.len() {
+        if messages[i].role == "assistant" {
+            if let Some(calls) = messages[i].tool_calls.clone() {
+                if !calls.is_empty() {
+                    let mut missing: Vec<String> =
+                        calls.iter().map(|call| call.id.clone()).collect();
+                    let mut j = i + 1;
+                    while j < messages.len() && messages[j].role == "tool" {
+                        if let Some(id) = messages[j].tool_call_id.clone() {
+                            missing.retain(|item| item != &id);
+                        }
+                        j += 1;
+                    }
+                    let inserts: Vec<AgentMessage> = missing
+                        .into_iter()
+                        .map(|call_id| AgentMessage {
+                            role: "tool".to_string(),
+                            content: Some(INTERRUPTED_TOOL_RESULT.to_string()),
+                            tool_calls: None,
+                            tool_call_id: Some(call_id),
+                            raw_content: None,
+                            reasoning: None,
+                            usage: None,
+                        })
+                        .collect();
+                    if !inserts.is_empty() {
+                        let count = inserts.len();
+                        for (offset, msg) in inserts.into_iter().enumerate() {
+                            messages.insert(j + offset, msg);
+                        }
+                        i = j + count;
+                        continue;
+                    }
+                    i = j;
+                    continue;
+                }
+            }
+        }
+        i += 1;
     }
 }
 
@@ -125,6 +387,8 @@ pub async fn start_agent_cmd(
     run_id: Option<String>,
     system_prompt: Option<String>,
     tools: Option<Vec<ToolDefinition>>,
+    conversation_id: Option<String>,
+    resume: Option<bool>,
     state: tauri::State<'_, GlobalAgent>,
     app_handle: tauri::AppHandle,
     app_state: tauri::State<'_, crate::AppState>,
@@ -139,12 +403,14 @@ pub async fn start_agent_cmd(
                 .unwrap_or(0)
         )
     });
+    let resume = resume.unwrap_or(false);
     println!(
-        "[AGENT] Starting run {} provider={} model={} history={}",
+        "[AGENT] Starting run {} provider={} model={} history={} resume={}",
         run_id,
         config.provider,
         config.model.as_deref().unwrap_or("default"),
-        chat_history.len()
+        chat_history.len(),
+        resume
     );
 
     let db_manager = app_state.db_manager.clone();
@@ -163,29 +429,50 @@ pub async fn start_agent_cmd(
     let prompt = system_prompt
         .filter(|value| !value.trim().is_empty())
         .unwrap_or_else(|| DEFAULT_AGENT_PROMPT.to_string());
-    agent.add_message(AgentMessage {
-        role: "system".to_string(),
-        content: Some(prompt),
-        tool_calls: None,
-        tool_call_id: None,
-        raw_content: None,
-        reasoning: None,
-        usage: None,
-    });
 
-    for mut msg in chat_history {
-        // Tool calls are reconstructed by the backend loop; frontend history is text-only.
-        msg.tool_calls = None;
-        msg.tool_call_id = None;
-        agent.add_message(msg);
+    let stored_checkpoint = if resume {
+        conversation_id
+            .as_deref()
+            .and_then(|id| load_checkpoint(&app_handle, id))
+    } else {
+        None
+    };
+
+    if let Some(checkpoint) = stored_checkpoint {
+        let mut stored = checkpoint.messages;
+        if !stored.iter().any(|message| message.role == "system") {
+            stored.insert(0, system_message(prompt));
+        }
+        repair_dangling_tool_calls(&mut stored);
+        println!(
+            "[AGENT] Resuming run {} from checkpoint with {} messages",
+            run_id,
+            stored.len()
+        );
+        agent.messages = stored;
+    } else {
+        agent.add_message(system_message(prompt));
+        for mut msg in chat_history {
+            // Tool calls are reconstructed by the backend loop; frontend history is text-only.
+            msg.tool_calls = None;
+            msg.tool_call_id = None;
+            agent.add_message(msg);
+        }
     }
 
+    let initial_messages = agent.messages.clone();
     let state_clone = state.0.clone();
     {
         let mut agent_guard = state.0.lock().await;
         let previous = agent_guard.replace(agent);
         drop(previous);
     }
+    save_checkpoint(
+        &app_handle,
+        conversation_id.as_deref(),
+        &run_id,
+        &initial_messages,
+    );
 
     let app_handle_clone = app_handle.clone();
     tauri::async_runtime::spawn(async move {
@@ -235,36 +522,50 @@ pub async fn start_agent_cmd(
                 serde_json::json!({ "runId": run_id, "text": "Thinking..." }),
             );
 
-            if *cancel_rx.borrow() {
-                let _ = app_handle.emit(
-                    "agent-finished",
-                    serde_json::json!({ "runId": run_id, "reason": "Stopped" }),
-                );
-                break;
-            }
+            let seed = retry_seed();
+            let outcome = call_with_retries(
+                || ai::chat(&messages, &tool_defs, &config),
+                &mut cancel_rx,
+                |retry_index, retry_after| retry_delay_ms(retry_index, seed, retry_after),
+                MAX_CHAT_RETRIES,
+                |attempt, delay_ms, error| {
+                    let _ = app_handle.emit(
+                        "agent-retry",
+                        serde_json::json!({
+                            "runId": run_id,
+                            "attempt": attempt,
+                            "maxRetries": MAX_CHAT_RETRIES,
+                            "delayMs": delay_ms,
+                            "error": error.message,
+                            "retryable": error.retryable,
+                            "status": error.status,
+                        }),
+                    );
+                },
+            )
+            .await;
 
-            let response_result = tokio::select! {
-                biased;
-                _ = cancel_rx.changed() => {
-                    let reason = if *cancel_rx.borrow() { "Stopped" } else { "Superseded" };
+            let response_msg = match outcome {
+                RetryOutcome::Response(response) => response,
+                RetryOutcome::Cancelled(reason) => {
                     let _ = app_handle.emit(
                         "agent-finished",
                         serde_json::json!({ "runId": run_id, "reason": reason }),
                     );
                     break;
                 }
-                result = ai::chat(&messages, &tool_defs, &config) => {
-                    result.map_err(|error| error.to_string())
-                }
-            };
-
-            let response_msg = match response_result {
-                Ok(response) => response,
-                Err(message) => {
-                    println!("[AGENT] Error in run {}: {}", run_id, message);
+                RetryOutcome::Failed(error) => {
+                    println!("[AGENT] Error in run {}: {}", run_id, error.message);
                     let _ = app_handle.emit(
                         "agent-error",
-                        serde_json::json!({ "runId": run_id, "error": message }),
+                        serde_json::json!({
+                            "runId": run_id,
+                            "error": error.message,
+                            "retryable": error.retryable,
+                            "status": error.status,
+                            "attempts": MAX_CHAT_RETRIES + 1,
+                            "maxRetries": MAX_CHAT_RETRIES,
+                        }),
                     );
                     break;
                 }
@@ -285,13 +586,26 @@ pub async fn start_agent_cmd(
                 );
             }
 
-            {
+            let checkpoint_snapshot = {
                 let mut guard = state_arc.lock().await;
                 if let Some(agent) = guard.as_mut() {
                     if agent.run_id == run_id {
                         agent.add_message(response_msg.clone());
+                        Some(agent.messages.clone())
+                    } else {
+                        None
                     }
+                } else {
+                    None
                 }
+            };
+            if let Some(snapshot) = checkpoint_snapshot {
+                save_checkpoint(
+                    &app_handle,
+                    conversation_id.as_deref(),
+                    &run_id,
+                    &snapshot,
+                );
             }
 
             // Bail out if stop requested while awaiting provider.
@@ -321,6 +635,7 @@ pub async fn start_agent_cmd(
                         serde_json::json!({ "runId": run_id, "text": content }),
                     );
                 }
+                clear_checkpoint(&app_handle, conversation_id.as_deref());
                 let _ = app_handle.emit(
                     "agent-finished",
                     serde_json::json!({ "runId": run_id, "reason": "Done" }),
@@ -429,7 +744,7 @@ pub async fn start_agent_cmd(
                     }),
                 );
 
-                {
+                let tool_checkpoint = {
                     let mut guard = state_arc.lock().await;
                     if let Some(agent) = guard.as_mut() {
                         if agent.run_id == run_id {
@@ -442,8 +757,21 @@ pub async fn start_agent_cmd(
                                 reasoning: None,
                                 usage: None,
                             });
+                            Some(agent.messages.clone())
+                        } else {
+                            None
                         }
+                    } else {
+                        None
                     }
+                };
+                if let Some(snapshot) = tool_checkpoint {
+                    save_checkpoint(
+                        &app_handle,
+                        conversation_id.as_deref(),
+                        &run_id,
+                        &snapshot,
+                    );
                 }
 
                 let stop_requested = {
@@ -542,4 +870,229 @@ pub async fn stop_agent_cmd(
         let _ = tx.send(cancelled_payload());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn user_message(content: &str) -> AgentMessage {
+        AgentMessage {
+            role: "user".to_string(),
+            content: Some(content.to_string()),
+            tool_calls: None,
+            tool_call_id: None,
+            raw_content: None,
+            reasoning: None,
+            usage: None,
+        }
+    }
+
+    fn assistant_with_call(id: &str) -> AgentMessage {
+        AgentMessage {
+            role: "assistant".to_string(),
+            content: None,
+            tool_calls: Some(vec![ToolCall {
+                id: id.to_string(),
+                function: ToolCallFunction {
+                    name: "read_file".to_string(),
+                    arguments: "{}".to_string(),
+                },
+            }]),
+            tool_call_id: None,
+            raw_content: None,
+            reasoning: None,
+            usage: None,
+        }
+    }
+
+    fn tool_message(id: &str, content: &str) -> AgentMessage {
+        AgentMessage {
+            role: "tool".to_string(),
+            content: Some(content.to_string()),
+            tool_calls: None,
+            tool_call_id: Some(id.to_string()),
+            raw_content: None,
+            reasoning: None,
+            usage: None,
+        }
+    }
+
+    #[test]
+    fn retry_delay_grows_exponentially_with_bounded_jitter() {
+        for index in 0..5u32 {
+            let base = 1000u64 << index;
+            let delay = retry_delay_ms(index, 42, None);
+            assert!(delay >= base - base / 5, "index {index}: {delay}");
+            assert!(delay <= base + base / 5, "index {index}: {delay}");
+        }
+        assert!(retry_delay_ms(9, 7, None) <= RETRY_MAX_DELAY_MS);
+    }
+
+    #[test]
+    fn retry_delay_honors_retry_after_and_cap() {
+        assert_eq!(retry_delay_ms(0, 1, Some(2500)), 2500);
+        assert_eq!(retry_delay_ms(0, 1, Some(999_999)), RETRY_MAX_RETRY_AFTER_MS);
+    }
+
+    #[test]
+    fn repair_adds_interrupted_result_for_dangling_call() {
+        let mut messages = vec![
+            user_message("go"),
+            assistant_with_call("call-1"),
+            user_message("again"),
+        ];
+        repair_dangling_tool_calls(&mut messages);
+        assert_eq!(messages.len(), 4);
+        assert_eq!(messages[2].role, "tool");
+        assert_eq!(messages[2].tool_call_id.as_deref(), Some("call-1"));
+        assert_eq!(messages[2].content.as_deref(), Some(INTERRUPTED_TOOL_RESULT));
+    }
+
+    #[test]
+    fn repair_keeps_existing_tool_results() {
+        let mut messages = vec![
+            user_message("go"),
+            assistant_with_call("call-1"),
+            tool_message("call-1", "{\"ok\":true}"),
+        ];
+        repair_dangling_tool_calls(&mut messages);
+        assert_eq!(messages.len(), 3);
+        assert_eq!(messages[2].content.as_deref(), Some("{\"ok\":true}"));
+    }
+
+    #[test]
+    fn checkpoint_roundtrip_and_clear() {
+        let dir = std::env::temp_dir().join(format!(
+            "datatex-agent-checkpoint-test-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let messages = vec![user_message("hello"), assistant_with_call("call-1")];
+        save_checkpoint_in(&dir, "conv/1", "run-1", &messages).unwrap();
+        let loaded = load_checkpoint_in(&dir, "conv/1").expect("checkpoint");
+        assert_eq!(loaded.run_id, "run-1");
+        assert_eq!(loaded.messages.len(), 2);
+        assert_eq!(loaded.messages[1].tool_calls.as_ref().unwrap()[0].id, "call-1");
+        clear_checkpoint_in(&dir, "conv/1");
+        assert!(load_checkpoint_in(&dir, "conv/1").is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn retryable_error() -> ChatError {
+        ChatError {
+            message: "HTTP 503 Service Unavailable".to_string(),
+            status: Some(503),
+            retryable: true,
+            retry_after_ms: None,
+        }
+    }
+
+    fn ok_response() -> AgentMessage {
+        AgentMessage {
+            role: "assistant".to_string(),
+            content: Some("done".to_string()),
+            tool_calls: None,
+            tool_call_id: None,
+            raw_content: None,
+            reasoning: None,
+            usage: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn retries_then_succeeds() {
+        let attempts = Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let counter = attempts.clone();
+        let (_tx, mut rx) = watch::channel(false);
+        let mut retries_seen = Vec::new();
+        let outcome = call_with_retries(
+            move || {
+                let counter = counter.clone();
+                async move {
+                    let attempt = counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    if attempt < 2 {
+                        Err(retryable_error())
+                    } else {
+                        Ok(ok_response())
+                    }
+                }
+            },
+            &mut rx,
+            |_, _| 0,
+            MAX_CHAT_RETRIES,
+            |attempt, _, _| retries_seen.push(attempt),
+        )
+        .await;
+        assert!(matches!(outcome, RetryOutcome::Response(_)));
+        assert_eq!(attempts.load(std::sync::atomic::Ordering::SeqCst), 3);
+        assert_eq!(retries_seen, vec![1, 2]);
+    }
+
+    #[tokio::test]
+    async fn stops_after_retry_budget() {
+        let attempts = Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let counter = attempts.clone();
+        let (_tx, mut rx) = watch::channel(false);
+        let outcome = call_with_retries(
+            move || {
+                let counter = counter.clone();
+                async move {
+                    counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    Err(retryable_error())
+                }
+            },
+            &mut rx,
+            |_, _| 0,
+            MAX_CHAT_RETRIES,
+            |_, _, _| {},
+        )
+        .await;
+        assert!(matches!(outcome, RetryOutcome::Failed(_)));
+        assert_eq!(
+            attempts.load(std::sync::atomic::Ordering::SeqCst),
+            MAX_CHAT_RETRIES + 1
+        );
+    }
+
+    #[tokio::test]
+    async fn does_not_retry_permanent_errors() {
+        let attempts = Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let counter = attempts.clone();
+        let (_tx, mut rx) = watch::channel(false);
+        let outcome = call_with_retries(
+            move || {
+                let counter = counter.clone();
+                async move {
+                    counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    Err(ChatError::new("HTTP 401: invalid api key"))
+                }
+            },
+            &mut rx,
+            |_, _| 0,
+            MAX_CHAT_RETRIES,
+            |_, _, _| {},
+        )
+        .await;
+        assert!(matches!(outcome, RetryOutcome::Failed(_)));
+        assert_eq!(attempts.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn cancellation_interrupts_retry_wait() {
+        let (tx, mut rx) = watch::channel(false);
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            let _ = tx.send(true);
+        });
+        let outcome = call_with_retries(
+            || async { Err::<AgentMessage, ChatError>(retryable_error()) },
+            &mut rx,
+            |_, _| 10_000,
+            MAX_CHAT_RETRIES,
+            |_, _, _| {},
+        )
+        .await;
+        assert!(matches!(outcome, RetryOutcome::Cancelled("Stopped")));
+    }
 }

@@ -184,7 +184,7 @@ interface EditorAreaProps {
   logEntries?: LogEntry[];
   showLogPanel?: boolean;
   onCloseLogPanel?: () => void;
-  onJumpToLine?: (line: number) => void;
+  onJumpToLine?: (line: number, file?: string | null) => void;
 
   /**
    * Inserts text at the editor selection. The symbols panel lives here, next
@@ -1965,9 +1965,10 @@ export const EditorArea = React.memo<EditorAreaProps>(
               </Box>
               {showLogPanel && (
                 <Box
-                  h={200}
+                  h={220}
                   style={{
                     flexShrink: 0,
+                    minHeight: 160,
                     borderTop: "1px solid var(--mantine-color-default-border)",
                   }}
                 >
@@ -1998,7 +1999,11 @@ export const EditorArea = React.memo<EditorAreaProps>(
               onOpenTemplateModal={onOpenTemplateModal!}
             />
           ) : activeFile?.type === "git-view" && activeFile.gitData ? (
-            <GitFileViewer data={activeFile.gitData} />
+            <GitFileViewer
+              key={activeFile.id}
+              data={activeFile.gitData}
+              onOpenFile={onOpenFile}
+            />
           ) : activeFile?.type === "diff-view" && activeFile.diffData ? (
             <AIReviewTab
               original={activeFile.diffData.original}

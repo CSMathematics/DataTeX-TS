@@ -6,11 +6,11 @@ import {
   IconArrowDown,
   IconSparkles,
 } from "@tabler/icons-react";
+import { stopCurrentAgentRun } from "../../services/aiService";
 import {
-  currentProvider,
-  getCurrentAgentRunId,
-  stopCurrentAgentRun,
-} from "../../services/aiService";
+  resumeConversationRun,
+  startConversationRun,
+} from "../../services/ai/agentRunManager";
 import {
   getProviderDefinition,
   getProviderDisplayName,
@@ -19,7 +19,6 @@ import {
 import {
   Message,
   MessageAttachment,
-  ToolCallTrace,
   useAIStore,
 } from "../../stores/aiStore";
 import { useShallow } from "zustand/react/shallow";
@@ -47,11 +46,9 @@ import {
   type DraftAttachment,
 } from "../../services/ai/databaseMentions";
 import {
-  combineUsage,
   computeContextUsage,
   ContextUsage,
   estimateTokens,
-  UsageInfo,
 } from "../../services/aiUsage";
 import {
   modelOverrideKey,
@@ -88,6 +85,7 @@ const SUMMARY_HISTORY_PREFIX =
   "Summary of earlier conversation (older messages were compacted):";
 
 const EMPTY_MESSAGES = [] as Message[];
+const EMPTY_THOUGHTS = [] as WorkLogEntry[];
 const HISTORY_PAGE_SIZE = 16;
 
 function contentWithToolHistory(message: Message): string {
@@ -167,6 +165,7 @@ const ChatPanelComponent: React.FC<ChatPanelProps> = ({
   const {
     activeConversationId,
     activeMessages,
+    activeRun,
     activeSummary,
     activeSummaryCovered,
     activeSummaryUpdatedAt,
@@ -184,7 +183,6 @@ const ChatPanelComponent: React.FC<ChatPanelProps> = ({
     providerModels,
     compaction,
     createConversation,
-    updateConversationTitle,
   } = useAIStore(
     useShallow((state) => {
       const active = state.conversations.find(
@@ -193,6 +191,7 @@ const ChatPanelComponent: React.FC<ChatPanelProps> = ({
       return {
         activeConversationId: state.activeConversationId,
         activeMessages: active ? active.messages : EMPTY_MESSAGES,
+        activeRun: active?.run,
         activeSummary: active?.summary,
         activeSummaryCovered: active?.summaryCoveredMessages,
         activeSummaryUpdatedAt: active?.summaryUpdatedAt,
@@ -210,7 +209,6 @@ const ChatPanelComponent: React.FC<ChatPanelProps> = ({
         providerModels: state.providerModels,
         compaction: state.compaction,
         createConversation: state.createConversation,
-        updateConversationTitle: state.updateConversationTitle,
       };
     }),
   );
@@ -329,7 +327,6 @@ const ChatPanelComponent: React.FC<ChatPanelProps> = ({
   >([]);
   const pendingAttachmentsRef = useRef<DraftAttachment[]>([]);
   const [modelPickerSignal, setModelPickerSignal] = useState(0);
-  const [loadingId, setLoadingId] = useState<string | null>(null);
   const [compactingId, setCompactingId] = useState<string | null>(null);
   const updatePendingAttachments = useCallback(
     (updater: (previous: DraftAttachment[]) => DraftAttachment[]) => {
@@ -345,18 +342,19 @@ const ChatPanelComponent: React.FC<ChatPanelProps> = ({
     onInsertCodeRef.current(code);
   }, []);
   const loading =
-    loadingId !== null && loadingId === activeConversationId;
+    activeRun?.status === "running" || activeRun?.status === "retrying";
   const compacting =
     compactingId !== null && compactingId === activeConversationId;
-  const [thoughts, setThoughts] = useState<WorkLogEntry[]>([]);
+  const showContinue =
+    Boolean(activeRun) &&
+    !loading &&
+    !compacting &&
+    (activeRun?.status === "failed" || activeRun?.status === "interrupted");
+  const thoughts: WorkLogEntry[] = activeRun?.thoughts ?? EMPTY_THOUGHTS;
   const [showJump, setShowJump] = useState(false);
   const viewport = useRef<HTMLDivElement>(null);
   const nearBottomRef = useRef(true);
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const pendingUsageRef = useRef<UsageInfo[]>([]);
-  const toolTraceRef = useRef<ToolCallTrace[]>([]);
-  const inFlightRef = useRef(false);
-  const previousConversationIdRef = useRef<string | null>(activeConversationId);
 
   // Only page the rendered transcript. Context, retries and deletes use the full history.
   const latestStart = Math.max(0, activeMessages.length - HISTORY_PAGE_SIZE);
@@ -434,176 +432,14 @@ const ChatPanelComponent: React.FC<ChatPanelProps> = ({
     (draft) => draft.status === "loading",
   );
 
-  // Reset per-conversation UI state and stop an in-flight request when switching chats.
+  // Reset per-conversation composer state when switching chats.
+  // Active runs keep going and store their progress on the conversation.
   useEffect(() => {
-    const previousId = previousConversationIdRef.current;
-    previousConversationIdRef.current = activeConversationId;
-    setThoughts([]);
-    toolTraceRef.current = [];
     setInput("");
     updatePendingAttachments(() => []);
     nearBottomRef.current = true;
     setShowJump(false);
-    if (
-      inFlightRef.current &&
-      previousId !== null &&
-      previousId !== activeConversationId
-    ) {
-      inFlightRef.current = false;
-      void stopCurrentAgentRun();
-    }
   }, [activeConversationId, updatePendingAttachments]);
-
-  // Listen for Agent Thoughts & Observations
-  useEffect(() => {
-    let cancelled = false;
-    const unlisteners: Array<() => void> = [];
-
-    void import("@tauri-apps/api/event")
-      .then(async ({ listen }) => {
-        const register = async (
-          eventName: string,
-          handler: (event: any) => void,
-        ) => {
-          const unlisten = await listen(eventName, handler);
-          if (cancelled) {
-            unlisten();
-          } else {
-            unlisteners.push(unlisten);
-          }
-        };
-
-        const eventMatchesRun = (payload: any): boolean =>
-          !payload ||
-          typeof payload !== "object" ||
-          !("runId" in payload) ||
-          payload.runId === getCurrentAgentRunId();
-        const eventText = (payload: any, key = "text"): string =>
-          typeof payload === "string" ? payload : String(payload?.[key] ?? "");
-
-        await register("agent-thought", (event: any) => {
-          if (!eventMatchesRun(event.payload)) return;
-          const text = eventText(event.payload);
-          if (!text) return;
-          setThoughts((prev) => [...prev, { kind: "thought", text }]);
-        });
-        await register("agent-observation", (event: any) => {
-          if (!eventMatchesRun(event.payload)) return;
-          const observation = eventText(event.payload);
-          if (!observation) return;
-          const abbreviated =
-            observation.length > 400
-              ? `${observation.substring(0, 400)}…`
-              : observation;
-          setThoughts((prev) => [
-            ...prev,
-            { kind: "observation", text: abbreviated },
-          ]);
-        });
-        await register("agent-reasoning", (event: any) => {
-          if (!eventMatchesRun(event.payload)) return;
-          if (!useAIStore.getState().generation.showReasoning) return;
-          const reasoning = eventText(event.payload);
-          if (!reasoning.trim()) return;
-          setThoughts((prev) => [
-            ...prev,
-            { kind: "thought", text: reasoning },
-          ]);
-        });
-        await register("agent-usage", (event: any) => {
-          if (!eventMatchesRun(event.payload)) return;
-          const payload = event.payload;
-          const usage =
-            payload && typeof payload === "object" && "usage" in payload
-              ? payload.usage
-              : payload;
-          if (usage && typeof usage === "object") {
-            pendingUsageRef.current.push(usage as UsageInfo);
-          }
-        });
-        await register("agent-tool-call", (event: any) => {
-          const payload = event.payload;
-          if (!eventMatchesRun(payload) || !payload || typeof payload !== "object") {
-            return;
-          }
-          const trace: ToolCallTrace = {
-            callId: typeof payload.callId === "string" ? payload.callId : undefined,
-            name: String(payload.name ?? "tool"),
-            status: "running",
-            argumentsPreview:
-              typeof payload.arguments === "string"
-                ? payload.arguments
-                    .replace(
-                      /("?(?:api[_-]?key|token|password|secret|sessionKey)"?\s*[:=]\s*"?)([^",\s}]+)/gi,
-                      "$1[redacted]",
-                    )
-                    .slice(0, 300)
-                : undefined,
-          };
-          toolTraceRef.current = [...toolTraceRef.current, trace];
-          setThoughts((prev) => [
-            ...prev,
-            { kind: "tool", text: `Calling ${trace.name}` },
-          ]);
-        });
-        await register("agent-tool-result", (event: any) => {
-          const payload = event.payload;
-          if (!eventMatchesRun(payload) || !payload || typeof payload !== "object") {
-            return;
-          }
-          const callId = typeof payload.callId === "string" ? payload.callId : undefined;
-          const name = String(payload.name ?? "tool");
-          const content = String(payload.content ?? "");
-          let rejected = false;
-          let resultOk = !payload.isError;
-          try {
-            const parsed = JSON.parse(content);
-            if (parsed && typeof parsed === "object") {
-              rejected = Boolean(parsed.rejected);
-              resultOk = Boolean(parsed.ok) && !payload.isError;
-            }
-          } catch {
-            // Non-JSON tool output uses the backend isError flag.
-          }
-          const status: ToolCallTrace["status"] = rejected
-            ? "rejected"
-            : resultOk
-              ? "success"
-              : "error";
-          let matched = false;
-          toolTraceRef.current = toolTraceRef.current.map((entry) => {
-            if (matched) return entry;
-            if (callId ? entry.callId === callId : entry.name === name) {
-              matched = true;
-              return {
-                ...entry,
-                status,
-                resultPreview: content.slice(0, 2000),
-              };
-            }
-            return entry;
-          });
-          if (!matched) {
-            toolTraceRef.current = [
-              ...toolTraceRef.current,
-              { callId, name, status, resultPreview: content.slice(0, 2000) },
-            ];
-          }
-          setThoughts((prev) => [
-            ...prev,
-            { kind: "tool", text: `${name}: ${status}` },
-          ]);
-        });
-      })
-      .catch(() => {
-        // Tauri events are unavailable outside the desktop runtime
-      });
-
-    return () => {
-      cancelled = true;
-      unlisteners.forEach((unlisten) => unlisten());
-    };
-  }, []);
 
   const scrollToBottom = useCallback((smooth = true) => {
     const el = viewport.current;
@@ -649,74 +485,6 @@ const ChatPanelComponent: React.FC<ChatPanelProps> = ({
   useEffect(() => {
     if (!loading) clearResolvedApprovals();
   }, [loading, clearResolvedApprovals]);
-
-  const addResponseFor = async (
-    conversationId: string,
-    history: Message[],
-    userText: string,
-    isFirstMessage: boolean,
-  ) => {
-    pendingUsageRef.current = [];
-    toolTraceRef.current = [];
-    const requestProvider = useAIStore.getState().provider;
-    const requestModel =
-      useAIStore.getState().providerConfigs[requestProvider]?.model ?? "";
-    inFlightRef.current = true;
-    try {
-      const response = await currentProvider.chat(history, {
-        conversationId,
-      });
-      const usageEvents = pendingUsageRef.current;
-      pendingUsageRef.current = [];
-      const combined = combineUsage(usageEvents);
-      const lastUsage = usageEvents[usageEvents.length - 1];
-      const lastTotal =
-        (lastUsage?.promptTokens ?? 0) + (lastUsage?.completionTokens ?? 0);
-      const contextTokens = lastTotal > 0 ? lastTotal : lastUsage?.totalTokens ?? undefined;
-
-      for (const eventUsage of usageEvents) {
-        useAIStore
-          .getState()
-          .recordUsage(requestProvider, requestModel, eventUsage);
-      }
-
-      addMessageToConversation(conversationId, {
-        role: "assistant",
-        content: response,
-        createdAt: Date.now(),
-        model: modelLabel,
-        providerId: requestProvider,
-        modelId: requestModel,
-        usage: combined,
-        contextTokens: contextTokens ?? undefined,
-        toolCalls:
-          toolTraceRef.current.length > 0
-            ? [...toolTraceRef.current]
-            : undefined,
-      });
-
-      if (isFirstMessage) {
-        const title = userText.trim().split(/\s+/).slice(0, 5).join(" ");
-        if (title) updateConversationTitle(conversationId, title);
-      }
-    } catch (e: any) {
-      pendingUsageRef.current = [];
-      if (e?.name === "AgentRunStoppedError") {
-        return;
-      }
-      addMessageToConversation(conversationId, {
-        role: "assistant",
-        content: e?.message || t("ai.genericError"),
-        isError: true,
-        createdAt: Date.now(),
-      });
-    } finally {
-      inFlightRef.current = false;
-      setLoadingId((current) =>
-        current === conversationId ? null : current,
-      );
-    }
-  };
 
   const performCompaction = async (
     conversationId: string,
@@ -769,7 +537,6 @@ const ChatPanelComponent: React.FC<ChatPanelProps> = ({
     if (loading || compacting || !activeConversationId) return;
     const conversationId = activeConversationId;
     setCompactingId(conversationId);
-    setThoughts([]);
     try {
       const result = await performCompaction(
         conversationId,
@@ -936,8 +703,6 @@ const ChatPanelComponent: React.FC<ChatPanelProps> = ({
     if (!lastUser) return;
 
     deleteMessage(errorIndex);
-    setThoughts([]);
-    setLoadingId(activeConversationId);
     nearBottomRef.current = true;
     setShowJump(false);
 
@@ -955,12 +720,46 @@ const ChatPanelComponent: React.FC<ChatPanelProps> = ({
         content: contentWithToolHistory(message),
       })),
     ];
-    void addResponseFor(
-      activeConversationId,
-      cleanHistory,
-      lastUser.content,
-      false,
-    );
+    void startConversationRun({
+      conversationId: activeConversationId,
+      history: cleanHistory,
+      userText: lastUser.content,
+      isFirstMessage: false,
+      modelLabel,
+      fallbackError: t("ai.genericError"),
+    });
+  };
+
+  const handleStop = () => {
+    void stopCurrentAgentRun(activeRun?.runId);
+  };
+
+  const handleContinue = () => {
+    if (loading || compacting || !activeConversationId) return;
+    const history: Message[] = [
+      ...(activeSummary
+        ? [
+            {
+              role: "system" as const,
+              content: `${SUMMARY_HISTORY_PREFIX}\n${activeSummary}`,
+            },
+          ]
+        : []),
+      ...activeMessages
+        .filter((message) => !message.isError)
+        .map((message) => ({
+          role: message.role,
+          content: contentWithToolHistory(message),
+        })),
+    ];
+    nearBottomRef.current = true;
+    setShowJump(false);
+    void resumeConversationRun({
+      conversationId: activeConversationId,
+      history,
+      modelLabel,
+      fallbackError: t("ai.genericError"),
+    });
   };
 
   const handleRunBuiltInCommand = useCallback(
@@ -1139,8 +938,6 @@ const ChatPanelComponent: React.FC<ChatPanelProps> = ({
     addMessageToConversation(conversationId, userMsg);
     setInput("");
     updatePendingAttachments(() => []);
-    setThoughts([]);
-    setLoadingId(conversationId);
     nearBottomRef.current = true;
     setShowJump(false);
 
@@ -1159,12 +956,14 @@ const ChatPanelComponent: React.FC<ChatPanelProps> = ({
       })),
       { role: userMsg.role, content: contentWithToolHistory(userMsg) },
     ];
-    await addResponseFor(
+    await startConversationRun({
       conversationId,
       history,
-      text,
-      workingMessages.length === 0,
-    );
+      userText: text,
+      isFirstMessage: workingMessages.length === 0,
+      modelLabel,
+      fallbackError: t("ai.genericError"),
+    });
   };
 
   const handleSuggestion = (text: string) => {
@@ -1226,6 +1025,7 @@ const ChatPanelComponent: React.FC<ChatPanelProps> = ({
                 isLast &&
                 !loading &&
                 msg.role === "assistant" &&
+                !msg.isError &&
                 thoughts.length > 0;
               return (
                 <React.Fragment key={idx}>
@@ -1236,7 +1036,7 @@ const ChatPanelComponent: React.FC<ChatPanelProps> = ({
                     onInsertCode={handleInsertCode}
                     onDelete={loading ? undefined : deleteMessage}
                     onRetry={
-                      msg.isError && isLast && !loading
+                      msg.isError && isLast && !loading && !showContinue
                         ? () => handleRetry(idx)
                         : undefined
                     }
@@ -1277,6 +1077,28 @@ const ChatPanelComponent: React.FC<ChatPanelProps> = ({
               </div>
             )}
 
+            {showContinue && activeRun && (
+                <div className={styles.runStatusRow} role="status">
+                  <span className={styles.runStatusText}>
+                    {activeRun.status === "interrupted"
+                      ? t("ai.runInterrupted")
+                      : t("ai.runFailed")}
+                  </span>
+                  {activeRun.error && (
+                    <span className={styles.runStatusError}>
+                      {activeRun.error}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    className={styles.continueButton}
+                    onClick={handleContinue}
+                  >
+                    {t("ai.continueRun")}
+                  </button>
+                </div>
+              )}
+
             {loading && (
               <div className={styles.loadingRow} aria-busy="true">
                 <span
@@ -1291,7 +1113,14 @@ const ChatPanelComponent: React.FC<ChatPanelProps> = ({
                     <span className={styles.dot} />
                     <span className={styles.dot} />
                   </span>
-                  <span>{t("ai.typing")}</span>
+                  <span>
+                    {activeRun?.status === "retrying"
+                      ? t("ai.retrying", {
+                          attempt: activeRun.retryAttempt ?? 1,
+                          maxRetries: activeRun.maxRetries ?? 5,
+                        })
+                      : t("ai.typing")}
+                  </span>
                 </div>
               </div>
             )}
@@ -1314,6 +1143,7 @@ const ChatPanelComponent: React.FC<ChatPanelProps> = ({
         input={input}
         onInputChange={setInput}
         onSend={() => void handleSend()}
+        onStop={loading ? handleStop : undefined}
         loading={loading || compacting}
         modelValue={currentModelValue}
         modelOptions={modelOptions}

@@ -10,6 +10,9 @@ import { DraftPreview } from "./DraftPreview";
 import { applyDraftAction, createDocumentDraft, parseDraft, serializeDraft, startDraft } from "./documentDraft";
 import { copyDraft, loadDraft, restoreDraft, saveDraft } from "./draftStorage";
 import type { HintSource } from "./hints";
+import { createDocumentDraft as makeDraft } from "./documentDraft";
+import { defaults as defaultSettings } from "./documentSettings";
+import { presetAssessment as preset } from "./assessment";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/plugin-fs", () => ({ readTextFile: vi.fn() }));
@@ -17,7 +20,8 @@ vi.mock("../../components/database/ExercisePreview", () => ({
   ExercisePreview: ({ item, mode }: { item: { path: string }; mode: string }) => <div>{mode}:{item.path}</div>,
 }));
 vi.mock("../../components/database/PdfViewerContainer", () => ({
-  PdfViewerContainer: ({ pdfPath }: { pdfPath: string }) => <div>{pdfPath}</div>,
+  PdfViewerContainer: ({ pdfPath, onPageCount }: { pdfPath: string; onPageCount?: (pages: number) => void }) =>
+    <><div>{pdfPath}</div>{onPageCount && <button onClick={() => onPageCount(3)}>PDFium loaded</button>}</>,
 }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn(), open: vi.fn(), save: vi.fn() }));
 vi.mock("../../stores/settingsStore", () => ({
@@ -35,12 +39,86 @@ const fresh = () => createDocumentDraft("Φύλλο", basket);
 const ipc = vi.mocked(invoke);
 const plan = { revision: 0, fingerprint: "checked", parts: [source], dependencies: [], diagnostics: [], blocked: false };
 function output(host: OutputHost = {}) {
-  const onClose = vi.fn(), onCreated = vi.fn(), showReport = vi.fn();
+  const onClose = vi.fn(), onCreated = vi.fn(), showReport = vi.fn(), onPdf = vi.fn();
   render(<MantineProvider env="test"><DraftOutput scope="db" draft={fresh()} disabled={false}
     collections={[{ name: "math", kind: "files", path: "/math" }]} run={task => task()}
-    onCreated={onCreated} onClose={onClose} showReport={showReport} {...host}/></MantineProvider>);
-  return { onClose, onCreated, showReport };
+    onCreated={onCreated} onClose={onClose} showReport={showReport} onPdf={onPdf} {...host}/></MantineProvider>);
+  return { onClose, onCreated, showReport, onPdf };
 }
+
+it("labels exam exports with their edition and group, updates the default filename and sends the edition", async () => {
+  HTMLElement.prototype.scrollIntoView = vi.fn();
+  const base = makeDraft("Εξετάσεις");
+  const draft = { ...base, type: "exam" as const, template: "exam",
+    assessment: preset("hourly", true), settings: { ...defaultSettings("exam", ""), group: "Γ2" } };
+  const ipcCalls: Array<[string, unknown]> = [];
+  ipc.mockImplementation(async (command, args) => {
+    ipcCalls.push([command, args]);
+    if (command === "compose_draft_cmd") return { ...plan, revision: 0, fingerprint: "student" };
+    return { mode: "saved", path: "/out/Εξετάσεις.tex" };
+  });
+  vi.mocked(save).mockResolvedValueOnce("/out/Εξετάσεις");
+  const onPdf = vi.fn();
+  render(<MantineProvider env="test"><DraftOutput scope="db" draft={draft} disabled={false}
+    collections={[{ name: "math", kind: "files", path: "/math" }]} run={task => task()}
+    showReport={vi.fn()} onClose={vi.fn()} onPdf={onPdf}/></MantineProvider>);
+  expect(screen.getByLabelText("examOutput.edition")).toHaveValue("student");
+  expect(screen.getByText("examOutput.label")).toBeVisible();
+  const name = screen.getByRole("textbox", { name: "database.basket.newDoc.name" });
+  expect(name).toHaveValue("Εξετάσεις - examOutput.files.student - Γ2");
+  fireEvent.change(screen.getByLabelText("examOutput.edition"), { target: { value: "teacher" } });
+  expect(name).toHaveValue("Εξετάσεις - examOutput.files.teacher - Γ2");
+  fireEvent.click(screen.getByText("draftOutput.action.single"));
+  await waitFor(() => expect(ipcCalls.some(([cmd]) => cmd === "draft_output_cmd")).toBe(true));
+  const compose = ipcCalls.find(([cmd]) => cmd === "compose_draft_cmd");
+  expect(compose?.[1]).toMatchObject({ edition: "teacher", scope: "db", revision: 0 });
+  const output = ipcCalls.find(([cmd]) => cmd === "draft_output_cmd");
+  expect(output?.[1]).toMatchObject({ request: { edition: "teacher", fingerprint: "student" } });
+  expect(vi.mocked(save).mock.calls[0][0]?.defaultPath).toContain("Εξετάσεις - examOutput.files.teacher - Γ2");
+});
+
+it("defaults exam preview to the student paper and keeps the selected edition across tabs", async () => {
+  HTMLElement.prototype.scrollIntoView = vi.fn();
+  let saved = "";
+  const previewRequests: Array<{ request: Record<string, unknown> }> = [];
+  ipc.mockImplementation(async (command, args) => {
+    if (command === "save_draft_cmd") return saved = (args as { payload: string }).payload;
+    if (command === "draft_sources_cmd") return [source, other];
+    if (command === "compose_draft_cmd") {
+      const revision = saved ? parseDraft(saved).revision : 0;
+      return { ...plan, revision, packages: {}, definitions: {}, engine: "xelatex" };
+    }
+    if (command === "draft_preview_cmd") {
+      previewRequests.push(args as { request: Record<string, unknown> });
+      return { pdfPath: "/exam.pdf", engine: "xelatex" };
+    }
+    return [];
+  });
+  vi.mocked(ask).mockResolvedValue(true);
+  const host = workspace();
+  await waitFor(() => expect(screen.getByLabelText("creator.page.template")).toBeEnabled());
+  fireEvent.change(screen.getByLabelText("creator.page.template"), { target: { value: "exam" } });
+  await createSelection();
+  await screen.findByText("pdf:β.tex");
+  await waitFor(() => expect(host.guard.current).toBeNull());
+  const idle = async () => waitFor(() => expect(host.guard.current).toBeNull());
+  fireEvent.click(screen.getByRole("tab", { name: "exam.tabs.preview" }));
+  expect(screen.getByLabelText("examOutput.edition")).toHaveValue("student");
+  expect(screen.getByText("examOutput.label")).toBeVisible();
+  fireEvent.click(screen.getByText("draftPreview.refresh"));
+  await waitFor(() => expect(previewRequests).toHaveLength(1));
+  expect(previewRequests[0].request).toMatchObject({ edition: "student", trusted: true });
+  fireEvent.change(screen.getByLabelText("examOutput.edition"), { target: { value: "teacher" } });
+  expect(screen.getByLabelText("examOutput.edition")).toHaveValue("teacher");
+  expect(screen.getByText("examOutput.label")).toBeVisible();
+  fireEvent.click(screen.getByText("draftPreview.refresh"));
+  await waitFor(() => expect(previewRequests).toHaveLength(2));
+  expect(previewRequests[1].request).toMatchObject({ edition: "teacher", trusted: true });
+  fireEvent.click(screen.getByRole("tab", { name: "exam.tabs.compose" }));
+  fireEvent.click(screen.getByRole("tab", { name: "exam.tabs.preview" }));
+  expect(screen.getByLabelText("examOutput.edition")).toHaveValue("teacher");
+  await idle();
+});
 
 it("uses the chosen save path, allows cancellation and opens only a committed document", async () => {
   ipc.mockResolvedValueOnce(plan).mockResolvedValueOnce(plan).mockResolvedValueOnce({ mode: "saved", path: "/out/α.tex" });
@@ -103,10 +181,10 @@ it("keeps the editor closed when requested and never copies assets without right
 it("saves a standalone PDF only after consent and opens it on demand without a collection", async () => {
   HTMLElement.prototype.scrollIntoView = vi.fn();
   ipc.mockResolvedValueOnce(plan).mockResolvedValueOnce(plan)
-    .mockResolvedValueOnce({ mode: "pdf", path: "/shared/Α.pdf", log: "compiled" });
+    .mockResolvedValueOnce({ mode: "pdf", path: "/shared/Α.pdf", pages: 2, log: "compiled" });
   vi.mocked(ask).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
   vi.mocked(save).mockResolvedValue("/shared/Α");
-  const { onClose, onCreated } = output({ collections: [] });
+  const { onClose, onCreated, onPdf } = output({ collections: [] });
   fireEvent.click(screen.getByRole("textbox", { name: "draftOutput.destination" }));
   fireEvent.click(await screen.findByText("draftOutput.pdf"));
   const button = screen.getByText("draftOutput.action.pdf");
@@ -114,9 +192,11 @@ it("saves a standalone PDF only after consent and opens it on demand without a c
   await waitFor(() => expect(ask).toHaveBeenCalledOnce());
   expect(vi.mocked(ask).mock.calls[0][0]).toContain("draftPreview.trust");
   expect(vi.mocked(ask).mock.calls[0][0]).toContain("draftOutput.rights");
+  expect(onPdf).not.toHaveBeenCalled();
   expect(ipc).toHaveBeenCalledOnce();
   fireEvent.click(button);
   await screen.findByText("draftOutput.saved");
+  expect(onPdf).toHaveBeenCalledWith({ exportedPath: "/shared/Α.pdf", pages: 2, revision: 0, fingerprint: "checked" });
   expect(ipc).toHaveBeenLastCalledWith("draft_output_cmd", { request: expect.objectContaining({
     rightsConfirmed: true, fingerprint: plan.fingerprint,
     destination: { mode: "pdf", path: "/shared/Α.pdf", trusted: true, compilationId: expect.any(String) },
@@ -675,15 +755,16 @@ it("debounces saved revisions and previews only the captured buffer without appl
 it("retains a stale PDF on an error, shows the log and selects the responsible occurrence", async () => {
   const draft = { ...fresh(), savedAt: 10 };
   const onSelect = vi.fn();
+  const showReport = vi.fn();
   const view = (revision: number) => <MantineProvider env="test">
     <DraftPreview visible disabled={false} mode="single" scope="db" draft={{ ...draft, revision }}
-      nodes={draft.root} onMode={vi.fn()} onSelect={onSelect}/>
+      nodes={draft.root} onMode={vi.fn()} onSelect={onSelect} showReport={showReport}/>
   </MantineProvider>;
   let revision = 0;
   ipc.mockImplementation(async command => {
     if (command === "compose_draft_cmd") return { ...plan, revision };
     if (command === "draft_preview_cmd") return revision
-      ? { log: "line 4", error: "Unknown macro", nodeId: draft.root[0].nodeId }
+      ? { log: "line 4", line: 4, error: "Unknown macro", nodeId: draft.root[0].nodeId }
       : { pdfPath: "/first.pdf", engine: "lualatex" };
   });
   vi.mocked(ask).mockResolvedValue(true);
@@ -694,6 +775,9 @@ it("retains a stale PDF on an error, shows the log and selects the responsible o
   expect(screen.getByText("draftPreview.stale")).toBeVisible();
   fireEvent.click(screen.getByText("draftPreview.refresh"));
   await screen.findByText("Unknown macro");
+  expect(showReport).toHaveBeenLastCalledWith(expect.objectContaining({ diagnostics: [
+    { code: "compile", detail: "Unknown macro", origin: { nodeId: draft.root[0].nodeId, path: null, line: 4 } },
+  ] }));
   expect(screen.getByText("/first.pdf")).toBeVisible();
   fireEvent.click(screen.getByText("draftPreview.log"));
   expect(screen.getByText("line 4")).toBeVisible();
@@ -702,6 +786,403 @@ it("retains a stale PDF on an error, shows the log and selects the responsible o
   unmount();
   expect(ipc).toHaveBeenLastCalledWith("release_draft_preview_cmd", expect.anything());
 });
+it("retains the selected occurrence through five exam tabs, edits its score and moves it to a shared topic", async () => {
+  HTMLElement.prototype.scrollIntoView = vi.fn();
+  let saved = "";
+  ipc.mockImplementation(async (command, args) => {
+    if (command === "save_draft_cmd") return saved = (args as { payload: string }).payload;
+    if (command === "draft_sources_cmd") return [source, other];
+    if (command === "question_source_cmd") return { body: "AB", fingerprint: "a".repeat(64) };
+    return [];
+  });
+  const host = workspace();
+  await waitFor(() => expect(screen.getByLabelText("creator.page.template")).toBeEnabled());
+  fireEvent.change(screen.getByLabelText("creator.page.template"), { target: { value: "exam" } });
+  await createSelection();
+  await screen.findByText("pdf:β.tex");
+  const original = parseDraft(saved).root[1];
+  const tab = (name: string) => screen.getByRole("tab", { name: `exam.tabs.${name}` });
+  const click = (name: string) => fireEvent.click(tab(name));
+  const idle = async () => waitFor(() => expect(host.guard.current).toBeNull());
+  expect(screen.getAllByRole("tab")).toHaveLength(5);
+  fireEvent.keyDown(tab("compose"), { key: "ArrowRight" });
+  expect(tab("grading")).toHaveFocus();
+  fireEvent.click(screen.getByLabelText("exerciseMenu.points · α.tex"));
+  const dialog = within(screen.getByRole("dialog"));
+  fireEvent.change(dialog.getByLabelText("exerciseMenu.points"), { target: { value: "3,75" } });
+  fireEvent.change(dialog.getByLabelText("exam.type"), { target: { value: "matching" } });
+  fireEvent.change(dialog.getByLabelText("exam.label"), { target: { value: "M" } });
+  fireEvent.click(dialog.getByText("common.save"));
+  await idle();
+  expect(parseDraft(saved).root[1]).toMatchObject({ nodeId: original.nodeId, examLabel: "M", questionType: "matching", pointHundredths: 375 });
+  for (const next of ["analysis", "versions", "preview", "compose"]) {
+    click(next);
+    expect(tab(next)).toHaveAttribute("aria-selected", "true");
+    expect(document.querySelector("button[aria-current=true]")).toHaveTextContent("α.tex");
+  }
+  expect(screen.getByText("pdf:α.tex")).toBeVisible();
+  fireEvent.click(screen.getByText("creator.addNode"));
+  const group = within(screen.getByRole("dialog"));
+  fireEvent.change(group.getByLabelText("creator.body"), { target: { value: "Shared text" } });
+  fireEvent.click(group.getByText("creator.add"));
+  await idle();
+  fireEvent.click(screen.getByRole("button", { name: /M α\.tex/ }));
+  fireEvent.click(screen.getByLabelText("exam.group", { selector: "input" }));
+  fireEvent.click(await screen.findByRole("option", { name: /exam.section/ }));
+  await idle();
+  const moved = parseDraft(saved).root[1];
+  expect(moved.latex).toBe("Shared text");
+  expect(moved.children[0]).toMatchObject({ nodeId: original.nodeId, examLabel: "M", pointHundredths: 375 });
+  fireEvent.click(screen.getByRole("button", { name: /^questions.title/ }));
+  const parts = within(await screen.findByRole("dialog"));
+  const input = await parts.findByLabelText("questions.body") as HTMLTextAreaElement;
+  input.setSelectionRange(1, 1);
+  fireEvent.click(parts.getByText("questions.split"));
+  fireEvent.click(parts.getByLabelText("exam.numberParts"));
+  fireEvent.change(parts.getByLabelText("exam.label · questions.part 1"), { target: { value: "i)" } });
+  fireEvent.change(parts.getByLabelText("exam.type · questions.part 2"), { target: { value: "short" } });
+  fireEvent.click(parts.getByText("common.save"));
+  await idle();
+  expect(parseDraft(saved).root[1].children[0].questions).toMatchObject({
+    numberParts: true, parts: [{ examLabel: "i)" }, { questionType: "short" }],
+  });
+  expect(screen.getByText("β) · exam.types.short")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: /Β exam.section/ }));
+  fireEvent.click(screen.getByText("exam.insert"));
+  await idle();
+  const grouped = parseDraft(saved).root[1];
+  expect(grouped.children).toHaveLength(2);
+  expect(grouped.children[1].resource?.id).toBe(original.resource?.id);
+  expect(grouped.children[1].nodeId).not.toBe(original.nodeId);
+  expect(document.querySelector("button[aria-current=true]")).toHaveTextContent("Β2 α.tex");
+  fireEvent.click(screen.getByLabelText("database.basket.undo"));
+  await idle();
+  expect(parseDraft(saved).root[1].children).toEqual(grouped.children.slice(0, 1));
+  click("grading");
+  expect(screen.getByText(/^grading.sum: 0 \/ 20/)).toHaveTextContent("grading.missing");
+  fireEvent.click(screen.getByText("grading.scale"));
+  const settings = within(screen.getByRole("dialog"));
+  fireEvent.click(settings.getByRole("button", { name: "10" }));
+  const step = settings.getByLabelText(/^grading.step/);
+  fireEvent.change(step, { target: { value: "0,3" } });
+  expect(settings.getByText("grading.incompatible")).toBeVisible();
+  expect(settings.getByText("common.save").closest("button")).toBeDisabled();
+  fireEvent.change(step, { target: { value: "0,1" } });
+  fireEvent.click(settings.getByText("common.save"));
+  await idle();
+  expect(parseDraft(saved).assessment).toMatchObject({ totalPoints: 10, step: 0.1 });
+  fireEvent.click(screen.getByLabelText("grading.target · exam.section"));
+  const topic = within(screen.getByRole("dialog"));
+  fireEvent.change(topic.getByLabelText("grading.target"), { target: { value: "5" } });
+  fireEvent.click(topic.getByText("common.save"));
+  await idle();
+  fireEvent.click(screen.getByLabelText("grading.parts · α.tex"));
+  const marks = within(screen.getByRole("dialog"));
+  expect(marks.queryByLabelText("exerciseMenu.points")).toBeNull();
+  const first = marks.getByLabelText("grading.parts · i)");
+  fireEvent.change(first, { target: { value: "1.25" } });
+  expect(marks.getByText("grading.multiple")).toBeVisible();
+  expect(marks.getByText("common.save").closest("button")).toBeDisabled();
+  fireEvent.change(first, { target: { value: "1,2" } });
+  fireEvent.change(marks.getByLabelText("grading.parts · β)"), { target: { value: "3.8" } });
+  fireEvent.click(marks.getByText("common.save"));
+  await idle();
+  expect(parseDraft(saved).root[1]).toMatchObject({ targetHundredths: 500, children: [
+    { pointHundredths: 375, questions: { parts: [{ pointHundredths: 120 }, { pointHundredths: 380 }] } },
+  ] });
+  expect(screen.getByText(/^grading.sum: 5 \/ 10/)).toHaveTextContent("grading.remaining");
+  expect(screen.getByText("grading.sum: 5 / 5")).toBeVisible();
+  fireEvent.click(screen.getByLabelText("database.basket.undo"));
+  await idle();
+  expect(parseDraft(saved).root[1].children[0].questions).toEqual(grouped.children[0].questions);
+});
+
+it("previews time and equal allocation, keeps a lock through scale changes and undoes each apply once", async () => {
+  HTMLElement.prototype.scrollIntoView = vi.fn();
+  let saved = "";
+  const weighted = [
+    { ...other, metadata: { estimatedMinutes: 20, difficulty: 3 } },
+    { ...source, metadata: { estimatedMinutes: 10, difficulty: 1 } },
+  ];
+  ipc.mockImplementation(async (command, args) => {
+    if (command === "save_draft_cmd") return saved = (args as { payload: string }).payload;
+    if (command === "draft_sources_cmd") return weighted;
+    return [];
+  });
+  const host = workspace();
+  const idle = async () => waitFor(() => expect(host.guard.current).toBeNull());
+  await waitFor(() => expect(screen.getByLabelText("creator.page.template")).toBeEnabled());
+  fireEvent.change(screen.getByLabelText("creator.page.template"), { target: { value: "exam" } });
+  await createSelection();
+  await screen.findByText("pdf:β.tex");
+  fireEvent.click(screen.getByRole("tab", { name: "exam.tabs.grading" }));
+  fireEvent.click(screen.getByText("allocation.open"));
+  let dialog = within(screen.getByRole("dialog"));
+  expect(host.guard.current).toBe("pending");
+  fireEvent.change(dialog.getByLabelText("allocation.mode"), { target: { value: "difficulty" } });
+  expect(dialog.getAllByRole("row")[1]).toHaveTextContent("15");
+  expect(dialog.getAllByRole("row")[2]).toHaveTextContent("5");
+  host.show(true);
+  expect(dialog.getByText("allocation.apply").closest("button")).toBeDisabled();
+  fireEvent.click(dialog.getByText("common.cancel"));
+  await idle();
+  host.show();
+  expect(parseDraft(saved).revision).toBe(0);
+  fireEvent.click(screen.getByText("allocation.open"));
+  dialog = within(screen.getByRole("dialog"));
+  fireEvent.change(dialog.getByLabelText("allocation.mode"), { target: { value: "time" } });
+  let rows = dialog.getAllByRole("row").slice(1);
+  expect(rows).toHaveLength(2);
+  expect(rows[0]).toHaveTextContent("13,25");
+  expect(rows[1]).toHaveTextContent("6,75");
+  expect(dialog.getAllByRole("checkbox")[0]).toBeDisabled();
+  fireEvent.click(dialog.getByText("allocation.apply"));
+  await idle();
+  const timed = parseDraft(saved);
+  expect(timed.root.map(item => item.pointHundredths)).toEqual([1325, 675]);
+  expect(timed.revision).toBe(1);
+
+  fireEvent.click(screen.getByLabelText("exerciseMenu.points · β.tex"));
+  dialog = within(screen.getByRole("dialog"));
+  fireEvent.click(dialog.getByLabelText("allocation.lockValue"));
+  expect(dialog.getByLabelText("exerciseMenu.points")).toHaveAttribute("readonly");
+  fireEvent.click(dialog.getByText("common.save"));
+  await idle();
+  expect(parseDraft(saved).root[0].pointsLocked).toBe(true);
+
+  fireEvent.click(screen.getByLabelText("creator.page.settings"));
+  dialog = within(screen.getByRole("dialog"));
+  fireEvent.change(dialog.getByLabelText(/^assessment\.points/), { target: { value: "40" } });
+  fireEvent.click(dialog.getByText("common.save"));
+  await idle();
+  expect(parseDraft(saved).assessment?.totalPoints).toBe(40);
+
+  fireEvent.click(screen.getByText("allocation.open"));
+  dialog = within(screen.getByRole("dialog"));
+  rows = dialog.getAllByRole("row").slice(1);
+  expect(rows[0]).toHaveTextContent("13,25");
+  expect(rows[0]).toHaveTextContent("0");
+  expect(rows[1]).toHaveTextContent("26,75");
+  expect(rows[1]).toHaveTextContent("+20");
+  fireEvent.click(dialog.getByText("allocation.apply"));
+  await idle();
+  expect(parseDraft(saved).root.map(item => item.pointHundredths)).toEqual([1325, 2675]);
+  expect(parseDraft(saved).root[0].pointsLocked).toBe(true);
+  fireEvent.click(screen.getByLabelText("database.basket.undo"));
+  await idle();
+  expect(parseDraft(saved).root.map(item => item.pointHundredths)).toEqual([1325, 675]);
+
+  fireEvent.click(screen.getByText("allocation.convert"));
+  dialog = within(screen.getByRole("dialog"));
+  expect(dialog.getByText("allocation.convertHelp")).toBeVisible();
+  const previous = parseDraft(saved);
+  fireEvent.click(dialog.getByRole("button", { name: "100" }));
+  fireEvent.change(dialog.getByLabelText(/^grading\.step/), { target: { value: "0,5" } });
+  expect(dialog.getByText("allocation.issue.lockedNotMultiple")).toBeVisible();
+  expect(dialog.getByText("allocation.apply").closest("button")).toBeDisabled();
+  fireEvent.change(dialog.getByLabelText(/^grading\.step/), { target: { value: "0,05" } });
+  rows = dialog.getAllByRole("row").slice(1);
+  expect(rows[0]).toHaveTextContent("13,25");
+  expect(rows[1]).toHaveTextContent("86,75");
+  fireEvent.click(dialog.getByText("allocation.apply"));
+  await idle();
+  const converted = parseDraft(saved);
+  expect(converted.revision).toBe(previous.revision + 1);
+  expect(converted.assessment).toEqual({ ...previous.assessment, totalPoints: 100, step: 0.05 });
+  expect(converted.root.map(item => item.pointHundredths)).toEqual([1325, 8675]);
+  fireEvent.click(screen.getByLabelText("database.basket.undo"));
+  await idle();
+  expect(parseDraft(saved).root).toEqual(previous.root);
+  expect(parseDraft(saved).assessment).toEqual(previous.assessment);
+});
+
+it("keeps the summary across tabs, jumps to missing fields and returns to the selected exercise", async () => {
+  HTMLElement.prototype.scrollIntoView = vi.fn();
+  let saved = "";
+  ipc.mockImplementation(async (command, args) => {
+    if (command === "save_draft_cmd") return saved = (args as { payload: string }).payload;
+    if (command === "draft_sources_cmd") return [source, { ...other, metadata: { estimatedMinutes: 9 } }];
+    if (command === "compose_draft_cmd") return { ...plan, revision: parseDraft(saved).revision, engine: "xelatex",
+      definitions: {}, packages: {}, diagnostics: [{ code: "changed", detail: "file", origin: { nodeId: parseDraft(saved).root[1].nodeId, line: 1 } }] };
+    if (command === "draft_preview_cmd") return { pdfPath: "/draft.pdf", engine: "xelatex" };
+    return [];
+  });
+  vi.mocked(ask).mockResolvedValue(true);
+  const host = workspace();
+  const idle = async () => waitFor(() => expect(host.guard.current).toBeNull());
+  await waitFor(() => expect(screen.getByLabelText("creator.page.template")).toBeEnabled());
+  fireEvent.change(screen.getByLabelText("creator.page.template"), { target: { value: "exam" } });
+  await createSelection();
+  await screen.findByText("pdf:β.tex");
+  await idle();
+  const nav = within(screen.getByRole("navigation", { name: "examSummary.title" }));
+  const metric = (key: string) => nav.getByText(`examSummary.${key}`).closest("button")!;
+  const jump = (key: string) => fireEvent.click(metric(key));
+  const back = () => fireEvent.click(nav.getByLabelText("examSummary.back"));
+  const dialog = () => within(screen.getByRole("dialog"));
+  expect(metric("points")).toHaveTextContent("0 / 20");
+  expect(metric("unknown")).toHaveTextContent("3");
+  expect(metric("time")).toHaveTextContent("≥9′ / 45′");
+  expect(metric("findings")).toHaveTextContent("—");
+  jump("points");
+  expect(dialog().getByLabelText(/^assessment.points/)).toHaveAttribute("data-autofocus");
+  fireEvent.click(dialog().getByText("common.cancel"));
+  jump("time");
+  const minutes = dialog().getByLabelText("examSummary.minutes");
+  expect(minutes).toHaveAttribute("data-autofocus");
+  fireEvent.change(minutes, { target: { value: "10081" } });
+  expect(dialog().getByText("common.save").closest("button")).toBeDisabled();
+  fireEvent.change(minutes, { target: { value: "11" } });
+  fireEvent.click(dialog().getByText("common.save"));
+  await idle();
+  expect(parseDraft(saved).root[1].estimatedMinutes).toBe(11);
+  expect(metric("time")).toHaveFocus();
+  expect(metric("time")).toHaveTextContent("20′ / 45′");
+  jump("time");
+  expect(dialog().getByLabelText(/^assessment.minutes/)).toHaveAttribute("data-autofocus");
+  fireEvent.click(dialog().getByText("common.cancel"));
+  expect(screen.getByText("pdf:β.tex")).toBeVisible();
+  jump("unknown");
+  const points = dialog().getByLabelText("exerciseMenu.points");
+  expect(points).toHaveAttribute("data-autofocus");
+  fireEvent.change(points, { target: { value: "8,75" } });
+  fireEvent.click(dialog().getByText("common.save"));
+  await idle();
+  expect(metric("remaining")).toHaveTextContent("11,25");
+  expect(metric("unknown")).toHaveTextContent("1");
+  jump("findings");
+  await idle();
+  expect(metric("findings")).toHaveTextContent("1");
+  fireEvent.click(screen.getByRole("button", { name: /2\. α.tex/ }));
+  expect(screen.getByText("pdf:α.tex")).toBeVisible();
+  back();
+  expect(screen.getByText("pdf:β.tex")).toBeVisible();
+  jump("pages");
+  expect(metric("pages")).toHaveTextContent("—");
+  expect(ask).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("draftPreview.refresh"));
+  fireEvent.click(await screen.findByText("PDFium loaded"));
+  expect(metric("pages")).toHaveTextContent("3");
+  back();
+  fireEvent.click(screen.getByLabelText("database.basket.undo"));
+  await idle();
+  expect(metric("oldPages")).toHaveTextContent("3");
+  expect(metric("unknown")).toHaveTextContent("2");
+  expect(metric("findings")).toHaveTextContent("—");
+});
+
+it("saves a choice group with times and bonus, guards invalid limits and undoes the policy once", async () => {
+  HTMLElement.prototype.scrollIntoView = vi.fn();
+  const draft = { ...fresh(), type: "exam" as const, template: "exam", assessment: { totalPoints: 20, step: 0.25 },
+    root: [2000, 2000, 125].map((pointHundredths, i) => ({
+      ...fresh().root[0], nodeId: `q${i}`, title: `Q${i}`, pointHundredths,
+    })) };
+  let saved = serializeDraft(draft);
+  ipc.mockImplementation(async (command, args) => {
+    if (command === "list_drafts_cmd") return [JSON.parse(saved)];
+    if (command === "load_draft_cmd") return saved;
+    if (command === "save_draft_cmd") return saved = (args as { payload: string }).payload;
+    if (command === "draft_sources_cmd") return [{ ...source, metadata: { estimatedMinutes: 12 } }];
+    return [];
+  });
+  const host = workspace();
+  const idle = async () => waitFor(() => expect(host.guard.current).toBeNull());
+  fireEvent.click(await screen.findByText("creatorDrafts.open"));
+  await screen.findByText("pdf:α.tex");
+  await idle();
+  fireEvent.click(screen.getByRole("tab", { name: "exam.tabs.grading" }));
+  fireEvent.click(screen.getByText("rules.title"));
+  const dialog = within(screen.getByRole("dialog"));
+  expect(host.guard.current).toBe("pending");
+  fireEvent.click(dialog.getByText("rules.add"));
+  expect(dialog.getByText("rules.invalidGroup")).toBeVisible();
+  for (const [i, role] of ["0", "0", "bonus"].entries()) {
+    fireEvent.change(dialog.getByLabelText(new RegExp(`rules.role .*Q${i}`)), { target: { value: role } });
+  }
+  fireEvent.change(dialog.getByLabelText(/rules.minutes .*Q1/), { target: { value: "16" } });
+  fireEvent.change(dialog.getByLabelText("rules.help"), { target: { value: "0,25" } });
+  fireEvent.change(dialog.getByLabelText("rules.cap"), { target: { value: "22" } });
+  expect(dialog.getByText("rules.issue.cap")).toBeVisible();
+  expect(dialog.getByText("common.save").closest("button")).toBeDisabled();
+  fireEvent.change(dialog.getByLabelText("rules.cap"), { target: { value: "21" } });
+  fireEvent.click(dialog.getByText("common.save"));
+  await idle();
+  expect(parseDraft(saved).gradingRules).toEqual({ groups: [{ take: 1, ids: ["q0", "q1"] }], bonus: ["q2"],
+    help: 25, cap: 2100, minutes: { q0: 12, q1: 16 } });
+  expect(screen.getByText("grading.sum: 20 / 20")).toBeVisible();
+  const bar = screen.getByRole("navigation", { name: "examSummary.title" });
+  expect(bar).toHaveTextContent("12–16′");
+  expect(bar).toHaveTextContent("20 / 20");
+  expect(within(bar).getByText("examSummary.unknown").closest("button")).toHaveTextContent("0");
+  fireEvent.click(within(bar).getByText("examSummary.time"));
+  expect(screen.getByLabelText(/rules.minutes .*Q0/)).toHaveAttribute("data-autofocus");
+  fireEvent.click(within(screen.getByRole("dialog")).getByText("common.cancel"));
+  fireEvent.click(screen.getByRole("tab", { name: "exam.tabs.analysis" }));
+  expect(screen.getByText("rules.timeRange")).toBeVisible();
+  fireEvent.click(screen.getByLabelText("database.basket.undo"));
+  await idle();
+  expect(parseDraft(saved).gradingRules).toBeUndefined();
+});
+
+it("creates a mock exam and edits an assignment without losing it in a plain document", async () => {
+  let saved = "";
+  ipc.mockImplementation(async (command, args) => {
+    if (command === "save_draft_cmd") return saved = (args as { payload: string }).payload;
+    if (command === "draft_sources_cmd") return [source, other];
+    return [];
+  });
+  const host = workspace();
+  const change = (key: string, value: string) => fireEvent.change(
+    screen.getByLabelText(new RegExp(`^${key}\\s*\\*?$`), { selector: "input,select,textarea" }), { target: { value } });
+  await waitFor(() => expect(screen.getByLabelText("creator.page.template")).toBeEnabled());
+  change("creator.page.template", "exam");
+  expect(screen.getByLabelText("assessment.profile")).toHaveValue("hourly");
+  expect(screen.getByText(/45′/)).toBeVisible();
+  change("assessment.profile", "panhellenic");
+  expect(screen.getByText(/180′.*4 × 25/)).toBeVisible();
+  await createSelection();
+  await screen.findByText("pdf:β.tex");
+  const initial = parseDraft(saved);
+  expect(initial.assessment).toMatchObject({ totalPoints: 100, profile: { kind: "panhellenic", minutes: 180, questionCount: 4 } });
+  const settings = () => fireEvent.click(screen.getByLabelText("creator.page.settings"));
+  const save = async () => {
+    fireEvent.click(screen.getByText("common.save"));
+    await waitFor(() => expect(host.guard.current).toBeNull());
+  };
+  settings();
+  change("assessment.profile", "assignment");
+  change("assessment.topic", "Παράγωγοι");
+  change("assessment.deadline", "2027-05-01");
+  change("assessment.deliverables", "PDF");
+  change("assessment.instructions", "Αιτιολογήστε.");
+  change("assessment.points", "12,50");
+  fireEvent.click(screen.getByText("assessment.add"));
+  expect(screen.getByText("common.save").closest("button")).toBeDisabled();
+  change("assessment.criterion", "Συλλογισμός");
+  change("assessment.percent", "60,25");
+  expect(screen.getByText(/assessment.pending/)).toBeVisible();
+  await save();
+  const assignment = parseDraft(saved);
+  expect(assignment.root).toEqual(initial.root);
+  expect(assignment.assessment).toMatchObject({ totalPoints: 12.5, profile: { topic: "Παράγωγοι",
+    assignment: { deadline: "2027-05-01", deliverables: "PDF", instructions: "Αιτιολογήστε.",
+      weights: [{ label: "Συλλογισμός", basisPoints: 6025 }] } } });
+  settings();
+  change("creator.page.template", "");
+  expect(screen.queryByLabelText("assessment.profile")).toBeNull();
+  await save();
+  expect(parseDraft(saved)).toMatchObject({ type: "worksheet", assessment: assignment.assessment });
+  expect(screen.queryByRole("tablist", { name: "Exam Creator" })).toBeNull();
+  expect(screen.getByText("composition.document")).toBeVisible();
+  settings();
+  change("creator.page.template", "exam");
+  expect(screen.getByLabelText("assessment.deadline")).toHaveValue("2027-05-01");
+  expect(screen.getByLabelText("assessment.percent")).toHaveValue("60,25");
+  fireEvent.click(screen.getByLabelText("assessment.remove"));
+  fireEvent.click(screen.getByText("common.cancel"));
+  expect(parseDraft(saved).assessment).toEqual(assignment.assessment);
+});
+
 it("saves a named template without saving the draft until Apply, then reuses it with an empty root", async () => {
   ipc.mockResolvedValueOnce([]);
   saveAndRead();
@@ -732,6 +1213,7 @@ it("saves a named template without saving the draft until Apply, then reuses it 
   await screen.findByText("creatorDrafts.saved");
   const saved = parseDraft((ipc.mock.calls[ipc.mock.calls.length - 1][1] as { payload: string }).payload);
   expect(saved).toMatchObject({ title: "Νέο", type: "exam", root: [], settings: { subject: "Ανάλυση" } });
+  expect(saved.assessment?.profile?.kind).toBe("hourly");
 });
 
 it("keeps the document plain until configured and validates page options before committing", async () => {

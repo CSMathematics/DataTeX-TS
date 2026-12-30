@@ -313,10 +313,11 @@ fn compile(
 fn stage_pdf(
     source: &Path,
     path: &Path,
-) -> Result<(tempfile::NamedTempFile, fs::Metadata), String> {
+) -> Result<(tempfile::NamedTempFile, fs::Metadata, usize), String> {
     use std::io::Write;
-    let bytes = crate::pdf_renderer::checked_export_pdf(source.to_str().ok_or("draft_path")?)
-        .map_err(|e| format!("draft_incomplete: {e}"))?;
+    let (bytes, pages) =
+        crate::pdf_renderer::checked_export_pdf(source.to_str().ok_or("draft_path")?)
+            .map_err(|e| format!("draft_incomplete: {e}"))?;
     let mut file = tempfile::NamedTempFile::new_in(path.parent().ok_or("draft_path")?)
         .map_err(output_error)?;
     file.write_all(&bytes).map_err(output_error)?;
@@ -325,7 +326,7 @@ fn stage_pdf(
     if metadata.len() != bytes.len() as u64 {
         return Err("draft_incomplete".into());
     }
-    Ok((file, metadata))
+    Ok((file, metadata, pages))
 }
 
 // PDF is a standalone deliverable. Only editable sources are registered as
@@ -360,9 +361,10 @@ pub(super) async fn export_pdf(
     .await
     .map_err(|e| e.to_string())??;
     permit.ensure_not_cancelled()?;
-    let Some((staged, metadata)) = staged else {
+    let Some((staged, metadata, pages)) = staged else {
         return Ok(Outcome::Pdf {
             path: None,
+            pages: None,
             error: result.error,
             log: result.log,
         });
@@ -388,6 +390,7 @@ pub(super) async fn export_pdf(
         .map_err(|e| output_error(e.error))?;
     Ok(Outcome::Pdf {
         path: Some(path),
+        pages: Some(pages),
         error: None,
         log: result.log,
     })
@@ -455,6 +458,122 @@ pub(crate) async fn release_draft_preview_cmd(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "requires XeLaTeX, DejaVu Serif and Poppler"]
+    fn t07_grading_rules_in_public_pdf() {
+        let draft = super::super::tests::choice_exam();
+        let plan = analyze(&draft, &HashMap::new(), "xelatex", "builtin:article").unwrap();
+        let permit = compiler::CompilationManager::default()
+            .begin("t07".into())
+            .unwrap();
+        for split in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let job = stage(&plan, None, split, dir.path()).unwrap();
+            job.run(&permit).unwrap();
+            let output = std::process::Command::new("pdftotext")
+                .arg(job.main.with_extension("pdf"))
+                .arg("-")
+                .output()
+                .unwrap();
+            assert!(output.status.success());
+            let text = String::from_utf8(output.stdout)
+                .unwrap()
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ");
+            for expected in [
+                "Απάντησε σε 3 από 5",
+                "Η (+2,25)",
+                "αφαίρεση 0,25",
+                "αφαίρεση 0,5",
+                "με bonus: 21",
+            ] {
+                assert!(text.contains(expected), "{text}");
+            }
+            assert!(!text.contains("PRIVATE"));
+        }
+    }
+
+    #[test]
+    #[ignore = "requires XeLaTeX, DejaVu Serif and Poppler"]
+    fn t05_exam_groups_and_subquestions_in_pdf() {
+        let body = "\\begin{enumerate}\n\\item First\n\\item Second\n\\end{enumerate}";
+        let first = body.find("\\item First").unwrap();
+        let second = body.find("\\item Second").unwrap();
+        let end = body.find("\\end").unwrap();
+        let mut draft = super::super::tests::configured("exam");
+        draft["root"] = json!([
+            {"nodeId":"s","kind":"section","numbered":true,"visible":true,"title":"Συναρτήσεις","latex":"Shared text","children":[
+                {"nodeId":"q","kind":"exercise","visible":true,"numbered":true,"latex":body,"questions":{
+                  "fingerprint":hash_content(body),"numberParts":true,"parts":[
+                    {"partId":"b","start":second,"end":end,"included":true,"requires":[]},
+                    {"partId":"a","start":first,"end":second,"included":true,"requires":[]}
+                  ]}},
+                {"nodeId":"q2","kind":"exercise","visible":true,"numbered":true,"examLabel":"X_2","latex":"Other"}
+            ]},
+            {"nodeId":"b1","kind":"exercise","numbered":true,"visible":true,"latex":"Next"}
+        ]);
+        let plan = analyze(&draft, &HashMap::new(), "xelatex", "builtin:article").unwrap();
+        let permit = compiler::CompilationManager::default()
+            .begin("t05-exam".into())
+            .unwrap();
+        for split in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let job = stage(&plan, None, split, dir.path()).unwrap();
+            job.run(&permit).unwrap();
+            let output = std::process::Command::new("pdftotext")
+                .arg(job.main.with_extension("pdf"))
+                .arg("-")
+                .output()
+                .unwrap();
+            assert!(output.status.success());
+            let text = String::from_utf8(output.stdout)
+                .unwrap()
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ");
+            assert_eq!(text.matches("Shared text").count(), 1);
+            assert!(
+                text.contains("Α Συναρτήσεις Shared text Α1 α) Second β) First X_2 Other Β Next"),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    #[ignore = "requires XeLaTeX, DejaVu Serif and Poppler"]
+    fn t05_assignment_public_fields_in_pdf() {
+        let mut draft = super::super::tests::configured("exam");
+        draft["assessment"] = json!({"totalPoints":20,"step":0.25,"profile":{
+            "kind":"project","topic":"Πιθανότητες","language":"el","questionCount":1,
+            "assignment":{"deadline":"2027-05-04","deliverables":"PDF","instructions":"Δώστε παράδειγμα.",
+                "weights":[{"label":"PRIVATE","basisPoints":10000}]}
+        }});
+        let plan = analyze(&draft, &HashMap::new(), "xelatex", "builtin:article").unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let permit = compiler::CompilationManager::default()
+            .begin("t05-assignment".into())
+            .unwrap();
+        let job = stage(&plan, None, false, dir.path()).unwrap();
+        job.run(&permit).unwrap();
+        let text = std::process::Command::new("pdftotext")
+            .arg(job.main.with_extension("pdf"))
+            .arg("-")
+            .output()
+            .unwrap();
+        assert!(text.status.success());
+        let text = String::from_utf8(text.stdout).unwrap();
+        for public in [
+            "Πιθανότητες",
+            "2027-05-04",
+            "Παραδοτέα: PDF",
+            "Δώστε παράδειγμα.",
+        ] {
+            assert!(text.contains(public), "{text}");
+        }
+        assert!(!text.contains("PRIVATE"));
+    }
 
     #[test]
     #[ignore = "requires XeLaTeX, DejaVu Serif, TikZ, BibTeX, PDFium and Poppler"]
@@ -534,11 +653,9 @@ mod tests {
             let pdf = job.main.with_extension("pdf");
             let saved = outputs.path().join("Τελικό.pdf");
             if !saved.exists() {
-                stage_pdf(&pdf, &saved)
-                    .unwrap()
-                    .0
-                    .persist_noclobber(&saved)
-                    .unwrap();
+                let (staged, _, pages) = stage_pdf(&pdf, &saved).unwrap();
+                assert_eq!(pages, 2);
+                staged.persist_noclobber(&saved).unwrap();
                 assert_eq!(fs::read(&pdf).unwrap(), fs::read(&saved).unwrap());
             }
             let extract = |tool: &str, args: &[&str]| {
@@ -603,6 +720,91 @@ mod tests {
             assert_eq!(preview, exported);
             assert_eq!(&preview, reference.get_or_insert(exported));
         }
+    }
+
+    #[test]
+    #[ignore = "requires XeLaTeX, DejaVu Serif and Poppler"]
+    fn t05_exam_editions_compile_with_distinct_materials() {
+        use crate::creator::answers::{AnswerMaterial, MethodFile};
+
+        let solution = "$x=2$ SECRET PROOF";
+        let body = "Question PROMPT";
+        let mut draft = super::super::tests::configured("exam");
+        draft["title"] = json!("Διαγώνισμα");
+        draft["assessment"] = json!({"totalPoints":20,"step":0.25,"profile":{
+            "kind":"hourly","language":"el","topic":"Έλεγχος","questionCount":1,"minutes":45
+        }});
+        draft["root"] = json!([{
+            "nodeId":"topic","kind":"section","title":"Θέμα","numbered":true,"visible":true,"children":[
+                {"nodeId":"q","kind":"exercise","title":"Άσκηση","numbered":true,"visible":true,
+                 "pointHundredths":1000,"latex":body,
+                 "answers":{"sourceHash":hash_content(body),"methods":[
+                    {"id":"short","kind":"short","text":"SHORT ANSWER 42",
+                     "solutionMethod":"","solutionGrade":"","solutionExtent":"","requiredConcepts":[]},
+                    {"id":"proof","kind":"proof","ownerId":"q","hash":"a".repeat(64),
+                     "solutionMethod":"","solutionGrade":"","solutionExtent":"","requiredConcepts":[]}
+                 ]}}
+            ]
+        }]);
+        let temp = tempfile::tempdir().unwrap();
+        let solution_path = temp.path().join("solution.tex");
+        fs::write(&solution_path, solution).unwrap();
+        let material = AnswerMaterial {
+            files: HashMap::from([(
+                "proof".into(),
+                MethodFile {
+                    path: solution_path,
+                    content: solution.into(),
+                },
+            )]),
+            stale: HashSet::new(),
+        };
+        let permit = compiler::CompilationManager::default()
+            .begin("t05-editions".into())
+            .unwrap();
+        let text = |plan: &Composition| {
+            let dir = tempfile::tempdir().unwrap();
+            let job = stage(plan, None, false, dir.path()).unwrap();
+            job.run(&permit).unwrap();
+            let output = std::process::Command::new("pdftotext")
+                .arg(job.main.with_extension("pdf"))
+                .arg("-")
+                .output()
+                .unwrap();
+            assert!(output.status.success());
+            String::from_utf8(output.stdout)
+                .unwrap()
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        let compose = |edition, material| {
+            analyze_with_edition(
+                &draft,
+                &HashMap::new(),
+                "xelatex",
+                "builtin:article",
+                edition,
+                material,
+            )
+            .unwrap()
+        };
+        let student = text(&compose(Edition::Student, None));
+        assert!(student.contains("Question PROMPT") && student.contains("Θέματα μαθητή"));
+        assert!(!student.contains("SHORT ANSWER 42") && !student.contains("SECRET PROOF"));
+        let teacher = text(&compose(Edition::Teacher, Some(material)));
+        assert!(teacher.contains("Question PROMPT") && teacher.contains("Γ2"));
+        assert!(teacher.contains("SHORT ANSWER 42") && teacher.contains("SECRET PROOF"));
+        let answers = text(&compose(Edition::Answers, None));
+        assert!(answers.contains("SHORT ANSWER 42") && answers.contains("Σύντομο απαντητικό"));
+        assert!(!answers.contains("Question PROMPT") && !answers.contains("SECRET PROOF"));
+        let sheet = text(&compose(Edition::AnswerSheet, None));
+        assert!(sheet.contains("Άσκηση") && !sheet.contains("Question PROMPT"));
+        assert!(!sheet.contains("SHORT ANSWER 42") && !sheet.contains("SECRET PROOF"));
+        let grades = text(&compose(Edition::ScoreSheet, None));
+        assert!(grades.contains("Ερώτηση") && grades.contains("Άσκηση"));
+        assert!(grades.contains("10") && grades.contains("20"));
+        assert!(!grades.contains("Question PROMPT") && !grades.contains("SECRET PROOF"));
     }
 
     #[test]

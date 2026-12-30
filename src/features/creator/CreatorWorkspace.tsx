@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { ActionIcon, Button, Checkbox, Group, Modal, Stack, Text, TextInput, Tooltip } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
 import {
@@ -20,13 +20,21 @@ import { AnswerEditor } from "./AnswerEditor";
 import { HintEditor } from "./HintEditor";
 import { MistakeEditor } from "./MistakeEditor";
 import { ExerciseMenu, rowMenu } from "./ExerciseMenu";
-import { pointsText } from "./points";
+import { AllocationDialog } from "./AllocationDialog";
+import { RulesDialog, RulesSummary } from "./RulesDialog";
+import { analyzeRules, effectiveGrades, ruleItems } from "./gradingRules";
+import { gradeTree, isTopic, pointsText, scaleOf } from "./points";
 import { DocumentSettingsDialog } from "./DocumentSettingsDialog";
-import { DraftPreview, type PreviewOptions } from "./DraftPreview";
+import { AssessmentSummary } from "./AssessmentFields";
+import { ExamGroupPicker, ExamOverview, ExamTabs, ScoreLine, type ExamTab } from "./ExamWorkspace";
+import { examLabels } from "./examStructure";
+import { DraftPreview, type LastPdf, type PreviewOptions } from "./DraftPreview";
+import { SavedPdf } from "./DraftOutput";
+import { ExamSummary, examStats, type ExamField } from "./ExamSummary";
 import type { draftSources } from "./draftStorage";
 import styles from "./CreatorWorkspace.module.css";
 
-export type WorkspaceEditor = "add" | "edit" | "settings" | "questions" | "answers" | "hints" | "mistakes";
+export type WorkspaceEditor = "add" | "edit" | "settings" | "questions" | "answers" | "hints" | "mistakes" | "allocate" | "convert" | "rules";
 type Props = PreviewOptions & {
   scope: string;
   editor?: WorkspaceEditor;
@@ -40,7 +48,8 @@ type Props = PreviewOptions & {
   sources?: Awaited<ReturnType<typeof draftSources>>;
   sourceInfo: (node: DocumentNode) => ReactNode;
   edit: (action: DraftAction) => DocumentDraft | undefined;
-  append: (rows: InsertBasketItem[]) => string | undefined;
+  append: (rows: InsertBasketItem[], parentId?: string) => string | undefined;
+  basketItems: InsertBasketItem[];
   disabled: boolean;
   changed: boolean;
   busy: boolean;
@@ -52,6 +61,7 @@ type Props = PreviewOptions & {
   onCheck: () => void;
   onHistory: () => void;
   plan?: Composition;
+  lastPdf?: LastPdf;
   destination: ReactNode;
   onClose: () => void;
   onRecent: () => void;
@@ -106,13 +116,30 @@ function FigurePreview({ path, title }: { path: string; title?: string }) {
       style={{ width: "100%", height: "100%", objectFit: "contain" }}/>;
 }
 
-type View = "exercise" | "latex" | "pdf" | "document";
+type View = "exercise" | "latex" | "pdf" | "document" | "grading" | "analysis";
 export function CreatorWorkspace({ scope, editor, setEditor, history, nodes, resources, sources, sourceInfo, edit, append, disabled,
-  mode, onMode, captureTarget, targetTitle, reviews, questionReviews, staleMistakes,
-  busy, changed, status, alert, basket, manage, checks, plan, destination, onClose, onRecent, onCheck, onHistory }: Props) {
+  mode, onMode, edition, onEdition, captureTarget, targetTitle, reviews, questionReviews, staleMistakes, lastPdf, setLastPdf, showReport,
+  busy, changed, status, alert, basket, basketItems, manage, checks, plan, destination, onClose, onRecent, onCheck, onHistory }: Props) {
   const { t, i18n } = useTranslation();
   const { current: draft } = history;
-  const [view, setView] = useState<View>("exercise");
+  const exam = draft.type === "exam";
+  const currentEdition = exam ? edition ?? "student" : undefined;
+  const panelId = useId();
+  const [currentView, setView] = useState<View>("exercise");
+  const view = !exam && (currentView === "grading" || currentView === "analysis") ? "exercise" : currentView;
+  const tab: ExamTab = view === "document" ? "versions" : view === "pdf" ? "preview"
+    : view === "grading" || view === "analysis" ? view : "compose";
+  const greek = draft.assessment?.profile?.language !== "en";
+  const scale = scaleOf(draft.assessment);
+  const labels = useMemo(() => exam ? examLabels(draft.root, greek) : new Map<string, string>(), [exam, draft.root, greek]);
+  const rawGrades = useMemo(() => exam ? gradeTree(draft.root, scale.step) : undefined, [exam, draft.root, scale.step]);
+  const items = useMemo(() => rawGrades ? ruleItems(draft.root, rawGrades, labels, sources) : [],
+    [draft.root, rawGrades, labels, sources]);
+  const rules = exam ? draft.gradingRules : undefined;
+  const reportRules = useMemo(() => rules && rawGrades && analyzeRules(draft, rawGrades, items, rules),
+    [draft, rawGrades, items, rules]);
+  const grades = useMemo(() => rawGrades && rules && reportRules
+    ? effectiveGrades(rawGrades, items, rules, reportRules) : rawGrades, [rawGrades, items, rules, reportRules]);
   const [library, setLibrary] = useState(false);
   const [nodeId, setNodeId] = useState<string | undefined>(nodes[0]?.nodeId);
   const [resourceId, setResourceId] = useState<string>();
@@ -132,9 +159,13 @@ export function CreatorWorkspace({ scope, editor, setEditor, history, nodes, res
     `${r.title ?? ""} ${r.path} ${r.collection}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())),
     [resources, query]);
   const positions = useMemo(() => outline(draft.root), [draft.root]);
+  const visible = useMemo(() => nodes.filter(n => positions.get(n.nodeId)?.visible), [nodes, positions]);
+  const stats = useMemo(() => grades && examStats(draft, visible, grades, items, reportRules, plan),
+    [draft, visible, grades, items, reportRules, plan]);
   const byId = useMemo(() => new Map(resources.map(row => [row.id, row])), [resources]);
   const nodeIndex = Math.max(0, nodes.findIndex(n => n.nodeId === nodeId));
   const node = nodes[nodeIndex];
+  const score = grades?.scores.get(node?.nodeId);
   const position = positions.get(node?.nodeId);
   const parent = position?.parentId ? positions.get(position.parentId) : undefined;
   const previous = position?.siblings[position.index - 1];
@@ -147,6 +178,28 @@ export function CreatorWorkspace({ scope, editor, setEditor, history, nodes, res
   const local = !library && node?.latex;
   const title = selected?.title || (library ? resource?.path : node && t(`creator.kinds.${node.kind}`));
   const canBrowse = view === "exercise" || view === "latex";
+  const [field, setField] = useState<ExamField>();
+  const [savedPdf, setSavedPdf] = useState(false);
+  const dialogTrigger = useRef<HTMLButtonElement | null>(null);
+  const [returnTo, setReturnTo] = useState<{
+    view: View; panel: typeof panel; library: boolean; nodeId?: string; resourceId?: string;
+    trigger: HTMLButtonElement; scroll: number;
+  }>();
+  const editing = field && "nodeId" in field ? nodes.find(n => n.nodeId === field.nodeId) : node;
+  const editingSource = editing?.resource && sources?.get(editing.resource.id);
+  const stalePdf = !!lastPdf && (!!lastPdf.stale || changed || lastPdf.revision !== draft.revision
+    || !!currentEdition && (lastPdf.edition ?? "student") !== currentEdition
+    || !!plan && plan.fingerprint !== lastPdf.fingerprint);
+  useEffect(() => {
+    if (editor || savedPdf || busy || !dialogTrigger.current) return;
+    const trigger = dialogTrigger.current;
+    dialogTrigger.current = null;
+    if (trigger.isConnected && !trigger.disabled) trigger.focus({ preventScroll: true });
+    else preview.current?.focus();
+  }, [editor, savedPdf, busy]);
+  useEffect(() => {
+    if (!exam) setReturnTo(undefined);
+  }, [exam]);
 
   useEffect(() => {
     selectedRow.current?.scrollIntoView?.({ block: "nearest" });
@@ -163,11 +216,11 @@ export function CreatorWorkspace({ scope, editor, setEditor, history, nodes, res
     setPanel(undefined);
     requestAnimationFrame(() => preview.current?.focus());
   }
-  function select(id: string, fromLibrary: boolean) {
+  function select(id: string, fromLibrary: boolean, jump = false) {
     setLibrary(fromLibrary);
     if (fromLibrary) setResourceId(id);
     else setNodeId(id);
-    if (!canBrowse) setView("exercise");
+    if (!canBrowse && (!exam || fromLibrary || jump)) setView("exercise");
     if (single || !canBrowse) focusPreview();
   }
   function step(next: number) {
@@ -183,6 +236,56 @@ export function CreatorWorkspace({ scope, editor, setEditor, history, nodes, res
   function move(index?: number, parentId?: string) {
     edit({ type: "move", nodeId: node.nodeId, parentId, index });
   }
+  function switchTab(next: ExamTab) {
+    setPanel(undefined);
+    if (next !== "compose") setLibrary(false);
+    setView(next === "versions" ? "document" : next === "preview" ? "pdf"
+      : next === "compose" ? (view === "latex" ? "latex" : "exercise") : next);
+  }
+  function closeEditor() {
+    setField(undefined);
+    setEditor();
+  }
+  function jump(field: ExamField, trigger: HTMLButtonElement) {
+    trigger.focus();
+    if (field.kind === "pages" && lastPdf?.exportedPath) {
+      dialogTrigger.current = trigger;
+      setSavedPdf(true);
+      return;
+    }
+    if (field.kind === "pages" || field.kind === "findings" || field.kind === "grading") {
+      setReturnTo(returnTo ?? { view, panel, library, nodeId, resourceId, trigger,
+        scroll: preview.current?.querySelector(`.${styles.document}`)?.scrollTop ?? 0 });
+      switchTab(field.kind === "pages" ? "preview" : field.kind === "findings" ? "analysis" : "grading");
+      if (field.kind === "findings" && !plan && nodes.length) onCheck();
+      requestAnimationFrame(() => {
+        const target = preview.current?.querySelector<HTMLElement>(`[data-exam-focus="${field.kind}"]:not(:disabled)`);
+        (target ?? preview.current)?.focus();
+      });
+      return;
+    }
+    dialogTrigger.current = trigger;
+    setField(field);
+    if (field.kind === "rules" || field.kind === "minutes" && rules?.groups.length) setEditor("rules");
+    else if (field.kind === "total" || field.kind === "duration") setEditor("settings");
+    else setEditor("edit");
+  }
+  function goBack() {
+    if (!returnTo) return;
+    setView(returnTo.view);
+    setPanel(returnTo.panel);
+    setLibrary(returnTo.library);
+    setNodeId(returnTo.nodeId);
+    setResourceId(returnTo.resourceId);
+    setReturnTo(undefined);
+    requestAnimationFrame(() => {
+      const content = preview.current?.querySelector(`.${styles.document}`);
+      if (content) content.scrollTop = returnTo.scroll;
+      returnTo.trigger.focus();
+    });
+  }
+  const jumpTo = (id: string) => select(id, false, true);
+  const report = plan && <CompositionReport plan={plan} nodes={nodes} onSelect={busy ? undefined : jumpTo}/>;
   const activeId = library ? resource?.id : node?.nodeId;
   const empty = <Text size="sm" c="dimmed" p="md">{t(library ? "creator.noResources" : "creator.empty")}</Text>;
   return <>
@@ -199,16 +302,24 @@ export function CreatorWorkspace({ scope, editor, setEditor, history, nodes, res
       <Tool label={t("creator.manage")} icon={IconHistory} disabled={busy || changed} action={() => setManaging(true)}/>
       <Tool label={t("creator.page.settings")} icon={IconFileSettings} disabled={disabled} action={() => setEditor("settings")}/>
       <Button size="xs" disabled={!nodes.length || disabled} onClick={() => {
+        if (exam) setLibrary(false);
         setView("document"); focusPreview();
       }}>{t("creator.output")}</Button>
       <Tool label={t("common.close")} icon={IconX} disabled={busy} action={onClose}/>
     </header>
+    {exam && <ExamTabs value={tab} onChange={switchTab} panelId={panelId}/>}
+    {stats && grades && <ExamSummary stats={stats} score={grades.overall.total} lastPdf={lastPdf}
+      stale={stalePdf} checked={!!plan} disabled={disabled} onJump={jump} onBack={returnTo && goBack}/>}
+    {savedPdf && lastPdf?.exportedPath && <SavedPdf path={lastPdf.exportedPath} revision={lastPdf.revision}
+      onClose={() => setSavedPdf(false)}/>}
     {alert && <div className={styles.alert}>{alert}</div>}
     {editor === "settings" ? <DocumentSettingsDialog scope={scope} resources={resources} disabled={disabled}
-      draft={draft} onCancel={() => setEditor()} onApply={action => { edit(action); setEditor(); }}/>
-      : editor === "questions" ? <QuestionEditor key={node.nodeId} scope={scope} node={node} disabled={disabled}
-        onCancel={() => setEditor()} onApply={questions => {
-          if (edit({ type: "edit", nodeId: node.nodeId, changes: { questions } })) setEditor();
+      focus={field?.kind === "duration" || field?.kind === "total" ? field.kind : undefined}
+      draft={draft} onCancel={closeEditor} onApply={action => { edit(action); closeEditor(); }}/>
+      : editor === "questions" ? <QuestionEditor key={node.nodeId} scope={scope} node={node} disabled={disabled} exam={exam}
+        onCancel={() => setEditor()} onApply={(questions, mergedPoints, mergedLock) => {
+          if (edit({ type: "edit", nodeId: node.nodeId, changes: { questions,
+            ...(mergedPoints === undefined ? {} : { pointHundredths: mergedPoints, pointsLocked: mergedLock }) } })) setEditor();
         }}/>
       : editor === "answers" ? <AnswerEditor key={node.nodeId} scope={scope} node={node} resources={resources}
         disabled={disabled} onCancel={() => setEditor()} onApply={answers => {
@@ -223,11 +334,26 @@ export function CreatorWorkspace({ scope, editor, setEditor, history, nodes, res
         disabled={disabled} onClose={() => setEditor()} onApply={mistakes => {
           if (edit({ type: "edit", nodeId: node.nodeId, changes: { mistakes } })) setEditor();
         }}/>
-      : editor && <NodeEditor scope={scope} resources={resources} disabled={disabled}
-      node={editor === "edit" ? node : undefined} selected={node} sourcePath={source?.path}
-      onCancel={() => setEditor()} onEdit={changes => {
-        edit({ type: "edit", nodeId: node.nodeId, changes });
-        setEditor();
+      : editor === "rules" && rawGrades ? <RulesDialog draft={draft} grades={rawGrades} items={items}
+        focusMinutes={field?.kind === "minutes" ? field.nodeId : undefined}
+        disabled={disabled} onClose={closeEditor} onApply={rules => {
+          if (edit({ type: "rules", rules })) closeEditor();
+        }}/>
+      : editor === "allocate" || editor === "convert" ? <AllocationDialog rules={rules}
+        kind={editor} root={draft.root} labels={labels} sources={sources} scale={scale}
+        initialScope={editor === "allocate" && node && isTopic(node.kind) ? node.nodeId : ""}
+        disabled={disabled} onClose={() => setEditor()}
+        onApply={(changes, scale) => {
+          if (edit({ type: "scores", changes, scale })) setEditor();
+        }}/>
+      : editor && <NodeEditor scope={scope} resources={resources} disabled={disabled} exam={exam}
+      step={scale.step} labels={labels} score={editor === "edit" && editing ? grades?.scores.get(editing.nodeId) : undefined}
+      grouped={!!rules?.groups.length} sourceMinutes={editingSource?.metadata?.estimatedMinutes}
+      focusMinutes={field?.kind === "minutes"} focusScore={field?.kind === "score" ? field : undefined}
+      node={editor === "edit" ? editing : undefined} selected={node} sourcePath={editingSource?.path}
+      onCancel={closeEditor} onEdit={changes => {
+        if (editing) edit({ type: "edit", nodeId: editing.nodeId, changes });
+        closeEditor();
       }} onAdd={(item, child) => {
         const next = edit({ type: "add", node: item, parentId: child ? node.nodeId : position?.parentId,
           index: child || !position ? undefined : position.index + 1 });
@@ -239,12 +365,13 @@ export function CreatorWorkspace({ scope, editor, setEditor, history, nodes, res
     <Modal opened={managing} onClose={() => !busy && setManaging(false)} title={t("creator.manage")}>
       <Stack>{alert}{manage}</Stack>
     </Modal>
-    <div className={styles.panels}>
+    <div className={styles.panels} id={panelId} role={exam ? "tabpanel" : undefined}
+      aria-labelledby={exam ? `${panelId}-${tab}` : undefined}>
       <aside className={styles.left} hidden={!left} aria-label={t("creator.structure")}>
         <div className={styles.tabs}>
           {narrow && <Tool label={t("creator.back")} icon={IconArrowLeft} action={focusPreview}/>}
           {[false, true].map(value => <button key={String(value)} aria-pressed={library === value} disabled={busy}
-            onClick={() => { setLibrary(value); if (!canBrowse) setView("exercise"); }}>
+            onClick={() => { setLibrary(value); if (!canBrowse && (value || !exam)) setView("exercise"); }}>
             {t(value ? "creator.library" : "creator.structure")}
           </button>)}
         </div>
@@ -272,7 +399,7 @@ export function CreatorWorkspace({ scope, editor, setEditor, history, nodes, res
                 sibling?.querySelector<HTMLButtonElement>("button[aria-current]")?.focus();
               }}
               onClick={() => select(id, library)}>
-              <span className={styles.number}>{i + 1}</span>
+              <span className={styles.number}>{occurrence && exam ? labels.get(id) || "·" : i + 1}</span>{" "}
               <span style={{ paddingInlineStart: Math.min(positions.get(id)?.depth ?? 0, 6) * 12 }}>
                 {"nodeId" in entry ? <>{entry.title || t(`creator.kinds.${entry.kind}`)}
                 {reviews.includes(id) && <Text component="span" size="xs" display="block">{t("answers.review")}</Text>}
@@ -304,11 +431,15 @@ export function CreatorWorkspace({ scope, editor, setEditor, history, nodes, res
         <div className={styles.tabs}>
           {narrow && <Tool label={t(library ? "creator.library" : "creator.structure")} icon={IconLayoutSidebar}
             action={() => setPanel("left")}/>}
-          {(["exercise", "latex", "pdf", "document"] as const).map(mode =>
+          {(!exam || canBrowse) && (["exercise", "latex", "pdf", "document"] as const).filter(mode =>
+            !exam || mode === "exercise" || mode === "latex").map(mode =>
             <button key={mode} aria-pressed={mode === view} disabled={busy && view === "document"} onClick={() => setView(mode)}>
               {mode === "latex" ? "LaTeX" : t(mode === "exercise" ? "draftPreview.exercise" :
                 mode === "pdf" ? "draftPreview.document" : "composition.document")}
             </button>)}
+          {exam && !canBrowse && <Text size="sm" fw={500} truncate style={{ minWidth: 0, flex: "1 1 80px" }} aria-live="polite">
+            {[labels.get(node?.nodeId), title].filter(Boolean).join(" · ") || t("creator.empty")}
+          </Text>}
           <div style={{ flex: 1 }}/>
           {compact && (narrow || !wide) && <Tool label={t("creator.properties")} icon={IconLayoutSidebarRight}
             pressed={right} action={() => setPanel(right ? undefined : "right")}/>}
@@ -316,24 +447,67 @@ export function CreatorWorkspace({ scope, editor, setEditor, history, nodes, res
             pressed={wide} action={() => { setWide(!wide); setPanel(undefined); }}/>}
         </div>
         <div className={styles.preview} tabIndex={-1} ref={preview}>
-          {!changed && <DraftPreview key={mode} scope={scope} draft={draft} nodes={nodes}
+          {!changed && <DraftPreview key={`${mode}:${currentEdition ?? ""}`} scope={scope} draft={draft} nodes={nodes}
+            showReport={exam ? showReport : undefined} setLastPdf={exam ? setLastPdf : undefined}
+            edition={currentEdition} onEdition={onEdition}
             visible={view === "pdf" && !single} disabled={disabled} mode={mode} onMode={onMode}
-            targetTitle={targetTitle} captureTarget={captureTarget} onSelect={id => select(id, false)}/>}
-          {changed || view === "pdf" ? null : view === "document" ? <Stack className={styles.document}>
+            targetTitle={targetTitle} captureTarget={captureTarget} onSelect={jumpTo}/>}
+          {changed || view === "pdf" ? null : grades && (view === "grading" || view === "analysis") ?
+            <ExamOverview nodes={visible} labels={labels} selected={node?.nodeId}
+              grades={grades} scale={scale} onSettings={() => setEditor("settings")}
+              onAllocate={() => setEditor("allocate")} onConvert={() => setEditor("convert")}
+              rules={rules} onRules={() => setEditor("rules")}
+              grading={view === "grading"} disabled={disabled} onSelect={setNodeId}
+              onEdit={id => { setNodeId(id); setEditor("edit"); }}>
+              {draft.assessment && <AssessmentSummary assessment={draft.assessment}/>}
+              {rules && reportRules && <RulesSummary rules={rules} report={reportRules}/>}
+              {view === "analysis" && stats && <>
+                <Stack gap={4} data-exam-focus="findings" tabIndex={-1}>
+                  <Text size="sm" fw={600}>{t("examSummary.breakdown", {
+                    points: stats.missing.length, times: stats.unknownTime,
+                  })}</Text>
+                  {stats.findings.map(({ key, field }, index) => <Button key={index} size="xs" variant="light"
+                    color="orange" disabled={disabled} onClick={e => jump(field, e.currentTarget)}>
+                    {field.kind === "score" && `${labels.get(field.partId ?? field.nodeId) ?? labels.get(field.nodeId)
+                      ?? nodes.find(n => n.nodeId === field.nodeId)?.title} · `}
+                    {t(key)}
+                  </Button>)}
+                  {!!reportRules?.issues.length && <Button size="xs" variant="light" disabled={disabled}
+                    onClick={e => jump({ kind: "rules" }, e.currentTarget)}>{t("rules.title")}</Button>}
+                  {!plan && <Text size="xs">{t("examSummary.unchecked")}</Text>}
+                  <Group gap="xs">{checks}</Group>
+                </Stack>
+                {report}
+                <Text size="sm" fw={600}>{t("examSummary.minutes")}</Text>
+                <Group gap="xs">
+                  {items.map(item => stats.times.has(item.id) && <Button key={item.id} variant="default" size="xs"
+                    disabled={disabled} title={item.label} onClick={e => jump({ kind: "minutes", nodeId: item.id }, e.currentTarget)}>
+                    {item.code ?? item.label} · {stats.times.get(item.id) ?? "—"}′
+                  </Button>)}
+                </Group>
+              </>}
+            </ExamOverview> : view === "document" ? <Stack className={styles.document}>
             <Group justify="space-between" gap="xs">
               <Text fw={600} size="lg">{draft.title}</Text>
               <Button variant="light" size="xs" disabled={disabled} onClick={() => setEditor("settings")}>
                 {t("creator.page.settings")}
               </Button>
             </Group>
+            {draft.type === "exam" && draft.assessment && <AssessmentSummary assessment={draft.assessment}/>}
+            {exam && <>
+              <Text fw={500} size="sm">{t("exam.student")}</Text>
+              <Button variant="default" disabled={busy || changed} onClick={() => { setManaging(true); onHistory(); }}>
+                {t("creatorDrafts.history")}
+              </Button>
+            </>}
             {destination}
             <Group gap="xs">{checks}</Group>
-            {plan && <CompositionReport plan={plan} nodes={nodes} onSelect={busy ? undefined : id => select(id, false)}/>}
+            {report}
             {!nodes.length && <Text>{t("creator.empty")}</Text>}
             {plan?.page && <Text component="pre" size="sm" ff="monospace" style={{ whiteSpace: "pre-wrap" }}>
               {plan.page.front}
             </Text>}
-            {plan?.parts.map(part => <Text key={part.nodeId} component="pre" size="sm" ff="monospace"
+            {plan?.parts.map((part, index) => <Text key={`${part.nodeId}:${index}`} component="pre" size="sm" ff="monospace"
               style={{ whiteSpace: "pre-wrap" }}>{part.prefix}{part.body}</Text>)}
           </Stack> : !selected ? empty : !library && (!node.resource || typeof local === "string") ?
             <Stack className={styles.document}>
@@ -364,15 +538,30 @@ export function CreatorWorkspace({ scope, editor, setEditor, history, nodes, res
         </div>
         <Stack className={styles.details}>
           {!selected ? empty : <>
-            <Text fw={600}>{title}</Text>
+            <Text fw={600}>{[!library && labels.get(node?.nodeId), title].filter(Boolean).join(" · ")}</Text>
             {library ? <>
               <Text size="sm">{resource.collection}</Text>
               <Text size="xs" c="dimmed">{resource.path}</Text>
               {resource.kind === "file" && <ExerciseSummary metadata={resource.metadata}/>}
             </> : <>
+              {exam && node.kind === "exercise" && <>
+                <Text size="sm">{t(`exam.types.${node.questionType ?? "extended"}`)}</Text>
+                <ExamGroupPicker nodes={nodes} node={node} labels={labels} parentId={position?.parentId}
+                  disabled={disabled} move={id => move(undefined, id)}/>
+                {node.questions?.parts.filter(p => p.included).map((part, i) =>
+                  <Text key={part.partId} size="xs">{labels.get(part.partId) ?? `${t("questions.part")} ${i + 1}`} · {
+                    t(`exam.types.${part.questionType ?? node.questionType ?? "extended"}`)}</Text>)}
+              </>}
+              {exam && ["section", "subsection", "prompt"].includes(node.kind) && !!basketItems.length &&
+                <Button variant="light" disabled={disabled} onClick={() => {
+                  const id = append(basketItems, node.nodeId);
+                  if (id) select(id, false);
+                }}>{t("exam.insert", { n: basketItems.length })}</Button>}
               {title !== t(`creator.kinds.${node.kind}`) &&
                 <Text size="sm" c="dimmed">{t(`creator.kinds.${node.kind}`)}</Text>}
-              {node.pointHundredths !== undefined && <Text size="sm">
+              {score && !score.leaf && (score.count > 0 || node.targetHundredths !== undefined)
+                ? <ScoreLine score={score} target={node.targetHundredths} step={scale.step}/>
+                : (!score || score.leaf) && node.pointHundredths !== undefined && <Text size="sm">
                 {t("exerciseMenu.points")}: {pointsText(node.pointHundredths, i18n.language.startsWith("el"))}
               </Text>}
               {node.kind !== "pageBreak" && <Button variant="light" disabled={disabled}

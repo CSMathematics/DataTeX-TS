@@ -12,7 +12,7 @@
 }
 .trigger:hover, .trigger[aria-expanded=true] { background: var(--mantine-color-default-hover); }
 .trigger:disabled { opacity: .45; cursor: default; }
-.trigger:focus-visible { outline: 2px solid var(--app-focus-ring); }
+.trigger:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: -2px; }
 .preview {
   display: flex;
   flex-direction: column;

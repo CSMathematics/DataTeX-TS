@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, Loader } from "@mantine/core";
 import {
@@ -44,6 +44,13 @@ export const SkillsCommandsSettings: React.FC = () => {
     source === "project"
       ? t("ai.settings.assets.sourceProject")
       : t("ai.settings.assets.sourceUser");
+  const [showDuplicates, setShowDuplicates] = useState(false);
+  const duplicateWarnings = warnings.filter(
+    (warning) => warning.reason === "duplicate",
+  );
+  const otherWarnings = warnings.filter(
+    (warning) => warning.reason !== "duplicate",
+  );
   const warningLabel = (reason: string) =>
     reason === "empty"
       ? t("ai.settings.assets.warningEmpty")
@@ -130,7 +137,7 @@ export const SkillsCommandsSettings: React.FC = () => {
             <span className={styles.countBadge}>{warnings.length}</span>
           </div>
           <div className={styles.agentList}>
-            {warnings.map((warning) => (
+            {otherWarnings.map((warning) => (
               <div
                 key={`${warning.path}:${warning.reason}`}
                 className={styles.agentRow}
@@ -143,6 +150,46 @@ export const SkillsCommandsSettings: React.FC = () => {
                 </div>
               </div>
             ))}
+            {duplicateWarnings.length > 0 && (
+              <div className={styles.agentRow}>
+                <div className={styles.agentText}>
+                  <span className={styles.agentDesc}>
+                    {t("ai.settings.assets.duplicateSummary", {
+                      count: duplicateWarnings.length,
+                    })}
+                  </span>
+                </div>
+                <Button
+                  size="xs"
+                  variant="subtle"
+                  onClick={() => setShowDuplicates((value) => !value)}
+                >
+                  {t(
+                    showDuplicates
+                      ? "ai.settings.assets.duplicateHide"
+                      : "ai.settings.assets.duplicateShow",
+                  )}
+                </Button>
+              </div>
+            )}
+            {showDuplicates &&
+              duplicateWarnings.map((warning) => (
+                <div
+                  key={`${warning.path}:${warning.reason}`}
+                  className={styles.agentRow}
+                >
+                  <div className={styles.agentText}>
+                    <span className={styles.assetPath}>{warning.path}</span>
+                    {warning.duplicateOf && (
+                      <span className={styles.assetPath}>
+                        {t("ai.settings.assets.duplicateKept", {
+                          path: warning.duplicateOf,
+                        })}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ))}
           </div>
         </section>
       )}

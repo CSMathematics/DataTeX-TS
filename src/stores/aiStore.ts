@@ -36,6 +36,30 @@ export interface ToolCallTrace {
   resultPreview?: string;
 }
 
+export type ConversationRunStatus =
+  | "running"
+  | "retrying"
+  | "interrupted"
+  | "failed";
+
+export interface RunThought {
+  kind: "thought" | "observation" | "tool";
+  text: string;
+}
+
+export interface ConversationRunState {
+  status: ConversationRunStatus;
+  runId?: string;
+  toolTrace: ToolCallTrace[];
+  thoughts: RunThought[];
+  usageEvents?: UsageInfo[];
+  retryAttempt?: number;
+  maxRetries?: number;
+  error?: string;
+  startedAt: number;
+  updatedAt: number;
+}
+
 export interface ResourceAttachment {
   kind: "resource";
   resourceId: string;
@@ -85,6 +109,8 @@ export interface Conversation {
   id: string;
   title: string;
   messages: Message[];
+  /** Progress of the active or last interrupted assistant run. */
+  run?: ConversationRunState;
   /** Tool permission level for this conversation. Missing means "ask". */
   permissionMode?: PermissionMode;
   /** Rolling summary of compacted older messages. */
@@ -207,6 +233,14 @@ interface AIState {
   setActiveConversation: (id: string) => void;
   updateConversationTitle: (id: string, title: string) => void;
   setConversationPermissionMode: (id: string, mode: PermissionMode) => void;
+  setConversationRun: (
+    id: string,
+    run: ConversationRunState | undefined,
+  ) => void;
+  updateConversationRun: (
+    id: string,
+    updater: (run: ConversationRunState) => ConversationRunState,
+  ) => void;
 
   // Active Conversation Message Actions
   getMessages: () => Message[];
@@ -580,6 +614,25 @@ export const useAIStore = create<AIState>()(
           ),
         })),
 
+      setConversationRun: (id, run) =>
+        set((state) => ({
+          conversations: state.conversations.map((c) => {
+            if (c.id !== id) return c;
+            if (!run) {
+              const { run: _removed, ...rest } = c;
+              return rest;
+            }
+            return { ...c, run };
+          }),
+        })),
+
+      updateConversationRun: (id, updater) =>
+        set((state) => ({
+          conversations: state.conversations.map((c) =>
+            c.id === id && c.run ? { ...c, run: updater(c.run) } : c,
+          ),
+        })),
+
       getMessages: () => {
         const state = get();
         const active = state.conversations.find(
@@ -701,6 +754,24 @@ export const useAIStore = create<AIState>()(
       }),
       migrate: (persistedState: any, version: number) =>
         migratePersistedAIState(persistedState, version),
+      // A run that was still marked active when the app closed cannot be
+      // running anymore; keep its progress as interrupted so it can continue.
+      onRehydrateStorage: () => (state) => {
+        if (!state) return;
+        for (const conversation of state.conversations ?? []) {
+          if (
+            conversation.run &&
+            (conversation.run.status === "running" ||
+              conversation.run.status === "retrying")
+          ) {
+            state.setConversationRun(conversation.id, {
+              ...conversation.run,
+              status: "interrupted",
+              updatedAt: Date.now(),
+            });
+          }
+        }
+      },
     },
   ),
 );
